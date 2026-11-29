@@ -18,30 +18,42 @@ const Title = ({ sub }: { sub: string }) => (
   </div>
 )
 
-export function NbaFlowBox({ lines, hName, aName }: { lines?: OddsLine[]; hName: string; aName: string }) {
-  const r = nbaFlow(lines)
-  if (!r) return <div style={box}><Title sub="핸디 기준점 이동" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>기준점 기록이 아직 없습니다.</div></div>
+export function NbaFlowBox({ lines, odds, hName, aName }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string }) {
+  const r = nbaFlow(lines, odds)
+  if (!r) return <div style={box}><Title sub="핸디 기준점 · 일반승 배당 흐름" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>배당 기록이 아직 없습니다.</div></div>
   const nm = (s: 'home' | 'away') => (s === 'home' ? hName : aName)
-  const sideTxt = r.side ? `${nm(r.side)} ${fmtLine(r.sideLineNow ?? 0)}` : ''
+  const sideTxt = r.side ? `${nm(r.side)}${r.sideLineNow != null ? ` ${fmtLine(r.sideLineNow)}` : ''}` : ''
+  const ml = r.ml
+  const sub = [
+    r.open != null && r.now != null ? `기준점 홈 ${fmtLine(r.open)} → ${fmtLine(r.now)} (${r.changes}번 바뀜)` : '기준점 기록 없음',
+    ml ? `일반승 ${ml.openH.toFixed(2)}/${ml.openA.toFixed(2)} → ${ml.nowH.toFixed(2)}/${ml.nowA.toFixed(2)}` : '일반승 기록 없음',
+  ].join(' · ')
   return (
     <div style={box}>
-      <Title sub={`핸디 기준점 이동만 봄 · 오픈 홈 ${fmtLine(r.open)} → 지금 홈 ${fmtLine(r.now)} (${r.changes}번 바뀜)`} />
+      <Title sub={sub} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <StarTag s={r.stars} />
         <span style={{ fontSize: 16, fontWeight: 800 }}>
-          {r.stars > 0 && r.side ? <>{sideTxt} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span></> : r.verdict}
+          {sideTxt} <span style={{ fontSize: 12, fontWeight: 600, color: r.clash ? 'var(--red)' : 'var(--text-secondary)' }}>{r.verdict}</span>
         </span>
       </div>
       <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}</div>
-      {r.stars > 0 && r.side && r.sideLineOpen != null && (
+      {ml && (
+        <div style={{ fontSize: 11, marginTop: 4 }}>
+          일반승 흐름: 홈 승률 {ml.dHome > 0 ? '+' : ''}{ml.dHome}%p
+          {ml.side && ml.streak > 0 && <> · {nm(ml.side)} 배당 <b>{ml.streak}번 연속 하락</b></>}
+          {r.clash && <span style={{ color: 'var(--red)', fontWeight: 700 }}> · ⚠ 기준점과 일반승이 반대로 움직임</span>}
+        </div>
+      )}
+      {r.stars > 0 && r.side && r.sideLineOpen != null && r.sideLineNow != null && r.sideLineOpen !== r.sideLineNow && (
         <div style={{ fontSize: 11, marginTop: 4 }}>
           사이트가 아직 오픈 근처(<b>{nm(r.side)} {fmtLine(r.sideLineOpen)}</b>)를 주면 더 유리 — 과거 오픈 기준점으로 걸면 돈 쪽 55~70%.
-          지금 기준점({fmtLine(r.sideLineNow ?? 0)})보다 나쁜 기준점이면 패스.
+          지금 기준점({fmtLine(r.sideLineNow)})보다 나쁜 기준점이면 패스.
         </div>
       )}
       {r.stars === 0 && (
         <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-          롤링만 할 거면 어느 쪽이든 기대 손실은 사이트 마진만큼 (1.91/1.91이면 약 −4.5%){r.side ? ` — 굳이 고르면 돈이 조금 몰린 ${nm(r.side)} 쪽` : ''}.
+          롤링이면 어느 쪽이든 기대 손실은 사이트 마진만큼 (1.91/1.91이면 약 −4.5%).
         </div>
       )}
     </div>
