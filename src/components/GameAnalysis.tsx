@@ -19,8 +19,8 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
   const st = gameState(g)
   const flowOnly = g.sport === 'soccer'
   const isNba = g.league === 'NBA'
-  // NBA: 피나클 기록이 있으면 피나클만 (2026-12-02 사용자 요청 — 피나클 = 기준, 샤프머니 추적). 없으면 예전 Action Network 기록
-  const pinOnly = <T extends { source: string | null }>(xs?: T[]) => (isNba && xs?.some(x => x.source === 'pinnacle') ? xs.filter(x => x.source === 'pinnacle') : xs)
+  // 농구·배구(NBA·KBL·WKBL·V리그): 피나클 기록이 있으면 피나클만 (2026-12-02 사용자 요청 — 피나클 = 기준, 샤프머니 추적). 없으면 예전 출처 기록
+  const pinOnly = <T extends { source: string | null }>(xs?: T[]) => (g.sport !== 'soccer' && xs?.some(x => x.source === 'pinnacle') ? xs.filter(x => x.source === 'pinnacle') : xs)
   const odds = pinOnly(odds0), lines = pinOnly(lines0)
   const showScore = st !== 'pre' && g.home.score != null && g.away.score != null
   const side = (t: Team, label: string) => (
