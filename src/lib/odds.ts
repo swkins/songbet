@@ -39,7 +39,7 @@ export function oddsTrend(list: OddsSnap[] | undefined) {
 // spread: line = 홈 기준점(예 -12.5 = 홈 마핸 12.5), home/away_odds = 그 라인 양쪽 배당 / total: line = 총점, home = 오버, away = 언더
 export interface OddsLine {
   id: number; fetched_at: string; league: string; game_date: string; game_id: string; market: 'spread' | 'total'
-  line: number; home_odds: number | null; away_odds: number | null; open_line: number | null; open_home: number | null; open_away: number | null; books: number | null; source: string | null
+  line: number; home_odds: number | null; away_odds: number | null; open_line: number | null; open_home: number | null; open_away: number | null; books: number | null; source: string | null; max_stake?: number | null
 }
 const lineRow = (r: OddsLine): OddsLine => ({ ...r, line: Number(r.line), home_odds: num(r.home_odds), away_odds: num(r.away_odds), open_line: num(r.open_line), open_home: num(r.open_home), open_away: num(r.open_away) })
 /** fromDate(KST) 이후 경기의 기준점 기록 → 경기 id별, 오래된 것부터 */

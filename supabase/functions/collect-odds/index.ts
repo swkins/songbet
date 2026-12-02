@@ -9,6 +9,10 @@
 //  오늘·내일 끝나지 않은 경기가 없으면 요청하지 않는다.
 //  + NBA 핸디·언오버 기준점(2026-11-21 사용자 요청) → odds_lines: 북마다 주력 라인(대안 라인 제외)을 모아 가장 많은 라인(같으면 양쪽 배당이 더 비슷한 쪽),
 //    그 라인 북 평균 배당, book 30 = 오픈. 바뀌었을 때만 한 줄 (= 기준점 변경 히스토리). 예측·채점은 DB 트리거(supabase/nba_lines.sql).
+//  + NBA 피나클 (2026-12-02 사용자 요청 — 샤프머니 추적, 피나클을 기준으로): guest.api.arcadia.pinnacle.com 리그 487 matchups + markets/straight (요청 2번).
+//    주력 라인(isAlternate false)의 승패·핸디·언오버 + 배팅 한도(maxRiskStake → max_stake)를 source 'pinnacle'로 저장.
+//    Action Network은 같은 요청 그대로 두고 오픈(book 30)·티켓 %만 피나클 줄에 붙임(모의베팅용), 피나클에 없는 경기만 Action Network 값(백업).
+//    NBA는 경기 시작 뒤(라이브) 배당을 저장하지 않는다.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36' }
@@ -35,11 +39,13 @@ const ALIAS: Record<string, [RegExp, string][]> = {
                 [/pink spiders|he?ungkuk/i, '흥국'], [/gs caltex|kixx/i, 'GS'], [/expressway|hi-?pass/i, '도로공사'], [/pepper/i, '페퍼']],
 }
 const dec = (am: number) => +(am > 0 ? 1 + am / 100 : 1 + 100 / Math.abs(am)).toFixed(2)
+const PIN_KEY = 'CmX2KcMrXuFmNg6YFbmTxE0y9CIrOi0R'   // collect-soccer와 같은 사이트 공개 키
+const PIN_URL = 'https://guest.api.arcadia.pinnacle.com/0.1'
 const lastWord = (s: string) => (s ?? '').trim().split(/\s+/).pop()?.toLowerCase() ?? ''
 
 interface Game { id: string; start: string; home: string; away: string; date: string }
-interface Line { game: Game; market: 'spread' | 'total'; line: number; h: number; a: number; open: number | null; oh: number | null; oa: number | null; books: number }
-interface Odds { game: Game; home: number; away: number; openH?: number | null; openA?: number | null; tix?: number | null; books?: number; name: string; src?: string }
+interface Line { game: Game; market: 'spread' | 'total'; line: number; h: number; a: number; open: number | null; oh: number | null; oa: number | null; books: number; src?: string; stake?: number | null }
+interface Odds { game: Game; home: number; away: number; openH?: number | null; openA?: number | null; tix?: number | null; books?: number; name: string; src?: string; stake?: number | null }
 
 Deno.serve(async (req) => {
   let body: any = {}
@@ -108,6 +114,49 @@ Deno.serve(async (req) => {
           }
         }
       }
+      // 피나클 (기준) — 시작 전 경기만
+      let pinNote: string | null = null
+      try {
+        const H = { 'User-Agent': UA['User-Agent'], Accept: 'application/json', 'x-api-key': PIN_KEY, Referer: 'https://www.pinnacle.com/', Origin: 'https://www.pinnacle.com' }
+        const mr = await fetch(`${PIN_URL}/leagues/487/matchups`, { headers: H })
+        if (!mr.ok) pinNote = `pinnacle ${mr.status}`
+        else {
+          const mus: any[] = await mr.json()
+          const kr = await fetch(`${PIN_URL}/leagues/487/markets/straight`, { headers: H })
+          const mks: any[] = kr.ok ? await kr.json() : []
+          if (!kr.ok) pinNote = `pinnacle markets ${kr.status}`
+          const stakeOf = (m: any) => { const l = (m?.limits ?? []).find((x: any) => x.type === 'maxRiskStake'); return l ? Number(l.amount) : null }
+          let pm = 0
+          for (const m of mus) {
+            if (m.parentId || m.special || m.isLive || m.participants?.length !== 2) continue
+            const t = Date.parse(m.startTime); if (!(t > Date.now())) continue
+            const ph = m.participants.find((p: any) => p.alignment === 'home'), pa = m.participants.find((p: any) => p.alignment === 'away'); if (!ph || !pa) continue
+            const g = games.find(x => Math.abs(Date.parse(x.start) - t) < 30 * 60000 && lastWord(x.home) === lastWord(ph.name))
+            if (!g) { unmatched.push(`pn:${pa.name} @ ${ph.name}`); continue }
+            const ms = mks.filter(x => x.matchupId === m.id && x.period === 0 && x.isAlternate === false && x.status !== 'closed')
+            const ml = ms.find(x => x.type === 'moneyline'), sp = ms.find(x => x.type === 'spread'), tt = ms.find(x => x.type === 'total')
+            const pr = (mk: any, d: string) => mk?.prices?.find((x: any) => x.designation === d)
+            const an = found.find(f => f.game.id === g.id)
+            if (pr(ml, 'home') && pr(ml, 'away')) {
+              const row: Odds = { game: g, home: dec(pr(ml, 'home').price), away: dec(pr(ml, 'away').price), openH: an?.openH ?? null, openA: an?.openA ?? null, tix: an?.tix ?? null,
+                books: 1, name: `${pa.name} @ ${ph.name}`, src: 'pinnacle', stake: stakeOf(ml) }
+              if (an) Object.assign(an, row); else found.push(row)
+              pm++
+            }
+            for (const [market, mk, sa, sb] of [['spread', sp, 'home', 'away'], ['total', tt, 'over', 'under']] as const) {
+              const A = pr(mk, sa), B = pr(mk, sb); if (!A || !B || A.points == null) continue
+              const anl = lines.find(l => l.game.id === g.id && l.market === market)
+              const row: Line = { game: g, market, line: Number(A.points), h: dec(A.price), a: dec(B.price), open: anl?.open ?? null, oh: anl?.oh ?? null, oa: anl?.oa ?? null,
+                books: 1, src: 'pinnacle', stake: stakeOf(mk) }
+              if (anl) Object.assign(anl, row); else lines.push(row)
+            }
+          }
+          if (!pm) pinNote = pinNote ?? 'pinnacle 0경기'
+        }
+      } catch (e) { pinNote = `pinnacle ${String(e).slice(0, 60)}` }
+      if (pinNote) unmatched.push(pinNote)
+      // 시작한 경기(라이브)는 저장 안 함
+      for (const arr of [found, lines] as any[][]) for (let i = arr.length - 1; i >= 0; i--) if (!(Date.parse(arr[i].game.start) > Date.now())) arr.splice(i, 1)
     }
     // Oddsportal (KBL·WKBL) — 한 번에 그 리그 다음 경기들 + 북 평균 배당
     let opNote: string | null = null
@@ -174,21 +223,22 @@ Deno.serve(async (req) => {
   for (const o of found) {
     const src = o.src ?? (league === 'NBA' ? 'actionnetwork' : 'betexplorer')
     // 같은 출처 마지막 값과 비교 (출처가 섞여도 오르내림이 생기지 않게)
-    const { data: prev } = await db.from('odds_snapshots').select('home_odds, away_odds').eq('game_id', o.game.id).eq('source', src).order('fetched_at', { ascending: false }).limit(1)
+    const { data: prev } = await db.from('odds_snapshots').select('home_odds, away_odds, max_stake').eq('game_id', o.game.id).eq('source', src).order('fetched_at', { ascending: false }).limit(1)
     const p = prev?.[0]
-    if (p && Number(p.home_odds) === o.home && Number(p.away_odds) === o.away) continue
+    if (p && Number(p.home_odds) === o.home && Number(p.away_odds) === o.away && (o.stake == null || Number(p.max_stake) === o.stake)) continue
     const { error } = await db.from('odds_snapshots').insert({ league, game_date: o.game.date, game_id: o.game.id, source: src,
-      home_odds: o.home, away_odds: o.away, open_home: o.openH ?? null, open_away: o.openA ?? null, home_tickets: o.tix ?? null, books: o.books ?? null, match_name: o.name })
+      home_odds: o.home, away_odds: o.away, open_home: o.openH ?? null, open_away: o.openA ?? null, home_tickets: o.tix ?? null, books: o.books ?? null, match_name: o.name, max_stake: o.stake ?? null })
     if (!error) changed++
   }
   // 기준점: 라인이나 배당이 바뀐 것만 (변경 히스토리)
   let lineChanged = 0
   for (const l of lines) {
-    const { data: prev } = await db.from('odds_lines').select('line, home_odds, away_odds').eq('game_id', l.game.id).eq('market', l.market).order('fetched_at', { ascending: false }).limit(1)
+    const lsrc = l.src ?? 'actionnetwork'
+    const { data: prev } = await db.from('odds_lines').select('line, home_odds, away_odds, max_stake').eq('game_id', l.game.id).eq('market', l.market).eq('source', lsrc).order('fetched_at', { ascending: false }).limit(1)
     const p = prev?.[0]
-    if (p && Number(p.line) === l.line && Number(p.home_odds) === l.h && Number(p.away_odds) === l.a) continue
+    if (p && Number(p.line) === l.line && Number(p.home_odds) === l.h && Number(p.away_odds) === l.a && (l.stake == null || Number(p.max_stake) === l.stake)) continue
     const { error } = await db.from('odds_lines').insert({ league, game_date: l.game.date, game_id: l.game.id, market: l.market, line: l.line, home_odds: l.h, away_odds: l.a,
-      open_line: l.open, open_home: l.oh, open_away: l.oa, books: l.books, source: 'actionnetwork' })
+      open_line: l.open, open_home: l.oh, open_away: l.oa, books: l.books, source: lsrc, max_stake: l.stake ?? null })
     if (!error) lineChanged++
   }
   // 보관: 경기 7일 지난 배당, 7일 지난 로그

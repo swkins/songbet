@@ -53,7 +53,9 @@ export function mlFlow(odds: OddsSnap[] | undefined, start?: string): MlFlow | n
   const source = rows0[rows0.length - 1].source
   const rows = rows0.filter(r => r.source === source)
   const first = rows[0], last = rows[rows.length - 1]
-  const openH = Number(last.open_home ?? first.open_home ?? first.home_odds), openA = Number(last.open_away ?? first.open_away ?? first.away_odds)
+  // 피나클은 오픈 값을 따로 안 씀 (2026-12-02 사용자 요청) — 첫 기록이 시작점
+  const pin = source === 'pinnacle'
+  const openH = Number(pin ? first.home_odds : (last.open_home ?? first.open_home ?? first.home_odds)), openA = Number(pin ? first.away_odds : (last.open_away ?? first.open_away ?? first.away_odds))
   const nowH = Number(last.home_odds), nowA = Number(last.away_odds)
   if (!openH || !openA) return null
   const ps = [prob(openH, openA), ...rows.map(r => prob(Number(r.home_odds), Number(r.away_odds)))]
@@ -78,6 +80,7 @@ export interface NbaFlow {
   same: { line: number; dHome: number; streak: number; choppy: boolean } | null   // 같은 라인 배당 흐름 (+ = 홈으로)
   ml: MlFlow | null; clash: boolean; watch: boolean
   gold: { tier: string; line: number } | null
+  stake: { first: number; now: number } | null      // 피나클 핸디 배팅 한도 (첫 기록 → 지금)
 }
 
 export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startAt?: string): NbaFlow | null {
@@ -86,7 +89,8 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
   const ml = mlFlow(odds, startAt)
   if (!sp.length && !ml) return null
   const first = sp[0], last = sp[sp.length - 1]
-  const open = sp.length ? (first.open_line ?? last.open_line ?? first.line) : null
+  const pin = first?.source === 'pinnacle'
+  const open = sp.length ? (pin ? first.line : (first.open_line ?? last.open_line ?? first.line)) : null
   const start = sp.length ? first.line : null
   const now = sp.length ? last.line : null
   const move = start != null && now != null ? r1(now - start) : 0
@@ -189,6 +193,8 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
   const sideLineNow = now == null ? null : side === 'home' ? now : -now
   if (watch) verdict += ' · 지켜보기'
   if (clash) verdict += ' · 엇갈림 주의'
-  return { open, start, now, move, openMove, side, level, toward, stars: clampS(stars), verdict, why, notes, sideLineOpen, sideLineNow, changes, same, ml, clash, watch, gold }
+  const st = sp.filter(r => r.max_stake != null)
+  const stake = st.length ? { first: Number(st[0].max_stake), now: Number(st[st.length - 1].max_stake) } : null
+  return { stake, open, start, now, move, openMove, side, level, toward, stars: clampS(stars), verdict, why, notes, sideLineOpen, sideLineNow, changes, same, ml, clash, watch, gold }
 }
 const fmt = (l: number) => (l > 0 ? `+${l}` : `${l}`)

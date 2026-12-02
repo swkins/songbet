@@ -15,10 +15,13 @@ const KO_DAY = '일월화수목금토'
 const mdDay = (d: string) => `${dayjs(d).format('M/D')} (${KO_DAY[dayjs(d).day()]})`
 
 // 오른쪽 분석 칸 — 경기 정보 · 승패 배당 변동 · 선수 오버롤·출전 확률(PlayerOverall) · 오버롤 분석(있으면)
-export default function GameAnalysis({ g, analysis, odds, lines, onGoBet }: { g: AnalysisGame; analysis: OverallAnalysis | null; odds?: OddsSnap[]; lines?: OddsLine[]; onGoBet?: (t: { sport: string; league: string; gameId: string }) => void }) {
+export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, onGoBet }: { g: AnalysisGame; analysis: OverallAnalysis | null; odds?: OddsSnap[]; lines?: OddsLine[]; onGoBet?: (t: { sport: string; league: string; gameId: string }) => void }) {
   const st = gameState(g)
   const flowOnly = g.sport === 'soccer'
   const isNba = g.league === 'NBA'
+  // NBA: 피나클 기록이 있으면 피나클만 (2026-12-02 사용자 요청 — 피나클 = 기준, 샤프머니 추적). 없으면 예전 Action Network 기록
+  const pinOnly = <T extends { source: string | null }>(xs?: T[]) => (isNba && xs?.some(x => x.source === 'pinnacle') ? xs.filter(x => x.source === 'pinnacle') : xs)
+  const odds = pinOnly(odds0), lines = pinOnly(lines0)
   const showScore = st !== 'pre' && g.home.score != null && g.away.score != null
   const side = (t: Team, label: string) => (
     <div style={{ flex: 1, textAlign: 'center', minWidth: 0 }}>
