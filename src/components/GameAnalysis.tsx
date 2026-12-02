@@ -50,7 +50,7 @@ export default function GameAnalysis({ g, analysis, odds, lines, onGoBet }: { g:
         {side(g.away, '원정')}
       </div>
       {/* 축구 = 배당 흐름만 (2026-11-28 사용자 요청). NBA는 배당 흐름 + 선수 오버롤 (2026-12-02 사용자 요청으로 오버롤 되살림). 국내 리그는 PlayerOverall 그대로 */}
-      {isNba && <NbaFlowBox lines={lines} odds={odds} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
+      {isNba && <NbaFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {flowOnly ? <>
         {g.sport === 'soccer' && <SoccerFlowSignal gameId={g.id} league={g.league} odds={odds} H={koName(g.home.name)} A={koName(g.away.name)} />}
         {g.sport === 'soccer' && <PinFairBox gameId={g.id} home={g.home} away={g.away} />}

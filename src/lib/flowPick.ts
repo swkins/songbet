@@ -2,35 +2,53 @@
 // 모델·결장·뉴스는 안 씀. 시장(피나클·미국 북)이 이미 다 반영한다고 보고, 돈이 어디로 움직였는지만 본다.
 import type { OddsLine, OddsSnap } from './odds'
 
-export type Stars = 0 | 1 | 2 | 3
+// ─── NBA 배당 흐름 (2026-12-02 사용자 룰) ───────────────────────────────
+// 우선순위: 1 라인 변경 → 2 같은 라인 배당 하락 → 3 일반승 배당 하락 → 4 변동 없으면 황금 플핸 구간 (룰북 NBA 플핸).
+// 연속으로 같은 쪽이면 더 강한 신호(+★), 왔다갔다하면 지켜보기(−★). 추천도 ★5~★1, 신호 없으면 롤링 홈.
+// 시작 배당: 오픈(Action Network book 30)은 며칠 전 대략 잡은 값일 수 있어, 우리가 처음 받은 기준점이 오픈과 다르면 그걸 '실제 시작'으로 본다.
+// 과거 근거(오픈→마감, 손익분기 52.4%): 역배 쪽 2.5점+ 55~57% (2011-22·2025-26 둘 다) · 정배 쪽 2.5점+ 49~51% (신호 없음) · 1.5~2점 엇갈림.
+// 2·3·4순위와 연속/되돌림 가중은 검증 전 (지난 시즌 중간 배당 자료 없음 — 이번 시즌 기록이 쌓이면 확인).
+export type Stars = 0 | 1 | 2 | 3 | 4 | 5
+export const LINE_MIN = 1          // 점 — 1순위 라인 변경
+export const SAME_MIN = 1.5        // %p — 2순위 같은 라인 배당 하락 (마진 뺀 확률)
+export const ML_MIN = 2            // %p — 3순위 일반승 배당 하락
+export const ML_STRONG = 4.5       // %p — 일반승 크게
+export const STREAK_N = 3          // 연속 횟수 — 이 이상이면 +★
+export const CLASH_P = 2           // %p — 아래 순위가 반대로 이만큼 움직이면 엇갈림
+// 황금 플핸 구간 (룰북 NBA 플핸, 플핸 배당 1.90 이상)
+export const GOLD = [
+  { tier: 'S', lo: 6.5, hi: 9.5, stars: 2 as Stars },
+  { tier: 'A', lo: 10.5, hi: 12.5, stars: 1 as Stars },
+  { tier: 'B', lo: 5.5, hi: 5.5, stars: 1 as Stars },
+  { tier: 'B', lo: 13.5, hi: 14.5, stars: 1 as Stars },
+]
+const prob = (h: number, a: number) => (1 / h) / (1 / h + 1 / a)
+const clampS = (n: number) => Math.max(0, Math.min(5, n)) as Stars
+const r1 = (x: number) => Math.round(x * 10) / 10
 
-// ─── NBA 핸디 기준점 이동 ───────────────────────────────
-// 근거 (돈이 몰린 쪽을 마감 기준점으로 걸었을 때 적중, 손익분기 52.4%):
-//               2011-22 (12,145경기)   2025-26 (1,230경기)
-// 역배 쪽 2.5~3     57.4% (270)          55.6% (63)    ← 두 기간 모두 플러스 = 신호
-// 역배 쪽 3.5+      55.0% (171)          54.9% (71)    ← 신호
-// 역배 쪽 1.5~2     48.6% (995)          55.4% (83)    엇갈림 → 약함
-// 정배 쪽 1.5~2     50.0% (1715)         55.9% (136)   엇갈림 → 약함
-// 정배 쪽 2.5~3     50.6% (532)          48.8% (43)    없음
-// 정배 쪽 3.5+      44.2% (269)          57.5% (40)    반대로 엇갈림 → 패스
-// 0.5~1점           48.9~52.5%                         없음
-// 오픈 기준점으로 걸었으면 돈 쪽이 55~70% — 사이트가 아직 오픈 근처 기준점을 주면 그만큼 유리.
-// ─── 일반승 배당 흐름 (2026-11-29 사용자 요청 — 기준점이 그대로여도 일반승 배당 흐름을 보고 추천, 엇갈리면 경계) ───
-// 승률 %p = 오픈 → 지금 마진 뺀 홈/원정 확률 변화 (같은 출처끼리). NBA는 핸디 1점 ≈ 승률 약 3%p.
-// ⚠ 기준은 검증 전 값 — 과거 자료(2011-22·2025-26)에 일반승 배당 흐름이 없어 아직 백테스트 못 함, 쌓이면 확인.
-export const ML_FOLLOW = 4.5      // %p — 기준점 1.5점 이동과 비슷한 크기 → ★
-export const ML_STREAK_P = 2      // %p — 이 이상 + 연속 하락 3번+ → ★
-export const ML_STREAK_N = 3
-export const ML_CLASH = 2         // %p — 기준점과 반대쪽으로 이만큼 움직이면 엇갈림
+// 움직임 흐름: 값 목록(+ = 홈 쪽)에서 마지막 연속 횟수와 되돌림
+interface Path { streak: number; flips: number; choppy: boolean }
+function pathOf(steps: number[], side: 1 | -1): Path {
+  const d = steps.filter(x => x !== 0)
+  let streak = 0
+  for (let i = d.length - 1; i >= 0; i--) { if (Math.sign(d[i]) === side) streak++; else break }
+  let flips = 0
+  for (let i = 1; i < d.length; i++) if (Math.sign(d[i]) !== Math.sign(d[i - 1])) flips++
+  // 왔다갔다: 방향이 2번 이상 바뀌었고 마지막 움직임이 추천 쪽이 아니거나, 최근 4번 안에서 바뀜이 2번 이상
+  const last4 = d.slice(-4); let f4 = 0
+  for (let i = 1; i < last4.length; i++) if (Math.sign(last4[i]) !== Math.sign(last4[i - 1])) f4++
+  return { streak, flips, choppy: flips >= 2 && (streak === 0 || f4 >= 2) }
+}
+
 export interface MlFlow {
   source: string; openH: number; openA: number; nowH: number; nowA: number
   dHome: number                    // 홈 승률 변화 %p (+ = 홈으로 돈)
-  side: 'home' | 'away' | null; pp: number   // 확률이 오른 쪽, 크기 %p
-  streak: number                   // 그쪽 배당이 마지막에 연속으로 떨어진 횟수
+  side: 'home' | 'away' | null; pp: number
+  streak: number; choppy: boolean
 }
-const prob = (h: number, a: number) => (1 / h) / (1 / h + 1 / a)
-export function mlFlow(odds: OddsSnap[] | undefined): MlFlow | null {
-  const rows0 = (odds ?? []).filter(r => r.home_odds && r.away_odds)
+export function mlFlow(odds: OddsSnap[] | undefined, start?: string): MlFlow | null {
+  const cut = start ? Date.parse(start) : Infinity   // 시작 뒤(라이브) 기록은 뺌
+  const rows0 = (odds ?? []).filter(r => r.home_odds && r.away_odds && Date.parse(r.fetched_at) < cut)
   if (!rows0.length) return null
   const source = rows0[rows0.length - 1].source
   const rows = rows0.filter(r => r.source === source)
@@ -38,76 +56,139 @@ export function mlFlow(odds: OddsSnap[] | undefined): MlFlow | null {
   const openH = Number(last.open_home ?? first.open_home ?? first.home_odds), openA = Number(last.open_away ?? first.open_away ?? first.away_odds)
   const nowH = Number(last.home_odds), nowA = Number(last.away_odds)
   if (!openH || !openA) return null
-  const dHome = Math.round((prob(nowH, nowA) - prob(openH, openA)) * 1000) / 10
+  const ps = [prob(openH, openA), ...rows.map(r => prob(Number(r.home_odds), Number(r.away_odds)))]
+  const dHome = r1((ps[ps.length - 1] - ps[0]) * 100)
   const side = dHome > 0 ? 'home' : dHome < 0 ? 'away' : null
-  let streak = 0
-  if (side) {
-    for (let i = rows.length - 1; i > 0; i--) {
-      const k = side === 'home' ? 'home_odds' : 'away_odds'
-      if (Number(rows[i][k]) < Number(rows[i - 1][k])) streak++
-      else if (Number(rows[i][k]) > Number(rows[i - 1][k])) break
-    }
-  }
-  return { source, openH, openA, nowH, nowA, dHome, side, pp: Math.abs(dHome), streak }
+  const steps = ps.slice(1).map((p, i) => (Math.abs(p - ps[i]) < 0.002 ? 0 : p - ps[i]))
+  const pa = side ? pathOf(steps, side === 'home' ? 1 : -1) : { streak: 0, choppy: false }
+  return { source, openH, openA, nowH, nowA, dHome, side, pp: Math.abs(dHome), streak: pa.streak, choppy: pa.choppy }
 }
 
 export interface NbaFlow {
-  open: number | null; now: number | null; move: number   // 홈 기준점 (−5.5 = 홈 마핸 5.5), move = now − open
-  side: 'home' | 'away' | null                       // 추천 쪽 (늘 정함 — 2026-11-29 사용자 요청: 라인이 그대로여도 추천)
-  toward: 'fav' | 'dog' | null                       // 오픈 때 정배 쪽 / 역배 쪽
+  open: number | null; start: number | null; now: number | null; move: number   // 홈 기준점, move = now − start
+  openMove: number                                   // now − open (오픈 기준)
+  side: 'home' | 'away'
+  level: 1 | 2 | 3 | 4 | 0                           // 어느 순위로 정했나 (0 = 신호 없음 롤링)
+  toward: 'fav' | 'dog' | null
   stars: Stars
-  verdict: string                                     // 한 줄 판정
-  why: string                                         // 근거
-  sideLineOpen: number | null; sideLineNow: number | null   // 추천 쪽 팀 기준 핸디 (오픈 / 지금)
+  verdict: string; why: string
+  notes: string[]                                    // 연속·되돌림·엇갈림 등
+  sideLineOpen: number | null; sideLineNow: number | null
   changes: number
-  ml: MlFlow | null; clash: boolean                   // 일반승 흐름, 기준점과 엇갈림
+  same: { line: number; dHome: number; streak: number; choppy: boolean } | null   // 같은 라인 배당 흐름 (+ = 홈으로)
+  ml: MlFlow | null; clash: boolean; watch: boolean
+  gold: { tier: string; line: number } | null
 }
 
-export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[]): NbaFlow | null {
-  const sp = (lines ?? []).filter(l => l.market === 'spread')
-  const ml = mlFlow(odds)
+export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startAt?: string): NbaFlow | null {
+  const cut = startAt ? Date.parse(startAt) : Infinity   // 수집기가 시작 후 3시간까지 받아서 라이브 라인이 섞임 — 시작 전 기록만
+  const sp = (lines ?? []).filter(l => l.market === 'spread' && Date.parse(l.fetched_at) < cut)
+  const ml = mlFlow(odds, startAt)
   if (!sp.length && !ml) return null
   const first = sp[0], last = sp[sp.length - 1]
   const open = sp.length ? (first.open_line ?? last.open_line ?? first.line) : null
+  const start = sp.length ? first.line : null
   const now = sp.length ? last.line : null
-  const move = open != null && now != null ? Math.round((now - open) * 10) / 10 : 0
-  const changes = Math.max(0, sp.length - 1)
-  const lineSide: 'home' | 'away' | null = move < 0 ? 'home' : move > 0 ? 'away' : null
-  // 오픈 정배: 기준점, 없으면 일반승 오픈 배당
+  const move = start != null && now != null ? r1(now - start) : 0
+  const openMove = open != null && now != null ? r1(now - open) : 0
+  const changes = sp.reduce((n, r, i) => n + (i && r.line !== sp[i - 1].line ? 1 : 0), 0)
+  const notes: string[] = []
+  if (open != null && start != null && open !== start) notes.push(`오픈 ${fmt(open)} → 실제 시작 ${fmt(start)} (오픈은 미리 잡은 값으로 보고 실제 시작 기준)`)
+  // 기준점 이동: 실제 시작 기준, 그게 작으면 오픈 기준도 봄
+  const useOpen = Math.abs(move) < LINE_MIN && Math.abs(openMove) >= 1.5
+  const lm = useOpen ? openMove : move
+  const lineSide: 'home' | 'away' | null = lm < 0 ? 'home' : lm > 0 ? 'away' : null
   const fav: 'home' | 'away' | null = open != null && open !== 0 ? (open < 0 ? 'home' : 'away') : ml ? (ml.openH < ml.openA ? 'home' : ml.openH > ml.openA ? 'away' : null) : null
-  const m = Math.abs(move)
-  const mlTxt = ml?.side ? `일반승 ${ml.side === 'home' ? '홈' : '원정'} 쪽 +${ml.pp}%p${ml.streak ? ` (${ml.streak}번 연속 하락)` : ''}` : '일반승 배당 그대로'
-  let side: 'home' | 'away' | null = null, stars: Stars = 0, verdict = '', why = ''
-  let clash = false
-  if (m >= 1.5 && lineSide) {
-    side = lineSide
-    const toward = fav === side ? 'fav' : 'dog'
-    if (toward === 'dog' && m >= 2.5) { stars = 2; verdict = '따라가기'; why = `역배 쪽으로 ${m}점 이동 — 과거 두 기간 모두 돈 쪽 55~57% (2011-22 ${m >= 3.5 ? '55.0% · 171경기' : '57.4% · 270경기'}, 2025-26 ${m >= 3.5 ? '54.9% · 71경기' : '55.6% · 63경기'})` }
-    else if (toward === 'dog') { stars = 1; verdict = '약하게 따라가기'; why = '역배 쪽 1.5~2점 이동 — 2025-26 55.4%(83경기)지만 2011-22는 48.6%로 엇갈림' }
-    else if (m <= 2) { stars = 1; verdict = '약하게 따라가기'; why = '정배 쪽 1.5~2점 이동 — 2025-26 55.9%(136경기)지만 2011-22는 50.0%로 엇갈림' }
-    else if (m <= 3) { stars = 0; verdict = '롤링'; why = '정배 쪽 2.5~3점 이동 — 과거 두 기간 모두 49~51% (이미 다 반영)' }
-    else { stars = 0; verdict = '롤링 (엇갈림)'; why = '정배 쪽 3.5점+ 과하게 이동 — 2011-22는 반대(역배) 55.8%, 2025-26은 따라가기 57.5%(40경기)로 정반대' }
-    if (ml?.side && ml.side !== side && ml.pp >= ML_CLASH) {
-      clash = true
-      stars = Math.max(0, stars - 1) as Stars
-      verdict = stars ? `${verdict} · 엇갈림 주의` : '롤링 · 엇갈림 주의'
+  // 라인 걸음 (+ = 홈 쪽 = 홈 기준점이 내려감)
+  // 한 번만 찍히고 바로 이전 값으로 돌아간 라인은 잡음으로 뺌 (주력 라인 고르기에서 0.5씩 튀는 것)
+  const lv: number[] = []
+  sp.forEach((r, i) => {
+    const prev = lv[lv.length - 1], next = sp[i + 1]?.line
+    if (prev != null && r.line === prev) return
+    if (prev != null && next != null && next === prev && sp.slice(i + 1).length > 0 && sp.filter(x => x.line === r.line).length === 1) return
+    lv.push(r.line)
+  })
+  const lsteps = lv.slice(1).map((v, i) => -(v - lv[i]))
+  // 같은 라인(지금 기준점) 배당 흐름
+  let same: NbaFlow['same'] = null
+  if (now != null) {
+    let k = sp.length - 1
+    while (k > 0 && sp[k - 1].line === now) k--
+    const seg = sp.slice(k).filter(r => r.home_odds && r.away_odds)
+    if (seg.length >= 2) {
+      const ps = seg.map(r => prob(Number(r.home_odds), Number(r.away_odds)))
+      const dHome = r1((ps[ps.length - 1] - ps[0]) * 100)
+      const steps = ps.slice(1).map((p, i) => (Math.abs(p - ps[i]) < 0.002 ? 0 : p - ps[i]))
+      const pa = dHome ? pathOf(steps, dHome > 0 ? 1 : -1) : { streak: 0, choppy: false }
+      same = { line: now, dHome, streak: pa.streak, choppy: pa.choppy }
     }
-    why += ` · ${mlTxt}`
-  } else if (ml?.side && (ml.pp >= ML_FOLLOW || (ml.pp >= ML_STREAK_P && ml.streak >= ML_STREAK_N))) {
-    side = ml.side; stars = 1; verdict = '일반승 흐름 따라가기'
-    why = `기준점 ${m ? `${m}점만 이동` : '그대로'}인데 ${mlTxt} — 기준점 1.5점 이동과 비슷한 크기 (검증 전)`
-    if (lineSide && lineSide !== side) { clash = true; stars = 0; verdict = '롤링 · 엇갈림 주의'; why += ` · 기준점은 반대쪽으로 ${m}점` }
-  } else if (ml?.side && ml.pp >= 1) {
-    side = ml.side; stars = 0; verdict = '롤링 — 돈이 조금 몰린 쪽'
-    why = `기준점 ${m ? `${m}점 이동` : '그대로'} · ${mlTxt} — 신호는 약함`
-    if (lineSide && lineSide !== side) { side = lineSide; verdict = '롤링 — 기준점 쪽 (일반승과 엇갈림)'; clash = true }
-  } else {
-    side = lineSide ?? 'home'; stars = 0
-    verdict = lineSide ? '롤링 — 기준점이 조금 움직인 쪽' : '롤링 — 홈'
-    why = `기준점 ${m ? `${m}점 이동` : '그대로'} · ${mlTxt} — 흐름 없음${lineSide ? '' : ', 홈 위주'}`
   }
-  const toward: 'fav' | 'dog' | null = side && fav ? (fav === side ? 'fav' : 'dog') : null
-  const sideLineOpen = open == null ? null : side === 'home' ? open : -open
+  const sameSide = same && Math.abs(same.dHome) >= SAME_MIN ? (same.dHome > 0 ? 'home' : 'away') : null
+  const mlSide = ml?.side && ml.pp >= ML_MIN ? ml.side : null
+  const sideTxt = (s: 'home' | 'away') => (s === 'home' ? '홈' : '원정')
+
+  let side: 'home' | 'away' = 'home', level: NbaFlow['level'] = 0, stars = 0, verdict = '', why = ''
+  let clash = false, watch = false
+  let gold: NbaFlow['gold'] = null
+  const lower: { name: string; side: 'home' | 'away' | null; pp: number }[] = []
+  if (lineSide && Math.abs(lm) >= LINE_MIN) {
+    // 1순위 라인 변경
+    level = 1; side = lineSide
+    const m = Math.abs(lm)
+    stars = m >= 2 ? 4 : 3
+    const pa = pathOf(lsteps, side === 'home' ? 1 : -1)
+    verdict = `1순위 라인 변경 ${m}점`
+    why = `기준점 ${sideTxt(side)} 쪽으로 ${m}점${useOpen ? ' (오픈 기준)' : ''}`
+    if (useOpen) { stars--; notes.push('실제 시작 이후엔 거의 안 움직임 — 오픈 기준이라 ★−1') }
+    if (pa.streak >= 2) { stars++; notes.push(`라인 ${pa.streak}번 연속 같은 쪽 → ★+1`) }
+    if (pa.choppy) { stars--; watch = true; notes.push(`라인이 왔다갔다 (방향 ${pa.flips}번 바뀜) → 지켜보기 ★−1`) }
+    const toward = fav ? (fav === side ? 'fav' : 'dog') : null
+    if (toward === 'fav' && m >= 2.5) { stars--; notes.push('정배 쪽 2.5점+는 과거 49~51% (이미 다 반영) → ★−1') }
+    if (toward === 'dog' && m >= 2.5) notes.push('역배 쪽 2.5점+ — 과거 두 기간 모두 55~57%')
+    lower.push({ name: '같은 라인 배당', side: sameSide, pp: Math.abs(same?.dHome ?? 0) }, { name: '일반승', side: mlSide, pp: ml?.pp ?? 0 })
+  } else if (sameSide && same) {
+    // 2순위 같은 라인 배당 하락
+    level = 2; side = sameSide
+    stars = Math.abs(same.dHome) >= 3 ? 3 : 2
+    verdict = '2순위 같은 라인 배당 하락'
+    why = `기준점 ${fmt(same.line)} 그대로인데 ${sideTxt(side)} 쪽 배당 하락 (확률 +${Math.abs(same.dHome)}%p)`
+    if (same.streak >= STREAK_N) { stars++; notes.push(`${same.streak}번 연속 하락 → ★+1`) }
+    if (same.choppy) { stars--; watch = true; notes.push('배당이 왔다갔다 → 지켜보기 ★−1') }
+    lower.push({ name: '일반승', side: mlSide, pp: ml?.pp ?? 0 })
+  } else if (mlSide && ml) {
+    // 3순위 일반승 배당 하락
+    level = 3; side = mlSide
+    stars = ml.pp >= ML_STRONG ? 2 : 1
+    verdict = '3순위 일반승 배당 하락'
+    why = `기준점·핸디 배당 그대로인데 일반승 ${sideTxt(side)} 쪽 확률 +${ml.pp}%p`
+    if (ml.streak >= STREAK_N) { stars++; notes.push(`${ml.streak}번 연속 하락 → ★+1`) }
+    if (ml.choppy) { stars--; watch = true; notes.push('일반승이 왔다갔다 → 지켜보기 ★−1') }
+  } else {
+    // 4순위 황금 플핸 구간 (변동 없음)
+    const L = now ?? open
+    const dogSide: 'home' | 'away' | null = L != null && L !== 0 ? (L > 0 ? 'home' : 'away') : null
+    const g = L != null ? GOLD.find(z => Math.abs(L) >= z.lo && Math.abs(L) <= z.hi) : undefined
+    if (dogSide && g && L != null) {
+      level = 4; side = dogSide; stars = g.stars; gold = { tier: g.tier, line: Math.abs(L) }
+      verdict = `4순위 황금 플핸 ${g.tier}구간`
+      why = `배당 변동 없음 · 역배 ${sideTxt(side)} +${Math.abs(L)} — 룰북 플핸 ${g.tier}구간, 플핸 배당 1.90 이상일 때만`
+    } else {
+      side = 'home'; stars = 0
+      verdict = '롤링 — 홈'
+      why = `배당 변동 없음${L != null ? ` · 기준점 ${fmt(L)}는 황금 플핸 구간 밖` : ''} — 홈 위주`
+    }
+  }
+  // 아래 순위 신호가 반대면 엇갈림
+  for (const x of lower) {
+    if (x.side && x.side !== side && x.pp >= CLASH_P) { clash = true; stars--; notes.push(`${x.name}은 반대(${sideTxt(x.side)} 쪽 +${x.pp}%p) → 엇갈림 ★−1`) }
+    else if (x.side === side) notes.push(`${x.name}도 같은 쪽 (+${x.pp}%p)`)
+  }
+  if (level && level < 4) stars = Math.max(1, stars)   // 신호가 있으면 최소 ★1 (롤링용)
+  const toward: 'fav' | 'dog' | null = fav ? (fav === side ? 'fav' : 'dog') : null
+  const sideLineOpen = (start ?? open) == null ? null : side === 'home' ? (start ?? open)! : -(start ?? open)!
   const sideLineNow = now == null ? null : side === 'home' ? now : -now
-  return { open, now, move, side, toward, stars, verdict, why, sideLineOpen, sideLineNow, changes, ml, clash }
+  if (watch) verdict += ' · 지켜보기'
+  if (clash) verdict += ' · 엇갈림 주의'
+  return { open, start, now, move, openMove, side, level, toward, stars: clampS(stars), verdict, why, notes, sideLineOpen, sideLineNow, changes, same, ml, clash, watch, gold }
 }
+const fmt = (l: number) => (l > 0 ? `+${l}` : `${l}`)
