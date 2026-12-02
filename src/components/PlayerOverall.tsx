@@ -398,7 +398,7 @@ function TeamTable({ title, t, ovr, onCycle, cond, nba }: { title: string; t: Te
 }
 
 // 배치 (사용자 요청 2026-11-21): 맨 위 뉴스 → 예상 스코어(가로로 길게) → 아래 좌(좁게) = left(배당 변동) + 팀 컨디션 · 우(넓게) = 선수 오버롤·출전 확률
-export default function PlayerOverall({ league, gameDate, home, away, left, odds, lines, afterScore }: { league: string; gameDate: string; home: ScheduleTeam; away: ScheduleTeam; left?: React.ReactNode; afterScore?: React.ReactNode; odds?: { home: number; away: number } | null; lines?: { spread: OddsLine | null; total: OddsLine | null } | null }) {
+export default function PlayerOverall({ league, gameDate, home, away, left, odds, lines, afterScore, hideScore }: { hideScore?: boolean; league: string; gameDate: string; home: ScheduleTeam; away: ScheduleTeam; left?: React.ReactNode; afterScore?: React.ReactNode; odds?: { home: number; away: number } | null; lines?: { spread: OddsLine | null; total: OddsLine | null } | null }) {
   const [data, setData] = useState<GameOverall | null | undefined>(undefined)
   const [err, setErr] = useState<string | null>(null)
   const [ovr, setOvr] = useState<Record<string, number>>({})   // 화면에서 바꿔 본 출전 확률
@@ -452,7 +452,8 @@ export default function PlayerOverall({ league, gameDate, home, away, left, odds
       </div>
       {/* 예상 스코어 — 가로로 길게 (사용자 요청) */}
       {/* 예상 스코어 — 선수 오버롤·출전 확률·뉴스 보정으로 2만 번 시뮬레이션. 출전 칸을 누르면 바로 다시 계산 */}
-      {sim && (
+      {/* NBA는 예상 스코어 숨김 (2026-12-02 사용자 요청 — 배당 흐름만, 모델은 모의베팅으로만) */}
+      {sim && !hideScore && (
         <div style={{ ...box, borderColor: 'var(--gold-border)' }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
             <span style={{ fontSize: 13, fontWeight: 800 }}>예상 스코어</span>
