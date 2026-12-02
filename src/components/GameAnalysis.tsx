@@ -17,7 +17,8 @@ const mdDay = (d: string) => `${dayjs(d).format('M/D')} (${KO_DAY[dayjs(d).day()
 // 오른쪽 분석 칸 — 경기 정보 · 승패 배당 변동 · 선수 오버롤·출전 확률(PlayerOverall) · 오버롤 분석(있으면)
 export default function GameAnalysis({ g, analysis, odds, lines, onGoBet }: { g: AnalysisGame; analysis: OverallAnalysis | null; odds?: OddsSnap[]; lines?: OddsLine[]; onGoBet?: (t: { sport: string; league: string; gameId: string }) => void }) {
   const st = gameState(g)
-  const flowOnly = g.league === 'NBA' || g.sport === 'soccer'
+  const flowOnly = g.sport === 'soccer'
+  const isNba = g.league === 'NBA'
   const showScore = st !== 'pre' && g.home.score != null && g.away.score != null
   const side = (t: Team, label: string) => (
     <div style={{ flex: 1, textAlign: 'center', minWidth: 0 }}>
@@ -48,9 +49,9 @@ export default function GameAnalysis({ g, analysis, odds, lines, onGoBet }: { g:
         </div>
         {side(g.away, '원정')}
       </div>
-      {/* NBA·축구 = 배당 흐름만 (2026-11-28 사용자 요청 — 뉴스·예상 스코어·선수 오버롤은 지움). 국내 리그는 PlayerOverall 그대로 */}
+      {/* 축구 = 배당 흐름만 (2026-11-28 사용자 요청). NBA는 배당 흐름 + 선수 오버롤 (2026-12-02 사용자 요청으로 오버롤 되살림). 국내 리그는 PlayerOverall 그대로 */}
+      {isNba && <NbaFlowBox lines={lines} odds={odds} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {flowOnly ? <>
-        {g.league === 'NBA' && <NbaFlowBox lines={lines} odds={odds} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
         {g.sport === 'soccer' && <SoccerFlowSignal gameId={g.id} league={g.league} odds={odds} H={koName(g.home.name)} A={koName(g.away.name)} />}
         {g.sport === 'soccer' && <PinFairBox gameId={g.id} home={g.home} away={g.away} />}
         {odds?.length || lines?.length ? (
@@ -59,7 +60,6 @@ export default function GameAnalysis({ g, analysis, odds, lines, onGoBet }: { g:
             {lines?.length ? <div style={{ flex: '1 1 320px', minWidth: 0 }}><LineHistory list={lines} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /></div> : null}
           </div>
         ) : null}
-        {g.league === 'NBA' && <MockBetsForGame gameId={g.id} />}
       </> : <>
         {/* 좌: 배당 변동 + 예상 스코어 / 우: 선수 오버롤·출전 확률 / 아래: 뉴스 */}
         <PlayerOverall league={g.league} gameDate={g.date} home={g.home} away={g.away}
@@ -69,10 +69,11 @@ export default function GameAnalysis({ g, analysis, odds, lines, onGoBet }: { g:
           </> : null}
           lines={lines?.length ? { spread: lastLine(lines, 'spread'), total: lastLine(lines, 'total') } : null}
           odds={(() => { const l = odds?.[odds.length - 1]; return l?.home_odds && l?.away_odds ? { home: Number(l.home_odds), away: Number(l.away_odds) } : null })()} />
+        {isNba && <div style={{ marginTop: 10 }}><MockBetsForGame gameId={g.id} /></div>}
         {/* KBL 기준점 모의베팅 (2026-11-28 사용자 요청 — 365Scores Bet365 기준점) */}
         {g.league === 'KBL' && <div style={{ marginTop: 10 }}><MockBetsForGame gameId={g.id} league="KBL" /></div>}
       </>}
-      {analysis && !flowOnly ? <OverallAnalysisView a={analysis} /> : null}
+      {analysis && !flowOnly && !isNba ? <OverallAnalysisView a={analysis} /> : null}
     </div>
   )
 }
