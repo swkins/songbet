@@ -234,7 +234,9 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                       <button type="button" title={[sel ? '한 번 더 누르면 분석' : '', ...(myBets ?? []).map(b => `베팅: ${b.match} @${b.odds} · ${b.stake.toLocaleString()}`)].filter(Boolean).join('\n') || undefined}
                         onClick={() => { if (sel) { setShowAnalysis(true); return } setGameId(g.id); setAddSiteId(null) }}
                         style={{ ...item(sel), width: '100%', display: 'flex', flexDirection: 'column', gap: 2,
-                          position: 'relative', overflow: 'hidden', ...(myBets && !sel ? { borderColor: 'var(--orange)', background: 'var(--orange-bg)' } : {}) }}>
+                          position: 'relative', overflow: 'hidden', ...(myBets && !sel ? { borderColor: 'var(--orange)', background: 'var(--orange-bg)' } : {}),
+                          // 고른 경기 = 하늘색 (2026-12-03 사용자 요청 — 금색 선택과 주황 베팅 표시가 헷갈렸다)
+                          ...(sel ? { borderColor: 'var(--cyan)', background: 'var(--cyan-bg)', boxShadow: 'inset 0 0 0 1px var(--cyan)', color: 'var(--text-primary)' } : {}) }}>
                         <span style={{ fontSize: 10, fontWeight: 700, color: live ? 'var(--gold)' : 'var(--text-muted)', fontFamily: 'var(--font-num)', display: 'flex', alignItems: 'center', gap: 0, paddingRight: 10 }}>
                           <span>{live ? '● 경기중' : d.format('HH:mm')}{!league && <span style={{ fontWeight: 600, fontFamily: 'var(--font-body)', marginLeft: 6 }}>{leagueLabel(g.league)}</span>}</span>
                           {/* 진행중 베팅이 있는 경기 = '베팅함' 도장 (완료 처리하면 사라짐) */}
