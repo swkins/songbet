@@ -132,11 +132,12 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   const betCount = (f: (g: Game) => boolean) => games.filter(g => f(g) && betsByGame.has(g.id)).length
   const BetDot = ({ n }: { n: number }) => n ? <span title={`진행중 베팅이 있는 경기 ${n}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 9, fontWeight: 700, color: 'var(--orange)', marginLeft: 6 }}><span style={{ width: 5, height: 5, borderRadius: '50%', background: 'var(--orange)' }} />{n}</span> : null
 
-  // 모바일(위아래 배치)에서 경기를 고르면 아래 베팅슬립으로 내려간다
+  // 모바일(위아래 배치): '＋ 베팅추가' 사이트를 고르면 아래 폼으로 내려간다.
+  // 경기를 고를 때는 내려가지 않는다 (2026-12-03 사용자 요청 — 분석을 볼 때 불편)
   const slipRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if ((gameId || addSiteId) && window.matchMedia('(max-width: 700px)').matches) slipRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [gameId, addSiteId])
+    if (addSiteId && window.matchMedia('(max-width: 700px)').matches) slipRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [addSiteId])
   const col: React.CSSProperties = { minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, overflowY: 'auto', maxHeight: 'calc(100vh - 170px)' }
   const head: React.CSSProperties = { fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', padding: '0 2px 4px' }
   const item = (active: boolean, dim = false): React.CSSProperties => ({
