@@ -5,7 +5,7 @@ import { applyNumericTemplate } from '../lib/betOptions'
 import type { Site, Bet } from '../types'
 import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
-import { loadOdds, oddsTrend, type OddsSnap } from '../lib/odds'
+import { loadOdds, oddsTrend, oneSource, type OddsSnap } from '../lib/odds'
 import { Arrow, trendColor } from './OddsHistory'
 import { loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
 
@@ -66,7 +66,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   // 경기 목록 팀 이름 옆 현재 배당 (사용자 요청 — 최신 odds_snapshots, 축구는 무배당도) · 5분마다 다시
   const [odds, setOdds] = useState<Record<string, OddsSnap & { first: OddsSnap }>>({})
   useEffect(() => {
-    const load = () => loadOdds(dayjs().subtract(1, 'day').format('YYYY-MM-DD')).then(m => setOdds(Object.fromEntries(Object.entries(m).map(([k, v]) => [k, { ...v[v.length - 1], first: v[0] }])))).catch(() => {})
+    const load = () => loadOdds(dayjs().subtract(1, 'day').format('YYYY-MM-DD')).then(m => setOdds(Object.fromEntries(Object.entries(m).map(([k, v0]) => { const v = oneSource(v0); return [k, { ...v[v.length - 1], first: v[0] }] })))).catch(() => {})
     load(); const t = setInterval(load, 5 * 60000); return () => clearInterval(t)
   }, [])
   // 분석 탭에서 넘어온 경기: 일정을 다 불러온 뒤 종목·리그·경기를 골라 베팅슬립을 연다

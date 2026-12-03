@@ -28,10 +28,20 @@ export async function loadOdds(fromDate: string): Promise<Record<string, OddsSna
 const num = (v: unknown) => (v == null ? null : Number(v))
 
 /** 기준(오픈이 있으면 오픈, 없으면 첫 기록) 대비 지금 배당 변화 */
-export function oddsTrend(list: OddsSnap[] | undefined) {
-  if (!list?.length) return null
+/** 한 출처만 (2026-12-03 — 출처를 섞으면 BetExplorer 첫 값 대비로 화살표가 뒤집히고 365 값이 '지금 배당'으로 나왔다):
+ *  피나클 기록이 있으면 피나클만, 없으면 마지막 기록의 출처만 */
+export function oneSource<T extends { source: string | null }>(list: T[] | undefined): T[] {
+  if (!list?.length) return []
+  const src = list.some(r => r.source === 'pinnacle') ? 'pinnacle' : list[list.length - 1].source
+  return list.filter(r => r.source === src)
+}
+export function oddsTrend(list0: OddsSnap[] | undefined) {
+  const list = oneSource(list0)
+  if (!list.length) return null
   const last = list[list.length - 1], first = list[0]
-  const baseH = last.open_home ?? first.home_odds, baseA = last.open_away ?? first.away_odds
+  // 피나클은 오픈 칸이 없고 첫 기록이 시작점
+  const pin = last.source === 'pinnacle'
+  const baseH = (pin ? null : last.open_home) ?? first.home_odds, baseA = (pin ? null : last.open_away) ?? first.away_odds
   return { last, baseH, baseA, dH: last.home_odds != null && baseH != null ? +(last.home_odds - baseH).toFixed(2) : 0, dA: last.away_odds != null && baseA != null ? +(last.away_odds - baseA).toFixed(2) : 0 }
 }
 
