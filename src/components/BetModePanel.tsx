@@ -489,7 +489,7 @@ function handicapLines(margin: number): number[] {
 // 배구 (사용자 요청): 핸디는 정배 -1.5·-2.5 / 역배 +1.5·+2.5만, 그 아래 3.5 세트 오버·4.5 세트 언더, 총득점 174.5~186.5 언오버
 //  저장 문구는 예전 배구 베팅과 같게: "팀 홈 -1.5 H"·"팀 원정 2.5 H"·"A vs B 3.5 세트 오버"·"A vs B 180.5 오버"
 const VOLLEY_LINES = [1.5, 2.5]
-const VOLLEY_TOTALS = Array.from({ length: 13 }, (_, i) => 174.5 + i)
+const VOLLEY_TOTALS = Array.from({ length: 10 }, (_, i) => 177.5 + i)   // 177.5~186.5 (2026-12-03 사용자 요청)
 // 1세트 득점 언오버 (2026-12-03 사용자 요청) — 저장 문구 "A vs B 1세트 45.5 오버", 자동 판정 = KOVO 1세트 두 팀 점수 합
 const VOLLEY_SET1 = [42.5, 43.5, 44.5, 45.5, 46.5]
 
@@ -668,7 +668,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
           <button type="button" style={{ ...chip(isSets('under')), flex: 1, padding: '7px 0' }} onClick={() => choose({ kind: 'sets', ou: 'under' })}>4.5 세트 언더</button>
         </div>
         <div style={label}>총득점 언오버</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 260, overflowY: 'auto' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           {VOLLEY_TOTALS.map(l => (
             <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <span style={{ width: 52, flexShrink: 0, fontSize: 12, fontWeight: 700, fontFamily: 'var(--font-num)', textAlign: 'center' }}>{l}</span>
@@ -678,7 +678,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
           ))}
         </div>
         <div style={label}>1세트 득점 언오버</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 200, overflowY: 'auto' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           {VOLLEY_SET1.map(l => (
             <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <span style={{ width: 52, flexShrink: 0, fontSize: 12, fontWeight: 700, fontFamily: 'var(--font-num)', textAlign: 'center' }}>{l}</span>
