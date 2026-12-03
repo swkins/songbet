@@ -2,12 +2,18 @@ import { useEffect, useState } from 'react'
 import dayjs from 'dayjs'
 import { loadPinFair, type PinFair } from '../lib/fairOdds'
 import { koName } from '../lib/gameSchedule'
-import { trendColor, Arrow } from './OddsHistory'
+import { trendColor } from './OddsHistory'
 
-// 배당 칸 색 (2026-12-03 사용자 요청): 바로 전 배당보다 떨어지면 빨강 ▼ · 오르면 초록 ▲, 그대로면 기본색
+// 배당 칸 색 (2026-12-03 사용자 요청): 바로 전 배당보다 떨어지면 숫자 빨강 · 오르면 초록, 그대로면 기본색 (화살표 없이)
 function OddCell({ v, prev, style }: { v: number; prev?: number; style: React.CSSProperties }) {
   const d = prev == null ? 0 : Math.round((v - prev) * 100) / 100
-  return <td style={{ ...style, color: trendColor(d) ?? style.color }}>{v.toFixed(2)}<Arrow d={d} /></td>
+  return <td style={{ ...style, textAlign: 'center', fontWeight: 600, color: trendColor(d) ?? style.color }}>{v.toFixed(2)}</td>
+}
+// 표 칸 너비 고정 (사용자 요청 — 팀 이름 길이에 따라 배당 칸이 벌어지지 않게): 시각 칸 + 나머지 같은 너비, 머리글은 넘치면 …
+const fixedTable: React.CSSProperties = { width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }
+const thFix: React.CSSProperties = { padding: '3px 6px', fontSize: 10, color: 'var(--text-muted)', textAlign: 'center', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+function Cols({ n }: { n: number }) {
+  return <colgroup><col style={{ width: 92 }} />{Array.from({ length: n }, (_, i) => <col key={i} />)}</colgroup>
 }
 
 // 축구 분석 칸: 피나클 배당 흐름 (2026-12-03 사용자 요청 — 공정 배당 표는 빼고 흐름만 좌우로)
@@ -81,12 +87,13 @@ function LineFlow({ title, f, market, keys, def, chip, aName, bName, first }: {
         {Math.abs(d) >= 0.005 && <span style={{ color: 'var(--text-secondary)' }}> — 돈이 <b>{d > 0 ? aName(l) : bName(l)}</b> 쪽으로</span>}
       </div>
       <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table style={fixedTable}>
+          <Cols n={3} />
           <thead><tr>
-            <th style={{ ...td, textAlign: 'left', fontSize: 10, color: 'var(--text-muted)' }}>시각</th>
-            <th style={{ ...td, fontSize: 10, color: 'var(--text-muted)' }}>{aName(l)}</th>
-            <th style={{ ...td, fontSize: 10, color: 'var(--text-muted)' }}>{bName(l)}</th>
-            <th style={{ ...td, fontSize: 10, color: 'var(--text-muted)' }}>{aName(l)} 확률 변화</th>
+            <th style={{ ...thFix, textAlign: 'left' }}>시각</th>
+            <th style={thFix} title={aName(l)}>{aName(l)}</th>
+            <th style={thFix} title={bName(l)}>{bName(l)}</th>
+            <th style={thFix} title={`${aName(l)} 확률 변화`}>확률 변화</th>
           </tr></thead>
           <tbody>
             {rows.map((r, i) => {
@@ -98,7 +105,7 @@ function LineFlow({ title, f, market, keys, def, chip, aName, bName, first }: {
                   <td style={{ ...td, textAlign: 'left', fontFamily: 'var(--font-body)' }}>{i === 0 ? '지금 · ' : ''}{dayjs(r.t).format('M/D HH:mm')}</td>
                   <OddCell v={r.a} prev={prev?.a} style={td} />
                   <OddCell v={r.b} prev={prev?.b} style={td} />
-                  <td style={{ ...td, color: col(ch) }}>{prev ? pp(ch) : '처음'}{big ? ' ⚡' : ''}</td>
+                  <td style={{ ...td, textAlign: 'center', color: col(ch) }}>{prev ? pp(ch) : '처음'}{big ? ' ⚡' : ''}</td>
                 </tr>
               )
             })}
@@ -137,13 +144,14 @@ function OddsFlow({ f, H, A }: { f: PinFair; H: string; A: string }) {
       </div>
       {hs.length > 1 && (
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <table style={fixedTable}>
+            <Cols n={4} />
             <thead><tr>
-              <th style={{ ...td, textAlign: 'left', fontSize: 10, color: 'var(--text-muted)' }}>시각</th>
-              <th style={{ ...td, fontSize: 10, color: 'var(--text-muted)' }}>{H}</th>
-              <th style={{ ...td, fontSize: 10, color: 'var(--text-muted)' }}>무</th>
-              <th style={{ ...td, fontSize: 10, color: 'var(--text-muted)' }}>{A}</th>
-              <th style={{ ...td, fontSize: 10, color: 'var(--text-muted)' }}>홈 확률 변화</th>
+              <th style={{ ...thFix, textAlign: 'left' }}>시각</th>
+              <th style={thFix} title={`홈 ${H}`}>1</th>
+              <th style={thFix} title="무승부">X</th>
+              <th style={thFix} title={`원정 ${A}`}>2</th>
+              <th style={thFix} title="홈 확률 변화">홈 확률 변화</th>
             </tr></thead>
             <tbody>
               {rows.map((r, i) => {
@@ -156,7 +164,7 @@ function OddsFlow({ f, H, A }: { f: PinFair; H: string; A: string }) {
                     <OddCell v={r.h} prev={prev?.h} style={td} />
                     <OddCell v={r.d} prev={prev?.d} style={td} />
                     <OddCell v={r.a} prev={prev?.a} style={td} />
-                    <td style={{ ...td, color: col(ch) }}>{prev ? pp(ch) : '오픈'}{big ? ' ⚡' : ''}</td>
+                    <td style={{ ...td, textAlign: 'center', color: col(ch) }}>{prev ? pp(ch) : '오픈'}{big ? ' ⚡' : ''}</td>
                   </tr>
                 )
               })}
