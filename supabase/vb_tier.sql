@@ -9,13 +9,21 @@
 -- v_player_season의 배구 gmsc = 이 균형 점수(z 평균). 화면은 리그 안 백분위로 100점 (농구와 같은 눈금).
 -- 지난 시즌(2025-26) 체급은 player_base에 같은 점수로 넣었다 (KOVO 선수 시즌 기록, scripts/vleague_base_insert.py) — 이번 시즌 경기가 적을 때 섞인다.
 
+-- 2026-12-03 (사용자 요청 — 많이 뛰고 많이 때린 선수가 유리하지 않게, 시도 대비 성공으로): 공격 성공률 → 공격 효율((득점 − 막힘 − 범실) ÷ 시도), 세트당 득점 뺌.
+--   근거 scripts/vleague_rate_backtest.py (KOVO /stat/player-records 2020-21~2026-27, 지난 시즌 체급 → 다음 시즌 경기, 앞 2시즌으로 계수·뒤 3시즌 560경기 확인):
+--   팀 전력만 LL 지금 0.6592 → 0.6579, 레이팅과 합치면 0.6380 → 0.6378 (차이는 작음). 서브·디그·블로킹까지 전부 시도 대비로 바꾸면 0.6789로 나빠짐 —
+--   서브는 모두 돌아가며 해서 세트당이 곧 기회당이고, 블로킹 시도는 상대가 정해서 세트당이 낫다. 그래서 그 셋은 세트당 그대로.
+
 create or replace function public.vb_rates(s jsonb) returns jsonb language sql immutable as $$
   with v as (select nullif((s->>'setCount')::numeric, 0) as sets,
                     coalesce((s->>'attackSuccess')::numeric,0) as atks, coalesce((s->>'blockSuccess')::numeric,0) as blks, coalesce((s->>'serveSuccess')::numeric,0) as srvs,
                     coalesce((s->>'setSuccess')::numeric,0) as sts, coalesce((s->>'digSuccess')::numeric,0) as digs,
                     coalesce((s->>'attackError')::numeric,0) + coalesce((s->>'serveError')::numeric,0) + coalesce((s->>'blockError')::numeric,0) + coalesce((s->>'setError')::numeric,0) as errs,
-                    coalesce((s->>'attackSuccessPercent')::numeric,0) as atk, coalesce((s->>'receiveSuccessPercent')::numeric,0) as rcv)
+                    coalesce((s->>'attackSuccessPercent')::numeric,0) as atk, coalesce((s->>'receiveSuccessPercent')::numeric,0) as rcv,
+                    coalesce((s->>'attackTry')::numeric,0) as att, coalesce((s->>'attackFail')::numeric,0) as atf, coalesce((s->>'attackError')::numeric,0) as ate)
   select case when sets is null then null else jsonb_build_object('sets', sets, 'pts', (atks+blks+srvs)/sets, 'atk', atk, 'blk', blks/sets, 'srv', srvs/sets,
+    -- 공격 효율 = (득점 − 막힘 − 범실) ÷ 시도 (2026-12-03)
+    'eff', case when att > 0 then (atks - atf - ate) / att * 100 end,
     'st', sts/sets, 'rcv', rcv, 'dig', digs/sets, 'err', errs/sets) end from v
 $$;
 
@@ -37,9 +45,9 @@ with k as (
 ), x as (
   select r.*, (m->>'sets')::numeric as sets, sk.key, sk.dir, (m->>sk.key)::numeric as val
   from r cross join lateral (select * from (values
-      ('OP','atk',1),('OP','pts',1),('OP','srv',1),('OP','blk',1),('OP','err',-1),
-      ('OH','atk',1),('OH','pts',1),('OH','srv',1),('OH','blk',1),('OH','rcv',1),('OH','dig',1),('OH','err',-1),
-      ('MB','atk',1),('MB','blk',1),('MB','pts',1),('MB','srv',1),('MB','err',-1),
+      ('OP','eff',1),('OP','srv',1),('OP','blk',1),('OP','err',-1),
+      ('OH','eff',1),('OH','srv',1),('OH','blk',1),('OH','rcv',1),('OH','dig',1),('OH','err',-1),
+      ('MB','eff',1),('MB','blk',1),('MB','srv',1),('MB','err',-1),
       ('S','st',1),('S','dig',1),('S','srv',1),('S','blk',1),('S','err',-1),
       ('L','dig',1),('L','rcv',1),('L','err',-1)) t(pos, key, dir) where t.pos = (case when r.pos in ('OP','OH','MB','S','L') then r.pos else 'OH' end)) sk
 ), z as (
