@@ -66,6 +66,7 @@ export const TIERS = [
   { min: 90, name: '전설', color: '#FF8000' },
   { min: 80, name: '영웅', color: '#A335EE' },
   { min: 70, name: '희귀', color: '#3D8BFF' },
+  { min: 65, name: '고급', color: '#1EFF00' },
   { min: 60, name: '일반', color: '#FFFFFF' },
   { min: -1, name: '하급', color: '#9D9D9D' },
 ]
