@@ -335,7 +335,7 @@ function TeamTable({ title, t, ovr, onCycle, cond, nba }: { title: string; t: Te
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead><tr>
             <th style={th}>출전</th><th style={th}>선수</th>{!nba && <th style={{ ...th, textAlign: 'right' }} title="팀 컨디션 − 개인 출전시간 부담">체력</th>}
-            {!nba && <><th style={{ ...th, textAlign: 'right' }}>체급</th><th style={{ ...th, textAlign: 'right' }}>폼</th></>}<th style={{ ...th, textAlign: 'right' }} title={nba ? 'EPM 리그 순위를 100점으로 · ▲▼ = 최근 7일 변화' : undefined}>오버롤</th>
+            {!nba && !vb && <><th style={{ ...th, textAlign: 'right' }}>체급</th><th style={{ ...th, textAlign: 'right' }}>폼</th></>}<th style={{ ...th, textAlign: 'right' }} title={nba ? 'EPM 리그 순위를 100점으로 · ▲▼ = 최근 7일 변화' : vb ? '오버롤 = 체급 (시즌 누적 + 예전 시즌, 포지션별 능력 균형) · ▲▼ = 지난 경기 대비' : undefined}>오버롤</th>
           </tr></thead>
           <tbody>{t.players.map(p => {
             const ov = ovr[p.id]
@@ -381,12 +381,12 @@ function TeamTable({ title, t, ovr, onCycle, cond, nba }: { title: string; t: Te
                   )}
                 </td>
                 {!nba && <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}><Stamina p={p} cond={cond} /></td>}
-                {!nba && <>
+                {!nba && !vb && <>
                 <td style={{ ...td, textAlign: 'right', color: 'var(--text-secondary)', fontFamily: 'var(--font-num)' }} title={p.baseNote}>{p.base ?? '–'}<Delta now={p.base} prev={p.prev?.base} date={p.prev?.date} /></td>
                 <td style={{ ...td, textAlign: 'right', fontFamily: 'var(--font-num)', color: p.form == null || p.base == null ? 'var(--text-muted)' : p.form > p.base + 2 ? 'var(--green)' : p.form < p.base - 2 ? 'var(--red)' : 'var(--text-secondary)' }}>{p.form ?? '–'}<Delta now={p.form} prev={p.prev?.form} date={p.prev?.date} /></td>
                 </>}
-                <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }} title={nba ? p.baseNote : undefined}>
-                  <Ov v={p.overall} />{nba ? <Trend7 p={p} /> : <Delta now={p.overall} prev={p.prev?.overall} date={p.prev?.date} />}
+                <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }} title={nba || vb ? p.baseNote : undefined}>
+                  <Ov v={p.overall} />{nba ? <Trend7 p={p} /> : <Delta now={p.overall} prev={vb ? p.prev?.base : p.prev?.overall} date={p.prev?.date} />}
                   {nba && p.epm && <div style={{ fontSize: 9, color: p.epm.tot >= 0 ? 'var(--green)' : 'var(--red)', lineHeight: 1.1 }}>EPM {p.epm.tot >= 0 ? '+' : ''}{p.epm.tot.toFixed(1)}</div>}
                 </td>
               </tr>
@@ -521,7 +521,7 @@ export default function PlayerOverall({ league, gameDate, home, away, left, odds
             <TeamTable title={`원정 · ${aName}`} t={data.away} ovr={ovr} onCycle={cycle} cond={data.cond?.away} nba={data.code === 'NBA'} />
           </div>
           <div style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.7 }}>
-            {data.code === 'NBA' ? <>오버롤 = EPM(dunksandthrees, 매일 갱신 — 100번 공격당 팀 득실 기여, 공격·수비 포함)의 리그 순위를 100점으로 · ▲▼ = 최근 7일 변화 · EPM에 없는 선수만 게임스코어 체급 · 결장 영향 = (EPM − 대체 −2) × 출전 분/48 ·{' '}</> : <>오버롤 = 체급 × 0.7 + 최근 5경기 폼 × 0.3 ({data.code.startsWith('VLEAGUE') ? '체급 = 이번 시즌 포지션별 능력 균형 점수' : '체급 = 이번 시즌 기록만, 경기 수가 적으면 같은 구분 평균 쪽으로'}) ·{' '}</>}
+            {data.code === 'NBA' ? <>오버롤 = EPM(dunksandthrees, 매일 갱신 — 100번 공격당 팀 득실 기여, 공격·수비 포함)의 리그 순위를 100점으로 · ▲▼ = 최근 7일 변화 · EPM에 없는 선수만 게임스코어 체급 · 결장 영향 = (EPM − 대체 −2) × 출전 분/48 ·{' '}</> : <>{data.code.startsWith('VLEAGUE') ? '오버롤 = 체급 (이번 시즌 + 예전 V리그 시즌 최근 위주, 포지션별 능력 균형 점수 — 폼은 안 씀) · ▲▼ = 지난 경기 대비' : '오버롤 = 체급 × 0.7 + 최근 5경기 폼 × 0.3 (체급 = 이번 시즌 기록만, 경기 수가 적으면 같은 구분 평균 쪽으로)'} ·{' '}</>}
             {TIERS.map(t => <span key={t.name} style={{ color: t.color, marginRight: 6 }}>● {t.min >= 0 ? `${t.min}+` : '~59'}</span>)}
             <br />출전: <span style={{ color: availColor(95) }}>● 90%↑</span> <span style={{ color: availColor(80) }}>● 70~89</span> <span style={{ color: availColor(50) }}>● 40~69</span> <span style={{ color: availColor(20) }}>● 1~39</span> <span style={{ background: '#FF3B3B', color: '#fff', borderRadius: 4, padding: '0 4px', fontWeight: 700 }}>0%</span> 결장
             {' '}· 확정/추정 = Claude가 뉴스·ESPN 명단을 읽고 판단 · ↩ 복귀·⏱ 출전 제한 = 경기 기록 · {data.code === 'NBA' ? '피로 = 팀 컨디션만(백투백·이동·일정 밀도·연장, 팀 이름 옆) · ' : '체력 = 팀 컨디션 − 개인 출전시간 부담(직전 경기·7일 누적), 75% 미만 ⚠ 누적 경고 · 🔄 대승·대패 로테이션 · '}팀 오버롤 = 출전시간 × 이번 시즌 출전 비중 가중, 결장 반영 = 결장 확률만큼 대체 선수(50)로

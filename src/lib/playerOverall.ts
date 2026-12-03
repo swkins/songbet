@@ -8,7 +8,7 @@ import { teamCondition, playerFatigue, COND_K, type Condition, type PastGame, ty
 
 // ─── 선수 오버롤 + 출전 확률 (분석 탭 오른쪽 칸) ─────
 // 체급 = 이번 시즌 × w + 지난 시즌(player_base, 없으면 Claude 조사 manual_base) × (1 − w), w = 이번 시즌 경기 수 ÷ (경기 수 + 15)
-// 최근폼 = 이번 시즌 최근 5경기 (5·4·3·2·1 가중) · 최종 오버롤 = 체급 × 0.7 + 폼 × 0.3
+// 최근폼 = 이번 시즌 최근 5경기 (5·4·3·2·1 가중) · 최종 오버롤 = 체급 × 0.7 + 폼 × 0.3 (배구는 오버롤 = 체급만, 2026-12-03)
 // 점수는 리그 안 순위(백분위)로 100점에 맞춘다: 상위 3% 90+ (전설) · 15% 80+ (영웅) · 40% 70+ (희귀) · 75% 60+ (일반) · 나머지 (하급)
 // 출전 확률 = Claude 뉴스 판단(player_status) > ESPN 명단(nba_injuries) > 경기 기록(최근 결장·복귀)
 
@@ -418,7 +418,8 @@ export async function loadGameOverall(league: string, gameDate: string, home: Sc
       }
       const rc = d.recent.get(r.player_id)
       const form = rc && rc.n >= 2 && rc.gmsc5 != null ? Math.round(score(rc.gmsc5, d.poolForm ?? d.poolCur)) : null
-      let overall = base == null ? null : form == null ? base : Math.round(base * 0.7 + form * 0.3)
+      // 배구 (2026-12-03 사용자 요청): 오버롤 = 체급만 — 폼은 예전 양 기준·검증 전이라 기복만 키움, 흐름은 오버롤 옆 ▲▼로
+      let overall = base == null ? null : form == null || vb ? base : Math.round(base * 0.7 + form * 0.3)
       // NBA = EPM (2026-11-26 사용자 요청): 체급 = EPM 리그 백분위(로테이션 선수 안, 같은 100점 눈금), 오버롤 = 체급 (EPM이 최근 경기도 반영 — 폼은 참고만).
       //  EPM에 이름이 없는 선수(새로 온 선수 등)만 예전 게임스코어 체급
       const ep = code === 'NBA' && d.epm ? d.epm.byName.get(normEn(r.player_name)) ?? null : null
