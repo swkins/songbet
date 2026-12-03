@@ -304,7 +304,8 @@ export async function loadGameOverall(league: string, gameDate: string, home: Sc
       pastRows.push({ team: t, game_date: r.game_date, is_home: home, opp: matchTeam(op, teams) ?? op.name ?? null, game_id: x.id, team_min: null, team_score: sc(me.score), opp_score: sc(op.score) })
     }
   }
-  const cond = hName && aName && !vb ? {
+  // 팀 컨디션·개인 피로는 NBA만 (2026-12-03 사용자 요청 — KBL·WKBL은 체력·피로 뺌)
+  const cond = hName && aName && code === 'NBA' ? {
     home: teamCondition(code, hName, true, hName, gameDate, pastRows.filter(r => r.team === hName)),
     away: teamCondition(code, aName, false, hName, gameDate, pastRows.filter(r => r.team === aName)),
   } : null
@@ -484,7 +485,7 @@ export async function loadGameOverall(league: string, gameDate: string, home: Sc
       const share = stats?.n ? Math.min(1, n / stats.n) : vb ? 1 : 0
       // 개인 피로: 직전 경기·최근 7일 출전시간 (뛴 경기만 — 결장 선수는 계산 안 함)
       const pm = played.get(r.player_id)
-      const fatigue = !vb && pm && pm.size ? playerFatigue(code, c?.min ?? null, gameDate, pastRows.filter(x => x.team === team), pm) : null
+      const fatigue = code === 'NBA' && pm && pm.size ? playerFatigue(code, c?.min ?? null, gameDate, pastRows.filter(x => x.team === team), pm) : null
       const pp = vb ? d.pos.get(r.player_id) : undefined
       const last10 = tGames.slice(0, 10)
       const recentShare = last10.length ? last10.filter(id => pm?.has(id)).length / last10.length : share
