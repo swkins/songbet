@@ -54,15 +54,27 @@ with k as (
   -- 평균·표준편차는 같은 리그·시즌·포지션에서 8세트 이상 뛴 선수로
   select x.*, avg(val) filter (where sets >= 8) over w as mu, stddev_pop(val) filter (where sets >= 8) over w as sd
   from x window w as (partition by lg, season, pos, key)
-)
-select lg as league, season, player_code as player_id, player_name, team_name as team, game_count as gp, snapshot_date as last_date, pos,
-  -- 뛴 세트가 적으면 포지션 평균(0) 쪽으로: × 세트 / (세트 + 30) (백테스트와 같은 값)
+), cur as (
   -- 범실은 0.5배 무게 (코치 뺀 재검증: 범실 빼기 0.6638 · 0.5배 0.6628 · 1배 0.6642 · 2배 0.6730 — 주포일수록 범실이 늘어서 세게 깎으면 틀린다)
-  -- 세트가 적으면 −0.6 쪽으로 당긴다: × 세트/(세트+30) + (−0.6) × 30/(세트+30) (2026-11-25 — 평균(0) 쪽으로 당기니 거의 안 뛴 후보가
+  select lg, season, player_code, player_name, team_name, game_count, snapshot_date, pos, max(sets) n,
+    sum(coalesce(greatest(-3, least(3, dir * (val - mu) / nullif(sd, 0))), 0) * case when key = 'err' then 0.5 else 1 end)
+        / sum(case when key = 'err' then 0.5 else 1 end) zc
+  from z group by lg, season, player_code, player_name, team_name, game_count, snapshot_date, pos
+), h as (
+  -- 예전 시즌 이어받기 (2026-12-03, vb_tier_hist): 선수 코드로 — 팀이 바뀌어도·재계약 용병·몇 시즌 쉬고 돌아온 용병도.
+  --   예전 시즌은 그 시즌 세트 × 0.8^(몇 시즌 전 − 1)만큼 (지난 시즌 ×1, 2시즌 전 ×0.8, 3시즌 전 ×0.64 …), 이번 시즌은 뛴 세트 그대로라
+  --   시즌이 진행될수록 이번 시즌 비중이 커진다. scripts/vleague_carry_backtest.py: 이번 시즌 1~R−1라운드로 R라운드 예측(2024-25·2025-26 420경기)
+  --   레이팅+팀 전력 LL 이번 시즌만 0.6338(팀 전력이 레이팅에 더하는 것 없음) → 0.6298, 2~3라운드 0.5969 → 0.5847. 용병 빼면 0.6320 — 용병도 넣는 게 낫다.
+  select c.lg, c.player_code, sum(power(0.8, left(c.season, 4)::int - left(t.season, 4)::int - 1) * t.sets) w,
+    sum(power(0.8, left(c.season, 4)::int - left(t.season, 4)::int - 1) * t.sets * t.z) wz
+  from cur c join public.vb_tier_hist t on t.league = c.lg and t.player_code = c.player_code and t.season < c.season
+  group by c.lg, c.player_code
+)
+select c.lg as league, c.season, c.player_code as player_id, c.player_name, c.team_name as team, c.game_count as gp, c.snapshot_date as last_date, c.pos,
+  -- 세트(이번 시즌 + 예전 가중)가 적으면 −0.6 쪽으로 당긴다: × 세트/(세트+30) + (−0.6) × 30/(세트+30) (2026-11-25 — 평균(0) 쪽으로 당기니 거의 안 뛴 후보가
   --  평균보다 조금 낮은 주전보다 높게 나와 팀 주전 슬롯을 차지했다. 백테스트의 출발점 55점 = 백분위 약 27% ≈ z −0.6과 같게 맞춤)
-  round(sum(coalesce(greatest(-3, least(3, dir * (val - mu) / nullif(sd, 0))), 0) * case when key = 'err' then 0.5 else 1 end)
-        / sum(case when key = 'err' then 0.5 else 1 end) * max(sets) / (max(sets) + 30) - 0.6 * 30 / (max(sets) + 30), 3) as tier
-from z group by lg, season, player_code, player_name, team_name, game_count, snapshot_date, pos;
+  round((c.zc * c.n + coalesce(h.wz, 0) - 0.6 * 30) / (c.n + coalesce(h.w, 0) + 30), 3) as tier
+from cur c left join h on h.lg = c.lg and h.player_code = c.player_code;
 
 create or replace view public.v_player_season with (security_invoker = on) as
 select league, season, player_id,
