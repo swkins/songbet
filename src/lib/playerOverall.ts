@@ -24,8 +24,8 @@ export interface Avail {
   limited?: boolean         // 출전시간 제한 가능
 }
 // ▲▼ 비교 기준점: 이 시각 전에 저장된 player_ratings는 비교에 안 씀 (체급 계산 방식이 바뀐 시각)
-// 배구 2026-12-03: 공격 효율 + 예전 시즌 이어받기 (그날 18:05 KST 저장분은 예전 방식)
-const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-03T11:30:00Z', VLEAGUE_W: '2026-12-03T11:30:00Z' }
+// 배구 2026-12-03: 공격 효율 + 예전 시즌 이어받기 (그날 18:05 KST 저장분은 예전 방식) · WKBL 2026-12-03: 36분당 게임스코어
+const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-03T11:30:00Z', VLEAGUE_W: '2026-12-03T11:30:00Z', WKBL: '2026-12-03T13:14:00Z' }
 
 export interface PlayerOv {
   id: string; name: string; nameEn: string; gp: number; min: number | null
@@ -182,7 +182,16 @@ async function loadLeague(code: string): Promise<LeagueData> {
     rt.forEach((v, team) => { const t = teams.get(team); if (t) t.rt = v })
   }
   const fix = <T extends SeasonRow>(r: T): T => ({ ...r, min: num(r.min), gmsc: num(r.gmsc) })
-  const curRows = ((a.data ?? []) as SeasonRow[]).map(fix)
+  let curRows = ((a.data ?? []) as SeasonRow[]).map(fix)
+  // WKBL 체급 = 36분당 게임스코어 (2026-12-03 사용자 요청 — 많이 뛴 선수가 유리하지 않게; scripts/kbl_tier_backtest.py:
+  //  경기당 → 36분당(출전 200분만큼 리그 평균 쪽으로 당김) 레이팅+전력 MAE 10.05 → 9.84, 2025-26 뒷절반·2026-27 둘 다 나아짐.
+  //  KBL은 경기당이 가장 정확해서 그대로 — 36분당·효율(트루 슈팅%·분당 기록) 균형 점수 모두 나빠짐)
+  if (code === 'WKBL') {
+    const ok = curRows.filter(r => r.gmsc != null && (r.min ?? 0) > 0 && r.gp > 0)
+    const T = ok.reduce((x, r) => x + r.min! * r.gp, 0), G = ok.reduce((x, r) => x + r.gmsc! * r.gp, 0)
+    const avg36 = T ? G / T * 36 : 0
+    curRows = curRows.map(r => r.gmsc == null || !r.min || !r.gp ? r : { ...r, gmsc: (r.gmsc * r.gp / (r.min * r.gp) * 36 * r.min * r.gp + avg36 * 200) / (r.min * r.gp + 200) })
+  }
   // 배구는 지난 시즌 체급을 안 섞는다 (2026-11-25 사용자 요청 — 기존 용병은 작년 기록 덕에 높고 새 용병은 평균에서 출발해 불리했다):
   //  이번 시즌 균형 점수만 (v_vb_tier가 세트 적으면 포지션 평균 쪽으로 당김). player_base의 배구 2025-26 줄은 남아 있지만 안 읽는다.
   //  (2026-12-03부터 배구는 v_vb_tier 안에서 예전 V리그 시즌을 이어받는다 — vb_tier_hist, 선수 코드 기준·최근 위주. player_base는 여전히 안 읽음)
