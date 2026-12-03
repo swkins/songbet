@@ -486,9 +486,10 @@ function handicapLines(margin: number): number[] {
   const lo = Math.max(0.5, c - 3)
   return [0, 1, 2, 3, 4, 5, 6].map(i => lo + i)
 }
-// 배구 (사용자 요청): 핸디는 정배 -1.5·-2.5 / 역배 +1.5·+2.5만, 그 아래 3.5 세트 오버·4.5 세트 언더, 총득점 174.5~186.5 언오버
+// 배구 (사용자 요청): 핸디는 홈·원정 양쪽 다 -2.5·-1.5 마핸 / +1.5·+2.5 플핸 (2026-12-03 사용자 요청 — 역배도 마핸 가능, 예전엔 정배 마핸·역배 플핸만),
+//  그 아래 3.5 세트 오버·4.5 세트 언더, 총득점 174.5~186.5 언오버
 //  저장 문구는 예전 배구 베팅과 같게: "팀 홈 -1.5 H"·"팀 원정 2.5 H"·"A vs B 3.5 세트 오버"·"A vs B 180.5 오버"
-const VOLLEY_LINES = [1.5, 2.5]
+const VOLLEY_LINES = [-2.5, -1.5, 1.5, 2.5]
 const VOLLEY_TOTALS = Array.from({ length: 13 }, (_, i) => 174.5 + i)
 
 // 축구 (사용자 요청 2026-11-25, 배구 슬립처럼): 맨 위 일반승, 핸디는 좌 = 홈 · 우 = 원정 각각 -2.5·-1.5·+0.5·+1.5·+2.5, 아래 공통 2.5 오버
@@ -580,7 +581,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
     : pick.kind === 'hcap'
       ? soccer ? `${teamOf(pick.side)} ${sideKo(pick.side)} ${pick.line} H`
       : volley
-        ? `${teamOf(pick.side)} ${sideKo(pick.side)} ${pick.side === favSide ? '-' : ''}${pick.line} H`
+        ? `${teamOf(pick.side)} ${sideKo(pick.side)} ${pick.line} H`
         : `${teamOf(pick.side)} ${sideKo(pick.side)} ${pick.line} ${pick.side === favSide ? '마핸' : '플핸'}`
       : pick.kind === 'sets'
         ? `${vs} ${pick.ou === 'over' ? '3.5 세트 오버' : '4.5 세트 언더'}`
@@ -615,11 +616,11 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
   const hCol = (side: 'home' | 'away', sign: '-' | '+') => (
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span style={{ fontSize: 11, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {shortOf(side)} <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>{sideKo(side)}{soccer ? '' : ` · ${sign === '-' ? '마핸' : '플핸'}`}</span>
+        {shortOf(side)} <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>{sideKo(side)}{soccer || volley ? '' : ` · ${sign === '-' ? '마핸' : '플핸'}`}</span>
       </span>
       {lines.map(l => (
         <button key={l} type="button" style={{ ...chip(isH(side, l)), padding: '6px 0', fontFamily: 'var(--font-num)', textAlign: 'center' }} onClick={() => choose({ kind: 'hcap', side, line: l })}>
-          {soccer ? (l > 0 ? `+${l} 플핸` : `${l} 마핸`) : `${sign}${l}`}
+          {soccer || volley ? (l > 0 ? `+${l} 플핸` : `${l} 마핸`) : `${sign}${l}`}
         </button>
       ))}
     </div>
@@ -642,7 +643,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
       </div>
 
       <div style={label}>
-        핸디캡 <span style={{ fontWeight: 400 }}>{soccer ? '(좌 = 홈 · 우 = 원정)' : volley ? (est?.src ? `(${est.src} 기준 정배 = ${shortOf(favSide)})` : '(배당 없음 — 홈을 정배로)')
+        핸디캡 <span style={{ fontWeight: 400 }}>{soccer ? '(좌 = 홈 · 우 = 원정)' : volley ? `(좌 = 홈 · 우 = 원정${est?.src ? ` · ${est.src} 기준 정배 = ${shortOf(favSide)}` : ''})`
           : est ? `(${est.src} 기준 기준점 약 ${est.margin}점 → ${lines[0]}~${lines[lines.length - 1]})` : '(배당 없음 — 기본 기준점)'}</span>
       </div>
       {/* 좌 = 홈, 우 = 원정 (사용자 요청 2026-11-21 — 정배/역배 순이 아니라 홈/원정 순, 마핸·플핸은 각 칸 제목에) */}
