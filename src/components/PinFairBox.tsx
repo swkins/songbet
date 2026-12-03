@@ -17,7 +17,7 @@ function Cols({ n }: { n: number }) {
 }
 
 // 축구 분석 칸: 피나클 배당 흐름 (2026-12-03 사용자 요청 — 공정 배당 표는 빼고 흐름만 좌우로)
-// 좌 = 승무패 흐름 + 핸디 흐름 · 우 = 언오버 흐름. 핸디·언오버는 기준점마다 따로 (피나클 ±0.5·±1.5·±2.5 / 1.5·2.5·3.5).
+// 가로 세 칸 나란히 (2026-12-03 사용자 요청): 승무패 흐름 | 핸디 흐름 | 언오버 흐름 (좁으면 아래로 내려감). 핸디·언오버는 기준점마다 따로 (피나클 ±0.5·±1.5·±2.5 / 1.5·2.5·3.5).
 const box: React.CSSProperties = { border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)', minWidth: 0 }
 
 export default function PinFairBox({ gameId, home, away }: { gameId: string; home: { name?: string }; away: { name?: string } }) {
@@ -41,12 +41,14 @@ export default function PinFairBox({ gameId, home, away }: { gameId: string; hom
   const toKeys = Object.keys(f.lineHist).filter(k => k.startsWith('total|')).map(k => Number(k.split('|')[1])).sort((a, b) => a - b)
   return (
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10, alignItems: 'flex-start' }}>
-      <div style={{ ...box, flex: '1 1 340px' }}>
+      <div style={{ ...box, flex: '1 1 300px' }}>
         <OddsFlow f={f} H={H} A={A} />
-        <LineFlow title="핸디 흐름" f={f} market="spread" keys={spKeys} def={spKeys.find(l => Math.abs(l) === 0.5) ?? spKeys[0]}
-          chip={l => `${H} ${sg(l)}`} aName={l => `${H} ${sg(l)}`} bName={l => `${A} ${sg(-l)}`} />
       </div>
-      <div style={{ ...box, flex: '1 1 340px' }}>
+      <div style={{ ...box, flex: '1 1 300px' }}>
+        <LineFlow title="핸디 흐름" f={f} market="spread" keys={spKeys} def={spKeys.find(l => Math.abs(l) === 0.5) ?? spKeys[0]}
+          chip={l => `${H} ${sg(l)}`} aName={l => `${H} ${sg(l)}`} bName={l => `${A} ${sg(-l)}`} first />
+      </div>
+      <div style={{ ...box, flex: '1 1 300px' }}>
         <LineFlow title="언오버 흐름" f={f} market="total" keys={toKeys} def={toKeys.includes(2.5) ? 2.5 : toKeys[0]}
           chip={l => String(l)} aName={l => `${l} 오버`} bName={l => `${l} 언더`} first />
       </div>
