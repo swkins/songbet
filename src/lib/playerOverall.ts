@@ -25,7 +25,8 @@ export interface Avail {
 }
 // ▲▼ 비교 기준점: 이 시각 전에 저장된 player_ratings는 비교에 안 씀 (체급 계산 방식이 바뀐 시각)
 // 배구 2026-12-03: 공격 효율 + 예전 시즌 이어받기 (그날 18:05 KST 저장분은 예전 방식) · WKBL 2026-12-03: 36분당 게임스코어
-const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-03T11:30:00Z', VLEAGUE_W: '2026-12-03T11:30:00Z', WKBL: '2026-12-03T13:14:00Z' }
+// 2026-12-03 13:45 UTC: 국내 리그 체급 눈금을 평균 62·표준편차 12점(85 위 완만, 99 상한)으로 바꿈 — 그 전 저장값과는 비교 안 함
+const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-03T13:45:00Z', VLEAGUE_W: '2026-12-03T13:45:00Z', KBL: '2026-12-03T13:45:00Z', WKBL: '2026-12-03T13:45:00Z' }
 
 export interface PlayerOv {
   id: string; name: string; nameEn: string; gp: number; min: number | null
@@ -51,7 +52,6 @@ export interface EpmRow { tot: number; off: number | null; def: number | null; m
 //  개인 피로(출전시간 부담)는 NBA에서 뺐다 (2026-11-26 사용자 요청 — 팀 컨디션만: 백투백·이동·일정 밀도·연장).
 export const EPM_REPL = -2.0
 const normEn = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z]/g, '')
-const kindRank = (k: string | null | undefined) => k === '외국인' ? 0 : k === '아시아쿼터' ? 1 : 2
 export interface TeamOv { team: string | null; players: PlayerOv[]; full: number | null; exp: number | null; stats: TeamStats | null; gone?: string[] }
 export interface TeamStats { n: number; pf: number; pa: number; sw?: number; sl?: number; vr?: number; rt?: TeamRating
   lineup?: { hist: number; avg: Record<string, number> } }   // 출전 선수 보정 (WKBL): 지금까지 경기 평균 실력 합, 선수별 평균 게임스코어   // vr = 배구 상대 보정 레이팅 (volleyRatings)
@@ -85,6 +85,19 @@ function pctToScore(p: number): number {
   if (p <= 0.40) return 80 - ((p - 0.15) / 0.25) * 10
   if (p <= 0.75) return 70 - ((p - 0.40) / 0.35) * 10
   return Math.max(40, 60 - ((p - 0.75) / 0.25) * 20)
+}
+// 국내 리그(KBL·WKBL·V리그) 체급 눈금 (2026-12-03 사용자 요청 — 리그 1위가 늘 100이라 100이 많아 신뢰가 안 갔다):
+//  리그 평균 62, 표준편차 하나당 12점, 85 위는 완만하게 눌러서 99를 넘지 않음 (1위라도 압도적일 때만 95 근처). 최저 30. NBA는 그대로(백분위).
+const zStats = new WeakMap<number[], { m: number; s: number }>()
+function zScale(v: number, pool: number[]): number {
+  let st = zStats.get(pool)
+  if (!st) {
+    const n = pool.length, m = n ? pool.reduce((a, b) => a + b, 0) / n : 0
+    const sd = n > 1 ? Math.sqrt(pool.reduce((a, b) => a + (b - m) ** 2, 0) / (n - 1)) : 1
+    st = { m, s: sd || 1 }; zStats.set(pool, st)
+  }
+  const x = 62 + 12 * (v - st.m) / st.s
+  return Math.max(30, x <= 85 ? x : 85 + 14 * (1 - Math.exp(-(x - 85) / 14)))
 }
 /** pool = 내림차순 값. v보다 큰 값의 비율로 점수 */
 function score(v: number, pool: number[]): number {
@@ -208,7 +221,7 @@ async function loadLeague(code: string): Promise<LeagueData> {
   const groups = new Map<string, number[]>()
   const keyOf = (id: string) => { const k = kinds.get(id) ?? '국내'; const ps = vb ? pos.get(id)?.position : null; return { k, kp: ps && k !== '국내' ? `${k}|${ps}` : null } }
   for (const r of curRows) if (r.gmsc != null && r.gp >= 5 && (vb || (r.min ?? 0) >= 12)) {
-    const { k, kp } = keyOf(r.player_id); const sc = score(r.gmsc, poolCur)
+    const { k, kp } = keyOf(r.player_id); const sc = code === 'NBA' ? score(r.gmsc, poolCur) : zScale(r.gmsc, poolCur)
     ;[k, kp].filter((x): x is string => !!x).forEach(x => groups.set(x, [...(groups.get(x) ?? []), sc]))
   }
   for (const r of prevRows) if (r.gmsc != null && r.gp >= 15 && (vb || (r.min ?? 0) >= 12)) {
@@ -389,13 +402,7 @@ export async function loadGameOverall(league: string, gameDate: string, home: Sc
       const isCur = rosterIds.has(r.player_id)
       const c = isCur ? r : null
       const pb = prevById.get(r.player_id) ?? prevByName.get(norm(r.player_name)) ?? null
-      // 배구 체급 눈금 (2026-11-25 사용자 요청 — 구간 백분위로는 주전들이 70~90에 몰려 다 비슷해 보였다):
-      //  리그 1위(3경기+ 선수 중 균형 점수 최고) = 100, 아래쪽 5% 선수 = 40, 그 사이는 균형 점수 차이에 비례 (30~100)
-      const vbScale = (z: number) => {
-        const hi = d.poolCur[0], lo = d.poolCur[Math.min(d.poolCur.length - 1, Math.floor(d.poolCur.length * 0.95))]
-        return hi == null || lo == null || hi <= lo ? 60 : Math.max(30, Math.min(100, 40 + 60 * (z - lo) / (hi - lo)))
-      }
-      const curScore = c?.gmsc != null && c.gp > 0 ? (vb ? vbScale(c.gmsc) : score(c.gmsc, d.poolCur)) : null
+      const curScore = c?.gmsc != null && c.gp > 0 ? (code === 'NBA' ? score(c.gmsc, d.poolCur) : zScale(c.gmsc, d.poolCur)) : null
       const lastScore = pb?.manual_base != null ? pb.manual_base : pb?.gmsc != null && pb.gp > 0 ? score(pb.gmsc, d.poolPrev) : null
       const n = c?.gp ?? 0
       const kind = d.kinds.get(r.player_id) ?? null
@@ -491,7 +498,7 @@ export async function loadGameOverall(league: string, gameDate: string, home: Sc
       const recentShare = last10.length ? last10.filter(id => pm?.has(id)).length / last10.length : share
       return { id: r.player_id, name: d.names[r.player_name] ?? r.player_name, nameEn: r.player_name, gp: n, share, min: c?.min ?? pb?.min ?? null, base, form, overall, baseNote, avail, fatigue, pos: pp?.position ?? null, kind, newcomer, vbSample,
         ...(code === 'NBA' ? { epm: ep, recentShare, trend: trendOf(ep, r.player_name) } : {}) }
-    }).sort((x, y) => kindRank(x.kind) - kindRank(y.kind) || (y.base ?? -1) - (x.base ?? -1) || (y.overall ?? -1) - (x.overall ?? -1))
+    }).sort((x, y) => (y.base ?? -1) - (x.base ?? -1) || (y.overall ?? -1) - (x.overall ?? -1))
     // 외국인 맨 위 → 아시아쿼터 → 국내 (사용자 요청 2026-11-24 — 결장이어도 같은 자리), 그 안에서는 체급 순 — 핵심 선수가 빠졌는지 바로 보이게
 
     const { full, exp } = teamStrength(players, {}, vb)
