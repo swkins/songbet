@@ -4,10 +4,10 @@ import dayjs from 'dayjs'
 import { koName, type ScheduleTeam } from '../lib/gameSchedule'
 import { conditionColor, conditionLabel, type Condition } from '../lib/fatigue'
 import { SET_SCORES, simulateVolley, type VolleyResult, type VolleySim } from '../lib/volleyPredict'
-import { simulateVolleyGame, getParams, loadGameOverall, tierOf, availColor, TIERS, teamStrength, volleyLineup, VB_POS_KO, simulate, statusLabel, type TeamOv, type PlayerOv, type GameOverall } from '../lib/playerOverall'
+import { simulateVolleyGame, getParams, loadGameOverall, tierOf, availColor, TIERS, teamStrength, volleyLineup, VB_POS_KO, simulate, type TeamOv, type PlayerOv, type GameOverall } from '../lib/playerOverall'
 
 // ─── 분석 탭 오른쪽 칸: 양 팀 핵심·주전 선수 오버롤 + 출전 확률 ─────
-// 출전 = 상태 글자만: 출전 초록 · 출전 유력 연두 · 불투명 노랑 · 결장 유력 빨강 · 결장 = 빨간 바탕 칩 (이름은 취소선 없이 그대로)
+// 출전 = 두 글자 상태만: 정상 초록 · 유력 연두 · 미정 노랑 · 희박 빨강 · 결장 = 빨간 바탕 칩 (이름은 취소선 없이 그대로)
 // 오버롤 색: WoW 등급 — 전설 주황 90+ · 영웅 보라 80+ · 희귀 파랑 70+ · 고급 초록 65+ · 일반 흰색 60+ · 하급 회색
 
 const box: React.CSSProperties = { border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)' }
@@ -20,10 +20,13 @@ function Ov({ v, size = 13 }: { v: number | null; size?: number }) {
   return <span style={{ color: t.color, fontWeight: 800, fontSize: size, fontFamily: 'var(--font-num)' }}>{v}</span>
 }
 
-// 출전 칸 = 숫자 없이 상태만 (2026-12-03 사용자 요청): 출전 · 출전 유력 · 불투명 · 결장 유력 · 결장 — 계산은 내부 확률 그대로
+// 출전 칸 = 숫자 없이 두 글자 상태만 (2026-12-03 사용자 요청): 정상 · 유력 · 미정 · 희박 · 결장 — 계산은 내부 확률 그대로
+const availWord = (p: number) => p >= 90 ? '정상' : p >= 70 ? '유력' : p >= 40 ? '미정' : p > 0 ? '희박' : '결장'
+// 이름 옆 칩에서 반복하지 않을 일반 상태 말 (예전 문구 포함)
+const GENERIC = new Set(['출전', '출전 유력', '불투명', '결장 유력', '결장', '정상', '유력', '미정', '희박'])
 // 누르면 '만약'을 바꿔 본다: 원래 → 결장 → 출전 → 원래 — 예상 스코어가 바로 다시 계산된다
 function AvailCell({ p, ov, onCycle }: { p: PlayerOv; ov?: number; onCycle: () => void }) {
-  const prob = ov ?? p.avail.prob, c = availColor(prob), label = statusLabel(prob)
+  const prob = ov ?? p.avail.prob, c = availColor(prob), label = availWord(prob)
   if (prob === 0) return (
     // 결장은 눈에 띄게: 빨간 바탕 흰 글씨
     <button type="button" onClick={onCycle} title="눌러서 결장/출전으로 바꿔 보기 (예상 스코어 다시 계산)"
@@ -325,7 +328,7 @@ function TeamTable({ title, t, ovr, onCycle, cond, nba }: { title: string; t: Te
           </tr></thead>
           <tbody>{t.players.map(p => {
             const ov = ovr[p.id]
-            const a = ov != null ? { ...p.avail, prob: ov, label: `${statusLabel(ov)} (가정)`, origin: 'none' as const } : p.avail, out = a.prob === 0
+            const a = ov != null ? { ...p.avail, prob: ov, label: `${availWord(ov)} (가정)`, origin: 'none' as const } : p.avail, out = a.prob === 0
             const tier = tierOf(p.overall)
             return (
               <tr key={p.id} style={{ background: out ? 'rgba(255,59,59,0.08)' : p.kind ? KIND_STYLE[p.kind]?.row : undefined }}>
@@ -349,7 +352,7 @@ function TeamTable({ title, t, ovr, onCycle, cond, nba }: { title: string; t: Te
                     )}
                     {p.min != null && p.gp > 0 && <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{Math.round(p.min)}분</span>}
                     {(() => {   // 출전 칸과 같은 말이면 반복하지 않고 확정/추정만
-                      const same = a.label === statusLabel(a.prob) || ov != null
+                      const same = GENERIC.has(a.label) || ov != null
                       const txt = [same ? '' : a.label, a.origin === 'news' ? (a.confirmed ? '확정' : '추정') : ''].filter(Boolean).join(' · ')
                       return txt && (a.origin !== 'none' || a.label !== '출전') ? (
                         <span style={{ fontSize: 10, fontWeight: 700, padding: '0 5px', borderRadius: 8, border: `1px solid ${availColor(a.prob)}`, color: availColor(a.prob) }}>{txt}</span>
@@ -505,7 +508,7 @@ export default function PlayerOverall({ league, gameDate, home, away, left, odds
           <div style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.7 }}>
             {data.code === 'NBA' ? <>오버롤 = EPM(dunksandthrees, 매일 갱신 — 100번 공격당 팀 득실 기여, 공격·수비 포함)의 리그 순위를 100점으로 · ▲▼ = 최근 7일 변화 · EPM에 없는 선수만 게임스코어 체급 · 결장 영향 = (EPM − 대체 −2) × 출전 분/48 ·{' '}</> : <>{data.code.startsWith('VLEAGUE') ? '오버롤 = 체급 (이번 시즌 + 예전 V리그 시즌 최근 위주, 포지션별 능력 균형 점수 — 폼은 안 씀) · ▲▼ = 지난 경기 대비' : '오버롤 = 체급 (이번 시즌 기록만, 경기 수가 적으면 같은 구분 평균 쪽으로 — 폼은 안 씀) · ▲▼ = 지난 경기 대비'} ·{' '}</>}
             {TIERS.map(t => <span key={t.name} style={{ color: t.color, marginRight: 6 }}>● {t.min >= 0 ? `${t.min}+` : '~59'}</span>)}
-            <br />출전: <span style={{ color: availColor(95) }}>● 출전</span> <span style={{ color: availColor(80) }}>● 출전 유력</span> <span style={{ color: availColor(50) }}>● 불투명</span> <span style={{ color: availColor(20) }}>● 결장 유력</span> <span style={{ background: '#FF3B3B', color: '#fff', borderRadius: 4, padding: '0 4px', fontWeight: 700 }}>결장</span>
+            <br />출전: <span style={{ color: availColor(95) }}>● 정상</span> <span style={{ color: availColor(80) }}>● 유력</span> <span style={{ color: availColor(50) }}>● 미정</span> <span style={{ color: availColor(20) }}>● 희박</span> <span style={{ background: '#FF3B3B', color: '#fff', borderRadius: 4, padding: '0 4px', fontWeight: 700 }}>결장</span>
             {' '}· 확정/추정 = Claude가 뉴스·ESPN 명단을 읽고 판단 · ↩ 복귀·⏱ 출전 제한 = 경기 기록 · {data.code === 'NBA' ? '피로 = 팀 컨디션만(백투백·이동·일정 밀도·연장, 팀 이름 옆) · ' : ''}팀 오버롤 = 출전시간 × 이번 시즌 출전 비중 가중, 결장 반영 = 결장 가능성만큼 대체 선수(50)로
           </div>
         </div>
