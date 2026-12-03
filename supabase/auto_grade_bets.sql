@@ -2,7 +2,7 @@
 -- 결과가 안 나온 단폴 베팅(축구·농구·배구)을 일정(game_schedules)의 종료 경기와 맞춰 적중/실패를 auto_result에 넣는다.
 -- 최종 처리(result·손익·잔액)는 사용자가 베팅 현황에서 [확인]을 눌러야 된다 (앱의 applyResult).
 -- 맞추는 법: 같은 종목·리그, 날짜 ±1일, 같은 쪽(홈/원정) 팀 이름 (띄어쓰기 무시 일치 > 포함 > 단어 겹침, NBA는 영→한 표).
--- 라이브도 최종 점수 전체로 판정 (사용자: 0:1에서 +0.5는 1:1 이상이어야 적중). 배구 총득점 오버/언더는 KOVO 세트별 점수(vb_set_scores, supabase/vb_set_scores.sql)로 (2026-11-28~).
+-- 라이브도 최종 점수 전체로 판정 (사용자: 0:1에서 +0.5는 1:1 이상이어야 적중). 배구 총득점 오버/언더는 KOVO 세트별 점수(vb_set_scores, supabase/vb_set_scores.sql)로 (2026-11-28~), 'A vs B 1세트 45.5 오버'는 그 세트 점수 합 (2026-12-03~).
 -- WKBL 일정에는 점수가 없어 다음 날 새벽 들어오는 v_team_games 점수를 쓴다.
 
 alter table public.bets add column if not exists auto_result text;      -- win | loss | push
@@ -58,13 +58,18 @@ language plpgsql security definer set search_path to 'public' as $$
 declare
   r record; m text[]; side text; opt text; ta text; tb text; line numeric; ou text; sets boolean;
   best_score int; best_game jsonb; best_date date; hs numeric; as_ numeric; st text;
-  v numeric; res text; n int := 0; dur interval; gj jsonb; pts boolean; ph int; pa int;
+  v numeric; res text; n int := 0; dur interval; gj jsonb; pts boolean; ph int; pa int; setn int; score_txt text;
 begin
   for r in select id, sport, league, match, bet_date, created_at from public.bets
            where result = 'pending' and parlay_group is null and coalesce(is_hidden, false) = false
              and sport in ('soccer', 'basketball', 'volleyball') and bet_date >= current_date - 10
   loop
-    side := null; opt := null; ta := null; tb := null; line := null; ou := null; sets := false; pts := false;
+    side := null; opt := null; ta := null; tb := null; line := null; ou := null; sets := false; pts := false; ph := null; pa := null; setn := null;
+    -- 배구 세트 득점 오버/언더 'A vs B 1세트 45.5 오버' (2026-12-03 사용자 요청) — 그 세트 두 팀 점수 합 (vb_set_scores.sets)
+    m := case when r.sport = 'volleyball' then regexp_match(r.match, '^(.+) vs (.+?) ([1-5])세트 ([0-9]+(?:\.[0-9]+)?) (오버|언더)$') end;
+    if m is not null then
+      ta := m[1]; tb := m[2]; setn := m[3]::int; line := m[4]::numeric; ou := m[5]; pts := true;
+    else
     m := regexp_match(r.match, '^(.+) vs (.+?) ([0-9]+(?:\.[0-9]+)?) (세트 )?(오버|언더)$');
     if m is not null then
       ta := m[1]; tb := m[2]; line := m[3]::numeric; sets := m[4] is not null; ou := m[5];
@@ -82,6 +87,12 @@ begin
         line := m[1]::numeric; sets := m[2] is not null; ou := m[3];
         pts := r.sport = 'volleyball' and not sets;
       end if;
+      -- '팀 홈 1세트 45.5 오버'처럼 홈/원정을 고른 세트 득점도 그 세트 두 팀 합으로
+      m := case when r.sport = 'volleyball' then regexp_match(opt, '^([1-5])세트 ([0-9]+(?:\.[0-9]+)?) (오버|언더)$') end;
+      if m is not null then
+        setn := m[1]::int; line := m[2]::numeric; ou := m[3]; pts := true;
+      end if;
+    end if;
     end if;
 
     -- 경기 고르기: 이름 점수가 가장 높은 경기, 같으면 베팅 시각(-4시간) 이후 가장 먼저 시작하는 경기
@@ -139,7 +150,11 @@ begin
 
     -- 배구 총득점 오버/언더: KOVO 세트별 점수 합 (2026-11-28 사용자 요청 — 그 전엔 '자동 판정 안 함')
     if pts then
-      select v2.home_pts, v2.away_pts into ph, pa from public.vb_set_scores v2 where v2.game_id = best_game->>'id';
+      if setn is null then
+        select v2.home_pts, v2.away_pts into ph, pa from public.vb_set_scores v2 where v2.game_id = best_game->>'id';
+      else
+        select (v2.sets->(setn - 1)->>0)::int, (v2.sets->(setn - 1)->>1)::int into ph, pa from public.vb_set_scores v2 where v2.game_id = best_game->>'id';
+      end if;
       if ph is null or pa is null then
         update public.bets set auto_result = null, auto_score = null, auto_game_id = best_game->>'id', auto_note = '세트별 점수 기다림'
          where id = r.id and (auto_note is distinct from '세트별 점수 기다림' or auto_result is not null);
@@ -169,10 +184,12 @@ begin
       end if;
     end if;
     res := case when v > 0 then 'win' when v < 0 then 'loss' else 'push' end;
-    -- 배구 총득점은 '총 182점 (3-1)'처럼 (점수 칸은 세트 그대로)
-    update public.bets set auto_result = res, auto_score = case when pts then '총 ' || (ph + pa) || '점 (' || hs::int || '-' || as_::int || ')' else hs::int || '-' || as_::int end,
+    -- 배구 총득점은 '총 182점 (3-1)', 세트 득점은 '1세트 25-22 = 47점 (3-1)'처럼 (점수 칸은 세트 그대로)
+    score_txt := case when setn is not null then setn || '세트 ' || ph || '-' || pa || ' = ' || (ph + pa) || '점 (' || hs::int || '-' || as_::int || ')'
+               when pts then '총 ' || (ph + pa) || '점 (' || hs::int || '-' || as_::int || ')' else hs::int || '-' || as_::int end;
+    update public.bets set auto_result = res, auto_score = score_txt,
       auto_game_id = best_game->>'id', auto_at = now(), auto_note = null
-     where id = r.id and (auto_result is distinct from res or auto_score is distinct from case when pts then '총 ' || (ph + pa) || '점 (' || hs::int || '-' || as_::int || ')' else hs::int || '-' || as_::int end);
+     where id = r.id and (auto_result is distinct from res or auto_score is distinct from score_txt);
     if found then n := n + 1; end if;
   end loop;
   return n;

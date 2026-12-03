@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { nbaFlow, type Stars } from '../lib/flowPick'
+import { nbaFlow, volleyFlow, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
@@ -20,7 +20,7 @@ const Title = ({ sub }: { sub: string }) => (
 
 export function NbaFlowBox({ lines, odds, hName, aName, start }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
   const r = nbaFlow(lines, odds, start)
-  if (!r) return <div style={box}><Title sub="라인 변경 → 같은 라인 배당 → 일반승 배당 → 황금 플핸" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>배당 기록이 아직 없습니다.</div></div>
+  if (!r) return <div style={box}><Title sub="라인 변경 → 같은 라인 배당 → 일반승 배당 → 황금 플핸" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div></div>
   const nm = (s: 'home' | 'away') => (s === 'home' ? hName : aName)
   const sideTxt = `${nm(r.side)}${r.sideLineNow != null ? ` ${fmtLine(r.sideLineNow)}` : ''}`
   const ml = r.ml
@@ -28,7 +28,7 @@ export function NbaFlowBox({ lines, odds, hName, aName, start }: { lines?: OddsL
     r.now != null ? `기준점 홈 ${r.open != null && r.open !== r.start ? `오픈 ${fmtLine(r.open)} · ` : ''}시작 ${fmtLine(r.start!)} → ${fmtLine(r.now)} (${r.changes}번 바뀜)` : '기준점 기록 없음',
     ml ? `일반승 ${ml.openH.toFixed(2)}/${ml.openA.toFixed(2)} → ${ml.nowH.toFixed(2)}/${ml.nowA.toFixed(2)}` : '일반승 기록 없음',
   ].join(' · ')
-  const src = (lines ?? []).some(l => l.source === 'pinnacle') ? '피나클' : 'Action Network'
+  const src = [...(lines ?? []), ...(odds ?? [])].some(l => l.source === 'pinnacle') ? '피나클' : 'Action Network'
   const lim = r.stake ? ` · 한도 ${'$'}${r.stake.first.toLocaleString()}${r.stake.now !== r.stake.first ? ` → ${'$'}${r.stake.now.toLocaleString()}` : ''}` : ''
   const sig = (v: number | undefined | null, s?: number) => (v == null ? '–' : `홈 ${v > 0 ? '+' : ''}${v}%p${s ? ` · ${s}번 연속` : ''}`)
   return (
@@ -61,6 +61,52 @@ export function NbaFlowBox({ lines, odds, hName, aName, start }: { lines?: OddsL
           사이트가 아직 시작 근처(<b>{nm(r.side)} {fmtLine(r.sideLineOpen)}</b>)를 주면 더 유리. 지금 기준점({fmtLine(r.sideLineNow)})보다 나쁜 기준점이면 패스.
         </div>
       )}
+    </div>
+  )
+}
+
+// V리그: 배당이 떨어지는 쪽 (2026-12-03 사용자 요청 — 초안). 계산·순위 src/lib/flowPick.ts volleyFlow
+export function VolleyFlowBox({ lines, odds, hName, aName, start }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
+  const r = volleyFlow(lines, odds, start)
+  const sub = '1 세트 핸디 기준점 → 2 승패 배당 → 3 세트 핸디 배당 → 4 롤링 · 5 세트 수 언오버 (초안·검증 전)'
+  if (!r) return <div style={box}><Title sub={sub} /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (보통 경기 당일에 올라옵니다).</div></div>
+  const nm = (s: 'home' | 'away') => (s === 'home' ? hName : aName)
+  const src = [...(lines ?? []), ...(odds ?? [])].some(l => l.source === 'pinnacle') ? '피나클' : '다른 출처'
+  const pp = (v: number | null | undefined, st?: number) => (v == null ? '–' : `홈 ${v > 0 ? '+' : ''}${v}%p${st ? ` · ${st}번 연속` : ''}`)
+  const ml = r.ml, hc = r.hc, ou = r.ou
+  const o2 = (x: [number, number]) => `${x[0].toFixed(2)}/${x[1].toFixed(2)}`
+  return (
+    <div style={box}>
+      <Title sub={`${src} · ${sub}`} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <StarTag s={r.stars} />
+        <span style={{ fontSize: 16, fontWeight: 800 }}>
+          {nm(r.side)} {r.option}{r.optionOdds ? <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}> @{r.optionOdds.toFixed(2)}</span> : null}
+          {' '}<span style={{ fontSize: 12, fontWeight: 600, color: r.clash || r.watch ? 'var(--red)' : 'var(--text-secondary)' }}>{r.verdict}</span>
+        </span>
+      </div>
+      <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}</div>
+      {r.notes.length > 0 && (
+        <ul style={{ fontSize: 11, margin: '4px 0 0', paddingLeft: 16, color: 'var(--text-secondary)' }}>
+          {r.notes.map((n, i) => <li key={i}>{n}</li>)}
+        </ul>
+      )}
+      <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 10px', fontSize: 11, marginTop: 6 }}>
+        <span style={{ color: r.level === 1 ? 'var(--gold)' : 'var(--text-muted)' }}>1 세트 핸디 기준점</span>
+        <span>{r.hcNow != null ? `홈 ${fmtLine(r.hcStart!)} → ${fmtLine(r.hcNow)} (${r.hcChanges}번 바뀜)` : '–'}</span>
+        <span style={{ color: r.level === 2 ? 'var(--gold)' : 'var(--text-muted)' }}>2 승패 배당</span>
+        <span>{ml ? `${ml.openH.toFixed(2)}/${ml.openA.toFixed(2)} → ${ml.nowH.toFixed(2)}/${ml.nowA.toFixed(2)} · ${pp(ml.dHome, ml.streak)}` : '–'}</span>
+        <span style={{ color: r.level === 3 ? 'var(--gold)' : 'var(--text-muted)' }}>3 세트 핸디 배당</span>
+        <span>{hc ? `${fmtLine(hc.line)}에서 ${o2(hc.first)} → ${o2(hc.last)} · ${pp(hc.d, hc.streak)}` : '–'}</span>
+        <span style={{ color: r.level === 0 ? 'var(--gold)' : 'var(--text-muted)' }}>4 롤링</span>
+        <span>{r.level === 0 ? `변동 없음 → 정배 ${r.fav ? nm(r.fav) : '–'}` : '신호 있음'}</span>
+        <span style={{ color: ou?.pick ? 'var(--gold)' : 'var(--text-muted)' }}>5 세트 수 언오버</span>
+        <span>{ou ? <>{ou.line}세트 오버/언더 {o2(ou.first)} → {o2(ou.last)} · {ou.pick
+          ? <b>{ou.pick === 'over' ? '오버' : '언더'} 쪽 +{ou.pp}%p <StarTag s={ou.stars} /></b>
+          : `변동 ${ou.pp}%p (2%p 미만 — 신호 없음)`}</> : '–'}</span>
+        {r.pts && <><span style={{ color: 'var(--text-muted)' }}>총득점 기준점</span>
+          <span>{r.pts.start} → {r.pts.now}{r.pts.now !== r.pts.start ? ` (${r.pts.now > r.pts.start ? '오버' : '언더'} 쪽 ${Math.abs(Math.round((r.pts.now - r.pts.start) * 10) / 10)}점)` : ''}</span></>}
+      </div>
     </div>
   )
 }

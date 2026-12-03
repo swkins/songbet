@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import PlayerOverall from './PlayerOverall'
 import PinFairBox from './PinFairBox'
-import { NbaFlowBox, SoccerFlowSignal } from './FlowPickBox'
+import { NbaFlowBox, SoccerFlowSignal, VolleyFlowBox } from './FlowPickBox'
 import { MockBetsForGame } from './MockBetStats'
 import OddsHistory, { LineHistory } from './OddsHistory'
 import OverallAnalysisView, { type OverallAnalysis } from './OverallAnalysisView'
@@ -19,8 +19,12 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
   const st = gameState(g)
   const flowOnly = g.sport === 'soccer'
   const isNba = g.league === 'NBA'
-  // 농구·배구(NBA·KBL·WKBL·V리그): 피나클 기록이 있으면 피나클만 (2026-12-02 사용자 요청 — 피나클 = 기준, 샤프머니 추적). 없으면 예전 출처 기록
-  const pinOnly = <T extends { source: string | null }>(xs?: T[]) => (g.sport !== 'soccer' && xs?.some(x => x.source === 'pinnacle') ? xs.filter(x => x.source === 'pinnacle') : xs)
+  // NBA·KBL·WKBL = 배당 흐름 추천 + 오버롤(체급) 그대로, 예상 스코어 숨김 (2026-12-03 사용자 요청 — 국내 농구도 NBA와 같이)
+  const isFlowBasket = isNba || g.league === 'KBL' || g.league === 'WKBL'
+  // 배구(V리그): 피나클 기록이 있으면 피나클만, 없으면 예전 출처 기록 (2026-12-02 사용자 요청 — 피나클 = 기준, 샤프머니 추적)
+  // NBA·KBL·WKBL은 늘 피나클만 — 다른 출처로 채우지 않음 (2026-12-03 사용자 요청: 같은 곳 배당이어야 흐름이 진짜)
+  const pinOnly = <T extends { source: string | null }>(xs?: T[]) => (isFlowBasket ? xs?.filter(x => x.source === 'pinnacle')
+    : g.sport !== 'soccer' && xs?.some(x => x.source === 'pinnacle') ? xs.filter(x => x.source === 'pinnacle') : xs)
   const odds = pinOnly(odds0), lines = pinOnly(lines0)
   const showScore = st !== 'pre' && g.home.score != null && g.away.score != null
   const side = (t: Team, label: string) => (
@@ -53,19 +57,16 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
         {side(g.away, '원정')}
       </div>
       {/* 축구 = 배당 흐름만 (2026-11-28 사용자 요청). NBA는 배당 흐름 + 선수 오버롤 (2026-12-02 사용자 요청으로 오버롤 되살림). 국내 리그는 PlayerOverall 그대로 */}
-      {isNba && <NbaFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
+      {isFlowBasket && <NbaFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
+      {/* V리그 = 배당 흐름 추천 맨 위 (2026-12-03 사용자 요청 — 배당 위주, 초안) */}
+      {g.sport === 'volleyball' && <VolleyFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {flowOnly ? <>
         {g.sport === 'soccer' && <SoccerFlowSignal gameId={g.id} league={g.league} odds={odds} H={koName(g.home.name)} A={koName(g.away.name)} />}
         {g.sport === 'soccer' && <PinFairBox gameId={g.id} home={g.home} away={g.away} />}
-        {odds?.length || lines?.length ? (
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10, alignItems: 'flex-start' }}>
-            {odds?.length ? <div style={{ flex: '1 1 320px', minWidth: 0 }}><OddsHistory compact list={odds} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /></div> : null}
-            {lines?.length ? <div style={{ flex: '1 1 320px', minWidth: 0 }}><LineHistory list={lines} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /></div> : null}
-          </div>
-        ) : null}
+        {/* 축구 배당 흐름은 피나클만 (PinFairBox 좌우 칸) — DraftKings 등 다른 출처 변동표는 뺌 (2026-12-03 사용자 요청) */}
       </> : <>
         {/* 좌: 배당 변동 + 예상 스코어 / 우: 선수 오버롤·출전 확률 / 아래: 뉴스 */}
-        <PlayerOverall hideScore={isNba} league={g.league} gameDate={g.date} home={g.home} away={g.away}
+        <PlayerOverall hideScore={isFlowBasket} league={g.league} gameDate={g.date} home={g.home} away={g.away}
           left={odds?.length || lines?.length ? <>
             {odds?.length ? <OddsHistory compact list={odds} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /> : null}
             {lines?.length ? <LineHistory list={lines} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /> : null}
@@ -76,7 +77,7 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
         {/* KBL 기준점 모의베팅 (2026-11-28 사용자 요청 — 365Scores Bet365 기준점) */}
         {g.league === 'KBL' && <div style={{ marginTop: 10 }}><MockBetsForGame gameId={g.id} league="KBL" /></div>}
       </>}
-      {analysis && !flowOnly && !isNba ? <OverallAnalysisView a={analysis} /> : null}
+      {analysis && !flowOnly && !isFlowBasket ? <OverallAnalysisView a={analysis} /> : null}
     </div>
   )
 }

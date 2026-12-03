@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import dayjs from 'dayjs'
-import { loadPinFair, minOddsFor, type PinFair, type PinPrice } from '../lib/fairOdds'
+import { loadPinFair, type PinFair } from '../lib/fairOdds'
 import { koName } from '../lib/gameSchedule'
 
-// 축구 분석 칸: 피나클 공정 배당 (2026-11-28 사용자 요청 — 롤링 위주, 손실이 적은 베팅 고르기)
-// 옵션마다 적중 확률(피나클 마진 뺀 값)·공정 배당·"손실 3% 이내" 최소 배당. 사이트 배당이 그 이상이면 롤링하기 괜찮은 가격.
-const LOSS = 0.03
+// 축구 분석 칸: 피나클 배당 흐름 (2026-12-03 사용자 요청 — 공정 배당 표는 빼고 흐름만 좌우로)
+// 좌 = 승무패 흐름 + 핸디 흐름 · 우 = 언오버 흐름. 핸디·언오버는 기준점마다 따로 (피나클 ±0.5·±1.5·±2.5 / 1.5·2.5·3.5).
+const box: React.CSSProperties = { border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)', minWidth: 0 }
 
 export default function PinFairBox({ gameId, home, away }: { gameId: string; home: { name?: string }; away: { name?: string } }) {
   const [f, setF] = useState<PinFair | null | undefined>(undefined)
@@ -16,62 +16,89 @@ export default function PinFairBox({ gameId, home, away }: { gameId: string; hom
     return () => { off = true }
   }, [gameId])
   if (f === undefined) return null
-  const box: React.CSSProperties = { border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)', marginTop: 10 }
-  if (!f) return <div style={box}>
+  if (!f) return <div style={{ ...box, marginTop: 10 }}>
     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 — 이 경기는 아직 연결 전</div>
   </div>
-
   const H = koName(home.name), A = koName(away.name)
-  const rows: { label: string; pr: PinPrice }[] = []
-  if (f.ml) rows.push({ label: `${H} 승리`, pr: f.ml.home }, { label: '무승부', pr: f.ml.draw }, { label: `${A} 승리`, pr: f.ml.away })
-  const sp = Object.entries(f.spread).map(([k, v]) => [Number(k), v] as const).sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]) || a[0] - b[0])
-  for (const [l, v] of sp) {
-    const s = (x: number) => (x > 0 ? `+${x}` : String(x))
-    rows.push({ label: `${H} ${s(l)}`, pr: v.home }, { label: `${A} ${s(-l)}`, pr: v.away })
-  }
-  for (const [l, v] of Object.entries(f.total).sort((a, b) => Number(a[0]) - Number(b[0])))
-    rows.push({ label: `${l} 오버`, pr: v.over }, { label: `${l} 언더`, pr: v.under })
-
-  const th: React.CSSProperties = { padding: '4px 6px', fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', textAlign: 'right', whiteSpace: 'nowrap' }
-  const td: React.CSSProperties = { padding: '4px 6px', fontSize: 12, textAlign: 'right', fontFamily: 'var(--font-num)', whiteSpace: 'nowrap' }
-  const move = (pr: PinPrice) => {
-    if (!pr.open || !Number.isFinite(pr.odds) || pr.open === pr.odds) return null
-    const down = pr.odds < pr.open
-    return <span style={{ fontSize: 10, marginLeft: 4, color: down ? 'var(--red)' : 'var(--green)' }}>{down ? '▼' : '▲'}{pr.open.toFixed(2)}</span>
-  }
+  const sg = (x: number) => (x > 0 ? `+${x}` : String(x))
+  // 핸디: 홈 기준 키 → 정배 쪽 마핸 이름으로 (정배 = 지금 승무패 확률 높은 쪽)
+  const favHome = !f.ml || f.ml.home.p >= f.ml.away.p
+  const spKeys = Object.keys(f.lineHist).filter(k => k.startsWith('spread|')).map(k => Number(k.split('|')[1]))
+    .sort((a, b) => Math.abs(a) - Math.abs(b) || (favHome ? a - b : b - a))
+  const toKeys = Object.keys(f.lineHist).filter(k => k.startsWith('total|')).map(k => Number(k.split('|')[1])).sort((a, b) => a - b)
   return (
-    <div style={box}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-        <span style={{ fontSize: 13, fontWeight: 800 }}>피나클 공정 배당</span>
-        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{dayjs(f.fetched_at).format('M/D HH:mm')} 기준 · 승무패 마진 {(f.margin * 100).toFixed(1)}%</span>
+    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10, alignItems: 'flex-start' }}>
+      <div style={{ ...box, flex: '1 1 340px' }}>
+        <OddsFlow f={f} H={H} A={A} />
+        <LineFlow title="핸디 흐름" f={f} market="spread" keys={spKeys} def={spKeys.find(l => Math.abs(l) === 0.5) ?? spKeys[0]}
+          chip={l => `${H} ${sg(l)}`} aName={l => `${H} ${sg(l)}`} bName={l => `${A} ${sg(-l)}`} />
+      </div>
+      <div style={{ ...box, flex: '1 1 340px' }}>
+        <LineFlow title="언오버 흐름" f={f} market="total" keys={toKeys} def={toKeys.includes(2.5) ? 2.5 : toKeys[0]}
+          chip={l => String(l)} aName={l => `${l} 오버`} bName={l => `${l} 언더`} first />
+      </div>
+    </div>
+  )
+}
+
+// 핸디·언오버 기준점 하나의 흐름 — 위 = 지금, 처음 받은 값 대비 확률 변화, 한 번에 2%p+ 움직인 줄 ⚡
+function LineFlow({ title, f, market, keys, def, chip, aName, bName, first }: {
+  title: string; f: PinFair; market: 'spread' | 'total'; keys: number[]; def?: number
+  chip: (l: number) => string; aName: (l: number) => string; bName: (l: number) => string; first?: boolean
+}) {
+  const [sel, setSel] = useState<number | undefined>(def)
+  const l = sel != null && keys.includes(sel) ? sel : def
+  const head = <div style={{ fontSize: 12, fontWeight: 800, marginTop: first ? 0 : 12, marginBottom: 4 }}>{title}</div>
+  if (l == null) return <>{head}<div style={{ fontSize: 11, color: 'var(--text-muted)' }}>피나클 기록 없음</div></>
+  const hs = f.lineHist[`${market}|${l}`] ?? []
+  const o = hs[0], n = hs[hs.length - 1]
+  const pp = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%p`
+  const col = (x: number) => (Math.abs(x) < 0.005 ? 'var(--text-muted)' : x > 0 ? 'var(--green)' : 'var(--red)')
+  const td: React.CSSProperties = { padding: '3px 6px', fontSize: 11, textAlign: 'right', fontFamily: 'var(--font-num)', whiteSpace: 'nowrap' }
+  const rows = [...hs].reverse().slice(0, 12)
+  const d = n.pa - o.pa
+  return (
+    <>
+      {head}
+      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
+        {keys.map(k => (
+          <button key={k} type="button" onClick={() => setSel(k)} className="btn"
+            style={{ padding: '2px 8px', fontSize: 11, fontWeight: k === l ? 800 : 500, borderColor: k === l ? 'var(--gold)' : undefined, color: k === l ? 'var(--gold)' : undefined }}>
+            {chip(k)}
+          </button>
+        ))}
+      </div>
+      <div style={{ fontSize: 11, marginBottom: 4 }}>
+        {dayjs(o.t).format('M/D HH:mm')} 처음 받음 · 바뀐 횟수 {hs.length - 1}번 · {aName(l)}{' '}
+        <b style={{ color: col(d) }}>{(o.pa * 100).toFixed(1)}% → {(n.pa * 100).toFixed(1)}% ({pp(d)})</b>
+        {Math.abs(d) >= 0.005 && <span style={{ color: 'var(--text-secondary)' }}> — 돈이 <b>{d > 0 ? aName(l) : bName(l)}</b> 쪽으로</span>}
       </div>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead><tr>
-            <th style={{ ...th, textAlign: 'left' }}>옵션</th>
-            <th style={th}>적중 확률</th>
-            <th style={th} title="이 배당이면 기대 손익 0 (본전)">공정 배당</th>
-            <th style={th} title={`사이트 배당이 이 이상이면 기대 손실 ${LOSS * 100}% 이내`}>손실 {LOSS * 100}% 이내</th>
-            <th style={th} title="피나클 현재 배당 (▼▲ = 처음 받은 배당 대비)">피나클</th>
+            <th style={{ ...td, textAlign: 'left', fontSize: 10, color: 'var(--text-muted)' }}>시각</th>
+            <th style={{ ...td, fontSize: 10, color: 'var(--text-muted)' }}>{aName(l)}</th>
+            <th style={{ ...td, fontSize: 10, color: 'var(--text-muted)' }}>{bName(l)}</th>
+            <th style={{ ...td, fontSize: 10, color: 'var(--text-muted)' }}>{aName(l)} 확률 변화</th>
           </tr></thead>
           <tbody>
-            {rows.map(r => (
-              <tr key={r.label} style={{ borderTop: '1px solid var(--border)' }}>
-                <td style={{ ...td, textAlign: 'left', fontFamily: 'var(--font-body)' }}>{r.label}</td>
-                <td style={td}>{(r.pr.p * 100).toFixed(1)}%</td>
-                <td style={{ ...td, fontWeight: 700 }}>{r.pr.fair.toFixed(2)}</td>
-                <td style={{ ...td, color: 'var(--gold)' }}>{minOddsFor(r.pr.p, LOSS).toFixed(2)}↑</td>
-                <td style={{ ...td, color: 'var(--text-secondary)' }}>{Number.isFinite(r.pr.odds) ? r.pr.odds.toFixed(2) : '–'}{move(r.pr)}</td>
-              </tr>
-            ))}
+            {rows.map((r, i) => {
+              const prev = rows[i + 1]
+              const ch = prev ? r.pa - prev.pa : 0
+              const big = prev && Math.abs(ch) >= BIG
+              return (
+                <tr key={r.t} style={{ borderTop: '1px solid var(--border)', background: big ? 'var(--gold-bg)' : undefined }}>
+                  <td style={{ ...td, textAlign: 'left', fontFamily: 'var(--font-body)' }}>{i === 0 ? '지금 · ' : ''}{dayjs(r.t).format('M/D HH:mm')}</td>
+                  <td style={td}>{r.a.toFixed(2)}</td>
+                  <td style={td}>{r.b.toFixed(2)}</td>
+                  <td style={{ ...td, color: col(ch) }}>{prev ? pp(ch) : '처음'}{big ? ' ⚡' : ''}</td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>
-      <OddsFlow f={f} H={H} A={A} />
-      <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 6 }}>
-        적중 확률 = 피나클 배당에서 마진을 뺀 값. 사이트 배당이 '손실 {LOSS * 100}% 이내' 이상이면 롤링하기 괜찮은 가격, 공정 배당 이상이면 기대수익 플러스.
-      </div>
-    </div>
+    </>
   )
 }
 
@@ -89,9 +116,9 @@ function OddsFlow({ f, H, A }: { f: PinFair; H: string; A: string }) {
   const td: React.CSSProperties = { padding: '3px 6px', fontSize: 11, textAlign: 'right', fontFamily: 'var(--font-num)', whiteSpace: 'nowrap' }
   const rows = [...hs].reverse().slice(0, 12)
   return (
-    <div style={{ marginTop: 10 }}>
+    <div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-        <span style={{ fontSize: 12, fontWeight: 800 }}>배당 흐름</span>
+        <span style={{ fontSize: 12, fontWeight: 800 }}>승무패 흐름</span>
         <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
           {dayjs(o.t).format('M/D HH:mm')} 처음 받음 · 바뀐 횟수 {hs.length - 1}번
         </span>

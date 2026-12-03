@@ -1,38 +1,20 @@
-// 승패 배당 수집 → odds_snapshots (바뀌었을 때만 한 줄) + odds_fetch_log (매 요청 결과).
+// 배당 수집 → odds_snapshots(승패) · odds_lines(핸디·언오버) — 바뀌었을 때만 한 줄 + odds_fetch_log (매 요청 결과).
 // body: { league: 'NBA' | 'KBL' | 'WKBL' | 'V리그 남자' | 'V리그 여자' }
-// 리그마다 pg_cron 작업이 따로 30~120분 랜덤으로 부른다 (public.run_collect_odds — supabase/cron_collect.sql).
-//  - NBA: Action Network scoreboard (미국 날짜, 한 번에 전 경기, 9개 북 평균, book 30 = 오픈, 홈 티켓 %)
-//  - 국내: BetExplorer 리그 페이지 1번 (평균배당, 왼쪽 팀 = 홈). 몇 초 간격 여러 번이면 429 → 국내 리그끼리 3분 이상 띄움(SQL 쪽).
-//    429면 다른 지역(x-region)으로 자기 자신을 한 번 더 부른다. 부르는 시각은 경기 시간 기준(supabase/cron_collect_slots.sql).
-//  - KBL·WKBL (2026-11-28 사용자 요청 — BetExplorer 429 대신): KBL = 365Scores(collect-365, Bet365)가 먼저(최근 3시간 안에 다 받았으면 건너뜀),
-//    그다음 Oddsportal 리그 페이지 1번(페이지 안 initialOddsMap = 북 평균 avgOdds·북 수 cntActive, cols 1|2 = 홈·원정 순서) → 못 받으면 BetExplorer(백업).
-//  오늘·내일 끝나지 않은 경기가 없으면 요청하지 않는다.
-//  + NBA 핸디·언오버 기준점(2026-11-21 사용자 요청) → odds_lines: 북마다 주력 라인(대안 라인 제외)을 모아 가장 많은 라인(같으면 양쪽 배당이 더 비슷한 쪽),
-//    그 라인 북 평균 배당, book 30 = 오픈. 바뀌었을 때만 한 줄 (= 기준점 변경 히스토리). 예측·채점은 DB 트리거(supabase/nba_lines.sql).
-//  + NBA 피나클 (2026-12-02 사용자 요청 — 샤프머니 추적, 피나클을 기준으로): guest.api.arcadia.pinnacle.com 리그 487 matchups + markets/straight (요청 2번).
-//    주력 라인(isAlternate false)의 승패·핸디·언오버 + 배팅 한도(maxRiskStake → max_stake)를 source 'pinnacle'로 저장.
-//    Action Network은 같은 요청 그대로 두고 오픈(book 30)·티켓 %만 피나클 줄에 붙임(모의베팅용), 피나클에 없는 경기만 Action Network 값(백업).
-//    NBA는 경기 시작 뒤(라이브) 배당을 저장하지 않는다.
-//  + 국내 피나클 (2026-12-02 사용자 요청): KBL 482 · WKBL 481 · V리그 남 4147 · 여 4146 — 다른 출처보다 먼저, 365Scores가 있어도 늘 받음(source 'pinnacle').
-//    농구 = 승패·핸디·총점, 배구 = 'Regular' 묶음(승패·세트 핸디 ±1.5 = spread·세트 수 4.5 = total) + 'Points' 묶음 총득점(market 'pts_total'). 시작 전 경기만.
+// **피나클만** (2026-12-03 사용자 요청 — 백업 출처가 섞이면 헷갈림: Action Network·365Scores·Oddsportal·BetExplorer 안 받음).
+//  guest.api.arcadia.pinnacle.com 리그 matchups + markets/straight (요청 2번), 주력 라인(isAlternate false)의 승패·핸디·언오버 + 배팅 한도(maxRiskStake → max_stake).
+//  리그 id: NBA 487 · KBL 482 · WKBL 481 · V리그 남 4147 · 여 4146. 시작 전 경기만 (라이브 저장 안 함).
+//  NBA 팀 = 홈팀 이름 마지막 단어, 국내 팀 = ALIAS (한쪽만 맞으면 같은 시각 그 팀 경기가 하나일 때 연결, 로그 pn~). 소노 = 'Goyang Skygunners'.
+//  배구 = 'Regular' 묶음(승패·세트 핸디 = spread·세트 수 = total) + 'Points' 묶음 총득점(market 'pts_total').
+//  odds_lines open_line = 그 경기 처음 받은 피나클 기준점 (모의베팅 '이동' 계산용).
+//  부르는 주기: public.run_collect_odds — 오늘·내일 남은 경기 있으면 10~20분 랜덤 (supabase/cron_pinnacle_only.sql).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36' }
 const KST = 9 * 3600000
 const kstDate = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10)
-const OP: Record<string, string> = {
-  KBL: 'https://www.oddsportal.com/basketball/south-korea/kbl/',
-  WKBL: 'https://www.oddsportal.com/basketball/south-korea/wkbl-women/',
-}
-const BE: Record<string, string> = {
-  KBL: 'https://www.betexplorer.com/basketball/south-korea/kbl/',
-  WKBL: 'https://www.betexplorer.com/basketball/south-korea/wkbl-women/',
-  'V리그 남자': 'https://www.betexplorer.com/volleyball/south-korea/volleyball-league/',
-  'V리그 여자': 'https://www.betexplorer.com/volleyball/south-korea/volleyball-league-women/',
-}
-// BetExplorer 영어 팀 이름 → 일정(공식 사이트) 한글 팀 이름에 들어 있는 글자. 못 찾으면 로그에 unmatched로 남는다.
+// 피나클 영어 팀 이름 → 일정(공식 사이트) 한글 팀 이름에 들어 있는 글자. 못 찾으면 로그에 unmatched로 남는다.
 const ALIAS: Record<string, [RegExp, string][]> = {
-  KBL: [[/thunders/i, '삼성'], [/sakers/i, 'LG'], [/knights/i, 'SK'], [/mobis|phoebus/i, '현대모비스'], [/sono/i, '소노'], [/wonju|promy/i, 'DB'],
+  KBL: [[/thunders/i, '삼성'], [/sakers/i, 'LG'], [/knights/i, 'SK'], [/mobis|phoebus/i, '현대모비스'], [/sono|skygunners/i, '소노'], [/wonju|promy/i, 'DB'],
         [/kcc|egis/i, 'KCC'], [/kogas|pegasus/i, '가스공사'], [/suwon|\bkt\b|sonicboom/i, 'KT'], [/jungkwanjang|anyang|red boosters/i, '정관장']],
   WKBL: [[/s-birds|shinhan/i, '신한'], [/kb stars/i, 'KB'], [/hana/i, '하나'], [/woori/i, '우리'], [/samsung|blue minx/i, '삼성'], [/bnk/i, 'BNK']],
   'V리그 남자': [[/blue fangs|samsung/i, '삼성화재'], [/woori/i, '우리카드'], [/korean air|jumbos/i, '대한항공'], [/hyundai|skywalkers/i, '현대캐피탈'],
@@ -57,13 +39,13 @@ Deno.serve(async (req) => {
   const league: string = body.league
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
   const log = async (status: string, note: Record<string, unknown>) => { await db.from('odds_fetch_log').insert({ league, status, note }) ; return new Response(JSON.stringify({ league, status, ...note }), { headers: { 'Content-Type': 'application/json' } }) }
-  if (!league || (league !== 'NBA' && !BE[league])) return log('error', { message: 'unknown league' })
+  if (!league || !PIN_LG[league]) return log('error', { message: 'unknown league' })
 
-  // 오늘·내일 끝나지 않은 경기 (시작 후 3시간 지나면 끝난 걸로)
+  // 오늘·내일 아직 시작 안 한 경기만 — 시작하면 배당 안 받음 (2026-12-03 사용자 요청)
   const today = kstDate(Date.now()), tomorrow = kstDate(Date.now() + 86400000)
   const { data: rows } = await db.from('game_schedules').select('game_date, games').eq('league', league).in('game_date', [today, tomorrow])
   const games: Game[] = (rows ?? []).flatMap((r: any) => (r.games ?? []).map((g: any) => ({ id: g.id, start: g.start, home: g.home?.full || g.home?.name, away: g.away?.full || g.away?.name, date: r.game_date })))
-    .filter(g => Date.parse(g.start) + 3 * 3600000 > Date.now())
+    .filter(g => Date.parse(g.start) > Date.now())
   if (!games.length) return log('skipped', { message: '오늘·내일 남은 경기 없음' })
   // 국내 피나클 — 다른 출처보다 먼저, 따로 저장 (2026-12-02 사용자 요청)
   let pinDom: Record<string, unknown> | null = null
@@ -85,7 +67,13 @@ Deno.serve(async (req) => {
           if (units !== 'Regular' && units !== 'Points') continue
           const nm = (a: string) => (m.participants.find((p: any) => p.alignment === a)?.name ?? '').replace(/\s*\(.*\)\s*$/, '')
           const hn = nm('home'), an = nm('away'), kh = kw(hn), ka = kw(an)
-          const g = kh && ka ? games.find(x => Math.abs(Date.parse(x.start) - t) <= 40 * 60000 && x.home?.includes(kh) && x.away?.includes(ka)) : undefined
+          const near = games.filter(x => Math.abs(Date.parse(x.start) - t) <= 40 * 60000)
+          let g = kh && ka ? near.find(x => x.home?.includes(kh) && x.away?.includes(ka)) : undefined
+          // 한쪽 팀 이름만 맞아도 같은 시각 그 팀 경기가 하나뿐이면 연결 (2026-12-03 — 피나클이 이름을 바꿔도 끊기지 않게, 로그에 남김)
+          if (!g && (kh || ka)) {
+            const c = near.filter(x => (kh && x.home?.includes(kh)) || (ka && x.away?.includes(ka)))
+            if (c.length === 1) { g = c[0]; pu.push(`pn~:${hn} - ${an}`) }
+          }
           if (!g) { pu.push(`pn:${hn} - ${an}`); continue }
           const ms = mks.filter(x => x.matchupId === m.id && x.period === 0 && x.isAlternate === false && x.status !== 'closed')
           const ml = ms.find(x => x.type === 'moneyline'), sp = ms.find(x => x.type === 'spread'), tt = ms.find(x => x.type === 'total')
@@ -104,61 +92,15 @@ Deno.serve(async (req) => {
     } catch (e) { pu.push(`pinnacle ${String(e).slice(0, 60)}`) }
     const c = await saveOdds(po), lc = await saveLines(pl)
     pinDom = { odds: po.length, lines: pl.length, changed: c, lineChanged: lc, unmatched: pu }
-    if (po.length || pl.length) await db.from('odds_fetch_log').insert({ league, status: 'ok', note: { src: 'pinnacle', ...pinDom } })
   }
-  // V리그: 365Scores(collect-365, Bet365)가 먼저 — 최근 3시간 안에 남은 경기 배당을 다 받았으면 BetExplorer는 안 부른다 (2026-11-22 사용자 요청, BetExplorer = 백업)
-  if (league.startsWith('V리그') || league === 'KBL') {
-    const { data: l3 } = await db.from('odds_fetch_log').select('note').eq('league', league).eq('status', 'ok').gte('fetched_at', new Date(Date.now() - 3 * 3600000).toISOString()).order('fetched_at', { ascending: false }).limit(20)
-    const last365 = (l3 ?? []).find((x: any) => x.note?.src === '365')
-    if (last365 && Number(last365.note?.odds ?? 0) >= games.length) return log('skipped', { message: '365Scores 배당 있음 — BetExplorer 안 부름', pinnacle: pinDom })
+  if (league !== 'NBA') {
+    const blk = ((pinDom?.unmatched as string[] | undefined) ?? []).some(x => /^pinnacle (403|429)/.test(x))
+    return log(blk ? 'blocked' : pinDom && (pinDom.odds || pinDom.lines) ? 'ok' : 'skipped', { src: 'pinnacle', pinnacle: pinDom })
   }
 
   const found: Odds[] = []; const unmatched: string[] = []; const lines: Line[] = []
   try {
     if (league === 'NBA') {
-      // Action Network은 미국 동부 날짜 — 경기 시작 시각 -5시간
-      const dates = [...new Set(games.map(g => new Date(Date.parse(g.start) - 5 * 3600000).toISOString().slice(0, 10).replaceAll('-', '')))]
-      for (const d of dates) {
-        const res = await fetch(`https://api.actionnetwork.com/web/v2/scoreboard/nba?bookIds=15,30,79,2988,75,123,71,68,69&periods=event&date=${d}`,
-          { headers: { ...UA, Accept: 'application/json', Origin: 'https://www.actionnetwork.com', Referer: 'https://www.actionnetwork.com/' } })
-        if (res.status === 429) return log('blocked', { http: 429 })
-        if (!res.ok) return log('error', { http: res.status })
-        for (const gm of (await res.json()).games ?? []) {
-          const team = (id: unknown) => (gm.teams ?? []).find((t: any) => String(t.id) === String(id))?.full_name ?? ''
-          const h = team(gm.home_team_id), a = team(gm.away_team_id)
-          const g = games.find(x => Math.abs(Date.parse(x.start) - Date.parse(gm.start_time)) < 20 * 60000 && lastWord(x.home) === lastWord(h))
-          if (!g) continue
-          const hs: number[] = [], as: number[] = []; let oh: number | null = null, oa: number | null = null, tix: number | null = null; let books = 0
-          for (const [book, m] of Object.entries<any>(gm.markets ?? {})) {
-            const ml: any[] = m?.event?.moneyline ?? []; if (!ml.length) continue
-            const H = ml.find(o => o.side === 'home'), A = ml.find(o => o.side === 'away'); if (!H || !A) continue
-            if (book === '30') { oh = dec(H.odds); oa = dec(A.odds); continue }
-            hs.push(dec(H.odds)); as.push(dec(A.odds)); books++
-            if (tix == null && H.bet_info?.tickets?.percent != null) tix = H.bet_info.tickets.percent
-          }
-          if (!hs.length) continue
-          const avg = (v: number[]) => +(v.reduce((s, x) => s + x, 0) / v.length).toFixed(2)
-          found.push({ game: g, home: avg(hs), away: avg(as), openH: oh, openA: oa, tix, books, name: `${a} @ ${h}` })
-          // 기준점: spread(홈 라인) · total
-          for (const market of ['spread', 'total'] as const) {
-            const [sa, sb] = market === 'spread' ? ['home', 'away'] : ['over', 'under']
-            const per: { v: number; h: number; a: number }[] = []; let open: { v: number; h: number; a: number } | null = null
-            for (const [book, m] of Object.entries<any>(gm.markets ?? {})) {
-              const xs: any[] = (m?.event?.[market] ?? []).filter((o: any) => !o.is_alt_market)
-              const A = xs.find(o => o.side === sa), B = xs.find(o => o.side === sb)
-              if (!A || !B || A.value == null || A.odds == null || B.odds == null) continue
-              const row = { v: Number(A.value), h: dec(A.odds), a: dec(B.odds) }
-              if (book === '30') open = row; else per.push(row)
-            }
-            if (!per.length) continue
-            const by = new Map<number, { h: number; a: number }[]>()
-            per.forEach(r => by.set(r.v, [...(by.get(r.v) ?? []), r]))
-            const [v, rs] = [...by.entries()].sort((x, y) => y[1].length - x[1].length
-              || Math.abs(avg(x[1].map(r => r.h)) - avg(x[1].map(r => r.a))) - Math.abs(avg(y[1].map(r => r.h)) - avg(y[1].map(r => r.a))))[0]
-            lines.push({ game: g, market, line: v, h: avg(rs.map(r => r.h)), a: avg(rs.map(r => r.a)), open: open?.v ?? null, oh: open?.h ?? null, oa: open?.a ?? null, books: rs.length })
-          }
-        }
-      }
       // 피나클 (기준) — 시작 전 경기만
       let pinNote: string | null = null
       try {
@@ -203,64 +145,6 @@ Deno.serve(async (req) => {
       // 시작한 경기(라이브)는 저장 안 함
       for (const arr of [found, lines] as any[][]) for (let i = arr.length - 1; i >= 0; i--) if (!(Date.parse(arr[i].game.start) > Date.now())) arr.splice(i, 1)
     }
-    // Oddsportal (KBL·WKBL) — 한 번에 그 리그 다음 경기들 + 북 평균 배당
-    let opNote: string | null = null
-    if (OP[league]) {
-      try {
-        const r = await fetch(OP[league], { headers: { ...UA, 'Accept-Language': 'en' } })
-        if (!r.ok) opNote = `oddsportal ${r.status}`
-        else {
-          let t = await r.text()
-          for (let i = 0; i < 5 && t.includes('\\"'); i++) t = t.replace(/\\"/g, '"').replace(/\\\\/g, '\\')
-          const kw = (s: string) => ALIAS[league].find(([re]) => re.test(s ?? ''))?.[1]
-          const seen = new Set<string>()
-          for (const m of t.matchAll(/"home-name":"([^"]+)","away-name":"([^"]+)"[\s\S]{0,2500}?"encodeEventId":"([A-Za-z0-9]+)","colClassName":"datet t(\d+)/g)) {
-            const [, hn, an, eid, ts] = m
-            if (seen.has(eid)) continue; seen.add(eid)
-            const om = t.match(new RegExp(`"${eid}":\\{"event":\\d+,"odds":\\[\\{"active":(?:true|false),"maxOdds":[0-9.]+,"avgOdds":([0-9.]+)[\\s\\S]*?"cntActive":(\\d+)[\\s\\S]*?\\{"active":(?:true|false),"maxOdds":[0-9.]+,"avgOdds":([0-9.]+)`))
-            if (!om) continue
-            const kh = kw(hn), ka = kw(an), start = Number(ts) * 1000
-            const g = games.find(x => Math.abs(Date.parse(x.start) - start) <= 40 * 60000 && kh && ka && x.home?.includes(kh) && x.away?.includes(ka))
-            if (!g) { unmatched.push(`op:${hn} - ${an}`); continue }
-            found.push({ game: g, home: +om[1], away: +om[3], books: +om[2], name: `${hn} - ${an}`, src: 'oddsportal' })
-          }
-          if (!found.length) opNote = 'oddsportal 0경기'
-        }
-      } catch (e) { opNote = `oddsportal ${String(e).slice(0, 60)}` }
-    }
-    if (league !== 'NBA' && !found.length) {
-      const res = await fetch(BE[league], { headers: { ...UA, 'Accept-Language': 'en' } })
-      if (res.status === 429 || body.test429 === 1) {
-        // 429면 다른 지역(다른 IP)에서 한 번만 더 (2026-11-22 — Supabase 서버 IP를 여럿이 같이 써서 간격과 상관없이 막힘)
-        const here = Deno.env.get('SB_REGION') ?? null
-        if (!body.retry) {
-          const regions = ['ap-northeast-2', 'ap-southeast-1', 'ap-northeast-1', 'ap-southeast-2'].filter(r => r !== here)
-          const rg = regions[Math.floor(Math.random() * regions.length)]
-          await db.from('odds_fetch_log').insert({ league, status: 'blocked', note: { http: 429, region: here, retry: rg } })
-          const r2 = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/collect-odds`, { method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`, 'x-region': rg },
-            body: JSON.stringify({ league, retry: 1 }) })
-          return new Response(await r2.text(), { headers: { 'Content-Type': 'application/json' } })
-        }
-        return log('blocked', { http: 429, region: here, retried: true })
-      }
-      if (!res.ok) return log('error', { http: res.status })
-      const html = await res.text()
-      for (const tr of html.split('<tr')) {
-        if (!tr.includes('data-odd=')) continue
-        const m = tr.match(/href="\/(?:basketball|volleyball)\/south-korea\/[^"]+\/[A-Za-z0-9]{8}\/"[^>]*>([\s\S]*?)<\/a>/); if (!m) continue
-        const name = m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
-        if (/\d+:\d+/.test(name)) continue // 끝난 경기
-        const odds = [...tr.matchAll(/data-odd="([0-9.]+)"/g)].map(x => +x[1]); if (odds.length < 2) continue
-        const [bh, ba] = name.split(' - ')
-        const kw = (s: string) => ALIAS[league].find(([re]) => re.test(s ?? ''))?.[1]
-        const kh = kw(bh), ka = kw(ba)
-        const g = kh && ka ? games.find(x => x.home?.includes(kh) && x.away?.includes(ka)) : undefined
-        if (!g) { unmatched.push(name); continue }
-        found.push({ game: g, home: odds[0], away: odds[1], name })
-      }
-    }
-    if (opNote) unmatched.push(opNote)
   } catch (e) { return log('error', { message: String(e) }) }
 
   // 바뀐 것만 저장
@@ -269,7 +153,7 @@ Deno.serve(async (req) => {
   async function saveOdds(list: Odds[]) {
   let changed = 0
   for (const o of list) {
-    const src = o.src ?? (league === 'NBA' ? 'actionnetwork' : 'betexplorer')
+    const src = o.src ?? 'pinnacle'
     // 같은 출처 마지막 값과 비교 (출처가 섞여도 오르내림이 생기지 않게)
     const { data: prev } = await db.from('odds_snapshots').select('home_odds, away_odds, max_stake').eq('game_id', o.game.id).eq('source', src).order('fetched_at', { ascending: false }).limit(1)
     const p = prev?.[0]
@@ -284,9 +168,14 @@ Deno.serve(async (req) => {
   async function saveLines(list: Line[]) {
   let lineChanged = 0
   for (const l of list) {
-    const lsrc = l.src ?? 'actionnetwork'
+    const lsrc = l.src ?? 'pinnacle'
     const { data: prev } = await db.from('odds_lines').select('line, home_odds, away_odds, max_stake').eq('game_id', l.game.id).eq('market', l.market).eq('source', lsrc).order('fetched_at', { ascending: false }).limit(1)
     const p = prev?.[0]
+    // 오픈 = 그 경기 처음 받은 기준점 (피나클은 오픈 값을 따로 안 줌)
+    if (l.open == null) {
+      const { data: f } = await db.from('odds_lines').select('line, home_odds, away_odds').eq('game_id', l.game.id).eq('market', l.market).eq('source', lsrc).order('fetched_at').limit(1)
+      const f0 = f?.[0]; if (f0) { l.open = Number(f0.line); l.oh = Number(f0.home_odds); l.oa = Number(f0.away_odds) } else { l.open = l.line; l.oh = l.h; l.oa = l.a }
+    }
     if (p && Number(p.line) === l.line && Number(p.home_odds) === l.h && Number(p.away_odds) === l.a && (l.stake == null || Number(p.max_stake) === l.stake)) continue
     const { error } = await db.from('odds_lines').insert({ league, game_date: l.game.date, game_id: l.game.id, market: l.market, line: l.line, home_odds: l.h, away_odds: l.a,
       open_line: l.open, open_home: l.oh, open_away: l.oa, books: l.books, source: lsrc, max_stake: l.stake ?? null })
@@ -297,5 +186,6 @@ Deno.serve(async (req) => {
   // 보관: 경기 7일 지난 배당, 7일 지난 로그
   await db.from('odds_snapshots').delete().lt('game_date', kstDate(Date.now() - 7 * 86400000))
   await db.from('odds_fetch_log').delete().lt('fetched_at', new Date(Date.now() - 7 * 86400000).toISOString())
-  return log('ok', { games: games.length, matched: found.length, changed, lines: lines.length, lineChanged, unmatched, ...(pinDom ? { pinnacle: pinDom } : {}) })
+  const blk = unmatched.some(x => /^pinnacle (markets )?(403|429)/.test(x))
+  return log(blk ? 'blocked' : 'ok', { src: 'pinnacle', games: games.length, matched: found.length, changed, lines: lines.length, lineChanged, unmatched })
 })
