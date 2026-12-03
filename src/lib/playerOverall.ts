@@ -23,6 +23,10 @@ export interface Avail {
   ret?: string | null       // 복귀 n경기째 …
   limited?: boolean         // 출전시간 제한 가능
 }
+// ▲▼ 비교 기준점: 이 시각 전에 저장된 player_ratings는 비교에 안 씀 (체급 계산 방식이 바뀐 시각)
+// 배구 2026-12-03: 공격 효율 + 예전 시즌 이어받기 (그날 18:05 KST 저장분은 예전 방식)
+const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-03T11:30:00Z', VLEAGUE_W: '2026-12-03T11:30:00Z' }
+
 export interface PlayerOv {
   id: string; name: string; nameEn: string; gp: number; min: number | null
   share: number             // 이번 시즌 팀 경기 중 뛴 비율 (팀 전력 가중 — 시즌 내내 빠진 선수는 팀 득실에 이미 반영돼 있어 0)
@@ -485,7 +489,11 @@ export async function loadGameOverall(league: string, gameDate: string, home: Sc
   // 지난 경기 때 수치 (예측 저장할 때 같이 저장된 player_ratings) — 화면에서 ▲▼ 변화 표시
   const ids = [...H.players, ...A.players].map(x => x.id)
   if (ids.length) {
-    const { data: pr } = await supabase.from('player_ratings').select('player_id,game_date,base,form,overall,stamina').eq('league', code).in('player_id', ids).lt('game_date', gameDate).order('game_date', { ascending: false }).limit(1000)
+    // 계산 방식을 바꾼 리그는 그 전에 저장된 값과 비교하지 않는다 (바뀐 날이 기준점 — 방식 차이가 ▲▼로 보이면 안 됨)
+    const since = RATING_SINCE[code]
+    let q = supabase.from('player_ratings').select('player_id,game_date,base,form,overall,stamina').eq('league', code).in('player_id', ids).lt('game_date', gameDate)
+    if (since) q = q.gte('saved_at', since)
+    const { data: pr } = await q.order('game_date', { ascending: false }).limit(1000)
     const last = new Map<string, { game_date: string; base: number | null; form: number | null; overall: number | null; stamina: number | null }>()
     for (const r of (pr ?? []) as { player_id: string; game_date: string; base: number | null; form: number | null; overall: number | null; stamina: number | null }[]) if (!last.has(r.player_id)) last.set(r.player_id, r)
     for (const x of [...H.players, ...A.players]) { const r = last.get(x.id); if (r) x.prev = { date: r.game_date, base: r.base, form: r.form, overall: r.overall, stamina: r.stamina } }
