@@ -2,6 +2,13 @@ import { useEffect, useState } from 'react'
 import dayjs from 'dayjs'
 import { loadPinFair, type PinFair } from '../lib/fairOdds'
 import { koName } from '../lib/gameSchedule'
+import { trendColor, Arrow } from './OddsHistory'
+
+// 배당 칸 색 (2026-12-03 사용자 요청): 바로 전 배당보다 떨어지면 빨강 ▼ · 오르면 초록 ▲, 그대로면 기본색
+function OddCell({ v, prev, style }: { v: number; prev?: number; style: React.CSSProperties }) {
+  const d = prev == null ? 0 : Math.round((v - prev) * 100) / 100
+  return <td style={{ ...style, color: trendColor(d) ?? style.color }}>{v.toFixed(2)}<Arrow d={d} /></td>
+}
 
 // 축구 분석 칸: 피나클 배당 흐름 (2026-12-03 사용자 요청 — 공정 배당 표는 빼고 흐름만 좌우로)
 // 좌 = 승무패 흐름 + 핸디 흐름 · 우 = 언오버 흐름. 핸디·언오버는 기준점마다 따로 (피나클 ±0.5·±1.5·±2.5 / 1.5·2.5·3.5).
@@ -89,8 +96,8 @@ function LineFlow({ title, f, market, keys, def, chip, aName, bName, first }: {
               return (
                 <tr key={r.t} style={{ borderTop: '1px solid var(--border)', background: big ? 'var(--gold-bg)' : undefined }}>
                   <td style={{ ...td, textAlign: 'left', fontFamily: 'var(--font-body)' }}>{i === 0 ? '지금 · ' : ''}{dayjs(r.t).format('M/D HH:mm')}</td>
-                  <td style={td}>{r.a.toFixed(2)}</td>
-                  <td style={td}>{r.b.toFixed(2)}</td>
+                  <OddCell v={r.a} prev={prev?.a} style={td} />
+                  <OddCell v={r.b} prev={prev?.b} style={td} />
                   <td style={{ ...td, color: col(ch) }}>{prev ? pp(ch) : '처음'}{big ? ' ⚡' : ''}</td>
                 </tr>
               )
@@ -146,9 +153,9 @@ function OddsFlow({ f, H, A }: { f: PinFair; H: string; A: string }) {
                 return (
                   <tr key={r.t} style={{ borderTop: '1px solid var(--border)', background: big ? 'var(--gold-bg)' : undefined }}>
                     <td style={{ ...td, textAlign: 'left', fontFamily: 'var(--font-body)' }}>{i === 0 ? '지금 · ' : ''}{dayjs(r.t).format('M/D HH:mm')}</td>
-                    <td style={td}>{r.h.toFixed(2)}</td>
-                    <td style={td}>{r.d.toFixed(2)}</td>
-                    <td style={td}>{r.a.toFixed(2)}</td>
+                    <OddCell v={r.h} prev={prev?.h} style={td} />
+                    <OddCell v={r.d} prev={prev?.d} style={td} />
+                    <OddCell v={r.a} prev={prev?.a} style={td} />
                     <td style={{ ...td, color: col(ch) }}>{prev ? pp(ch) : '오픈'}{big ? ' ⚡' : ''}</td>
                   </tr>
                 )
