@@ -73,7 +73,9 @@ with k as (
 select c.lg as league, c.season, c.player_code as player_id, c.player_name, c.team_name as team, c.game_count as gp, c.snapshot_date as last_date, c.pos,
   -- 세트(이번 시즌 + 예전 가중)가 적으면 −0.6 쪽으로 당긴다: × 세트/(세트+30) + (−0.6) × 30/(세트+30) (2026-11-25 — 평균(0) 쪽으로 당기니 거의 안 뛴 후보가
   --  평균보다 조금 낮은 주전보다 높게 나와 팀 주전 슬롯을 차지했다. 백테스트의 출발점 55점 = 백분위 약 27% ≈ z −0.6과 같게 맞춤)
-  round((c.zc * c.n + coalesce(h.wz, 0) - 0.6 * 30) / (c.n + coalesce(h.w, 0) + 30), 3) as tier
+  round((c.zc * c.n + coalesce(h.wz, 0) - 0.6 * 30) / (c.n + coalesce(h.w, 0) + 30), 3) as tier,
+  -- 표본 표시용 (2026-12-03 사용자 요청 — 예전 기록이 없고 이번 시즌도 적으면 화면에 표시): 이번 시즌 세트·예전 시즌 반영 세트(가중)
+  c.n as cur_sets, round(coalesce(h.w, 0), 1) as hist_sets
 from cur c left join h on h.lg = c.lg and h.player_code = c.player_code;
 
 create or replace view public.v_player_season with (security_invoker = on) as

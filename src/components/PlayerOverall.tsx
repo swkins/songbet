@@ -355,6 +355,12 @@ function TeamTable({ title, t, ovr, onCycle, cond, nba }: { title: string; t: Te
                         {p.newcomer.kind ? '새 용병' : '새 선수'} {p.newcomer.n}경기째{p.newcomer.w < 0.5 ? ' · 판단 중' : ''}
                       </span>
                     )}
+                    {p.vbSample && p.vbSample.share < 0.67 && (
+                      <span title={`${p.vbSample.hist ? `예전 V리그 기록 ${Math.round(p.vbSample.hist)}세트분(최근 위주) + ` : '예전 V리그 기록 없음 · '}이번 시즌 ${p.vbSample.cur}세트 — 체급의 실제 기록 비중 ${Math.round(p.vbSample.share * 100)}% (나머지는 평균보다 조금 낮은 출발점). 표본이 적어 체급이 크게 바뀔 수 있음`}
+                        style={{ fontSize: 9, fontWeight: 700, padding: '0 5px', borderRadius: 8, border: '1px solid var(--blue)', color: 'var(--blue)' }}>
+                        {p.vbSample.hist ? '표본 적음' : p.kind ? '새 용병' : '새 선수'} {p.vbSample.cur}세트{p.vbSample.share < 0.5 ? ' · 판단 중' : ''}
+                      </span>
+                    )}
                     {p.min != null && p.gp > 0 && <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{Math.round(p.min)}분</span>}
                     {(a.origin !== 'none' || a.label !== '출전') && (
                       <span style={{ fontSize: 10, fontWeight: 700, padding: '0 5px', borderRadius: 8, border: `1px solid ${availColor(a.prob)}`, color: availColor(a.prob) }}>

@@ -34,6 +34,8 @@ export interface PlayerOv {
   pos?: string | null       // 배구 포지션 (KOVO 명단: S 세터 · OH 아웃사이드 히터 · OP 아포짓 · MB 미들 블로커 · L 리베로)
   kind?: string | null      // '외국인' · '아시아쿼터' (KBL·WKBL = player_kinds, 배구 = KOVO 명단) — 없으면 국내
   newcomer?: { kind: string | null; n: number; prior: number; w: number } | null   // 이 리그 지난 시즌 기록이 없는 선수: 출발점(같은 구분 평균)과 실제 기록 비중
+  // 배구 표본 (2026-12-03 사용자 요청): 이번 시즌 세트·예전 시즌 반영 세트(가중), share = 유효 세트/(유효 세트+30) = 체급에서 실제 기록 비중
+  vbSample?: { cur: number; hist: number; share: number } | null
   epm?: EpmRow | null       // NBA: dunksandthrees EPM (체급·결장 영향에 씀)
   trend?: { from: string; overall: number; epm: number } | null   // NBA: 최근 7일 전 오버롤·EPM (화면 ▲▼ — 폼 대신)
   recentShare?: number      // NBA: 팀 최근 10경기 중 뛴 비율 (팀 레이팅에 이미 들어 있는 정도 — 결장 영향 = 오늘 출전 확률 − 이 값)
@@ -94,6 +96,7 @@ interface RecentRow { player_id: string; n: number; gmsc5: number | null; min5: 
 interface StatusRow { team: string; player_name: string; player_id: string | null; play_prob: number | null; status: string | null; confirmed: boolean | null; reason: string | null; source_title: string | null; source_url: string | null; checked_at: string }
 interface InjRow { player_id: string; player_name: string; team: string; status: string | null; short_comment: string | null; return_date: string | null; fetched_at: string }
 interface LeagueData { cur: SeasonRow[]; prev: BaseRow[]; recent: Map<string, RecentRow>; poolCur: number[]; poolPrev: number[]; poolForm?: number[]; names: Record<string, string>; teams: Map<string, TeamStats>; pos: Map<string, { position: string | null; kind: string | null }>; kinds: Map<string, string>; prior: Map<string, number>; at: number
+  vbSample?: Map<string, { cur: number; hist: number }>
   epm?: { byName: Map<string, EpmRow>; pool: number[]; ref?: { asOf: string; byName: Map<string, number>; pool: number[] } } }
 
 const cache = new Map<string, LeagueData>()
@@ -178,6 +181,7 @@ async function loadLeague(code: string): Promise<LeagueData> {
   const curRows = ((a.data ?? []) as SeasonRow[]).map(fix)
   // 배구는 지난 시즌 체급을 안 섞는다 (2026-11-25 사용자 요청 — 기존 용병은 작년 기록 덕에 높고 새 용병은 평균에서 출발해 불리했다):
   //  이번 시즌 균형 점수만 (v_vb_tier가 세트 적으면 포지션 평균 쪽으로 당김). player_base의 배구 2025-26 줄은 남아 있지만 안 읽는다.
+  //  (2026-12-03부터 배구는 v_vb_tier 안에서 예전 V리그 시즌을 이어받는다 — vb_tier_hist, 선수 코드 기준·최근 위주. player_base는 여전히 안 읽음)
   //  → 국내 농구(KBL·WKBL)도 같이 (사용자 요청 2026-11-25 "이번 시즌만 체급", NBA는 건드리지 않음 — 지난 시즌·조사 체급 manual_base 그대로).
   const prevRows: BaseRow[] = code === 'NBA' ? ((b.data ?? []) as BaseRow[]).map(fix) : []
   const vb = code.startsWith('VLEAGUE')
@@ -226,7 +230,13 @@ async function loadLeague(code: string): Promise<LeagueData> {
       if (pool.length) epm = { byName, pool, ref }
     }
   }
-  const d = { cur: curRows, prev: prevRows, recent, poolCur, poolPrev, poolForm, names, teams, pos, kinds, prior, epm, at: Date.now() }
+  // 배구 표본 — 예전 V리그 기록 반영 세트(v_vb_tier hist_sets)와 이번 시즌 세트
+  let vbSample: LeagueData['vbSample']
+  if (vb) {
+    const { data: vs } = await supabase.from('v_vb_tier').select('player_id,cur_sets,hist_sets').eq('league', code).eq('season', cur).limit(2000)
+    vbSample = new Map(((vs ?? []) as { player_id: string; cur_sets: number; hist_sets: number }[]).map(r => [r.player_id, { cur: Number(r.cur_sets ?? 0), hist: Number(r.hist_sets ?? 0) }]))
+  }
+  const d = { cur: curRows, prev: prevRows, recent, poolCur, poolPrev, poolForm, names, teams, pos, kinds, prior, epm, vbSample, at: Date.now() }
   cache.set(code, d)
   return d
 }
@@ -414,8 +424,12 @@ export async function loadGameOverall(league: string, gameDate: string, home: Sc
         const sg = (x: number | null) => x == null ? '–' : `${x >= 0 ? '+' : ''}${x.toFixed(1)}`
         epmNote = `EPM ${sg(ep.tot)} (공격 ${sg(ep.off)} · 수비 ${sg(ep.def)}) · 48분당 ${Math.round(ep.mp48 ?? 0)}분 · ${dayjs(ep.asOf).format('M/D')} 기준`
       } else if (code === 'NBA' && d.epm && !stubIds.has(r.player_id)) epmNote = 'EPM 명단에 없음 — 우리 게임스코어 체급'
+      // 배구 표본 (2026-12-03 사용자 요청 — 예전 V리그 기록이 없고 이번 시즌도 적으면 표시): 체급의 실제 기록 비중 = 유효 세트/(유효 세트+30)
+      const vsr = vb ? d.vbSample?.get(r.player_id) : undefined
+      const vbSample = vsr ? { ...vsr, share: (vsr.cur + vsr.hist) / (vsr.cur + vsr.hist + 30) } : null
+      const vbNote = vbSample ? `이번 시즌 ${vbSample.cur}세트${vbSample.hist ? ` + 예전 V리그 ${Math.round(vbSample.hist)}세트분(최근 위주)` : ' · 예전 V리그 기록 없음'} — 실제 기록 비중 ${Math.round(vbSample.share * 100)}%` : null
       const baseNote = epmNote ? epmNote : stubIds.has(r.player_id) ? '이번 시즌 출전 기록 없음 — 팀 전력에는 안 넣음 (팀 기록에 이미 이 선수 없는 경기력이 반영)' : [n ? `이번 시즌 ${n}경기` : null, pb ? (pb.manual_base != null ? `조사 체급 ${pb.manual_base}${pb.note ? ` (${pb.note})` : ''}` : `지난 시즌 ${pb.gp}경기`) : null,
-        lastScore != null && curScore != null ? `이번 시즌 비중 ${Math.round(w * 100)}%` : null, shrinkNote,
+        lastScore != null && curScore != null ? `이번 시즌 비중 ${Math.round(w * 100)}%` : null, shrinkNote, vbNote,
         newcomer ? `${newcomer.kind ? `새 ${newcomer.kind}` : '이 리그 새 선수'} — ${newcomer.kind ? `${newcomer.kind} 평균` : '같은 리그 선수 평균'} ${newcomer.prior}에서 출발, 실제 기록 비중 ${Math.round(newcomer.w * 100)}%` : null].filter(Boolean).join(' · ')
 
       // 출전 확률
@@ -459,7 +473,7 @@ export async function loadGameOverall(league: string, gameDate: string, home: Sc
       const pp = vb ? d.pos.get(r.player_id) : undefined
       const last10 = tGames.slice(0, 10)
       const recentShare = last10.length ? last10.filter(id => pm?.has(id)).length / last10.length : share
-      return { id: r.player_id, name: d.names[r.player_name] ?? r.player_name, nameEn: r.player_name, gp: n, share, min: c?.min ?? pb?.min ?? null, base, form, overall, baseNote, avail, fatigue, pos: pp?.position ?? null, kind, newcomer,
+      return { id: r.player_id, name: d.names[r.player_name] ?? r.player_name, nameEn: r.player_name, gp: n, share, min: c?.min ?? pb?.min ?? null, base, form, overall, baseNote, avail, fatigue, pos: pp?.position ?? null, kind, newcomer, vbSample,
         ...(code === 'NBA' ? { epm: ep, recentShare, trend: trendOf(ep, r.player_name) } : {}) }
     }).sort((x, y) => kindRank(x.kind) - kindRank(y.kind) || (y.base ?? -1) - (x.base ?? -1) || (y.overall ?? -1) - (x.overall ?? -1))
     // 외국인 맨 위 → 아시아쿼터 → 국내 (사용자 요청 2026-11-24 — 결장이어도 같은 자리), 그 안에서는 체급 순 — 핵심 선수가 빠졌는지 바로 보이게
