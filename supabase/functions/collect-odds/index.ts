@@ -41,11 +41,11 @@ Deno.serve(async (req) => {
   const log = async (status: string, note: Record<string, unknown>) => { await db.from('odds_fetch_log').insert({ league, status, note }) ; return new Response(JSON.stringify({ league, status, ...note }), { headers: { 'Content-Type': 'application/json' } }) }
   if (!league || !PIN_LG[league]) return log('error', { message: 'unknown league' })
 
-  // 오늘·내일 끝나지 않은 경기 (시작 후 3시간 지나면 끝난 걸로)
+  // 오늘·내일 아직 시작 안 한 경기만 — 시작하면 배당 안 받음 (2026-12-03 사용자 요청)
   const today = kstDate(Date.now()), tomorrow = kstDate(Date.now() + 86400000)
   const { data: rows } = await db.from('game_schedules').select('game_date, games').eq('league', league).in('game_date', [today, tomorrow])
   const games: Game[] = (rows ?? []).flatMap((r: any) => (r.games ?? []).map((g: any) => ({ id: g.id, start: g.start, home: g.home?.full || g.home?.name, away: g.away?.full || g.away?.name, date: r.game_date })))
-    .filter(g => Date.parse(g.start) + 3 * 3600000 > Date.now())
+    .filter(g => Date.parse(g.start) > Date.now())
   if (!games.length) return log('skipped', { message: '오늘·내일 남은 경기 없음' })
   // 국내 피나클 — 다른 출처보다 먼저, 따로 저장 (2026-12-02 사용자 요청)
   let pinDom: Record<string, unknown> | null = null
