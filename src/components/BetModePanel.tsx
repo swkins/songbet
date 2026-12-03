@@ -490,6 +490,8 @@ function handicapLines(margin: number): number[] {
 //  저장 문구는 예전 배구 베팅과 같게: "팀 홈 -1.5 H"·"팀 원정 2.5 H"·"A vs B 3.5 세트 오버"·"A vs B 180.5 오버"
 const VOLLEY_LINES = [1.5, 2.5]
 const VOLLEY_TOTALS = Array.from({ length: 13 }, (_, i) => 174.5 + i)
+// 1세트 득점 언오버 (2026-12-03 사용자 요청) — 저장 문구 "A vs B 1세트 45.5 오버", 자동 판정 = KOVO 1세트 두 팀 점수 합
+const VOLLEY_SET1 = [42.5, 43.5, 44.5, 45.5, 46.5]
 
 // 축구 (사용자 요청 2026-11-25, 배구 슬립처럼): 맨 위 일반승, 핸디는 좌 = 홈 · 우 = 원정 각각 -2.5·-1.5·+0.5·+1.5·+2.5, 아래 공통 2.5 오버
 //  저장 문구는 기존 축구 기록과 같게: "팀 홈 승리"·"팀 원정 -1.5 H"·"팀 홈 0.5 H"·"A vs B 2.5 오버" (auto_grade_bets가 그대로 채점)
@@ -497,6 +499,7 @@ const SOCCER_LINES = [-2.5, -1.5, 0.5, 1.5, 2.5]
 
 type BPick = { kind: 'win'; side: 'home' | 'away' } | { kind: 'hcap'; side: 'home' | 'away'; line: number }
   | { kind: 'sets'; ou: 'over' | 'under' } | { kind: 'total'; line: number; ou: 'over' | 'under' } | { kind: 'ou25' }
+  | { kind: 'set1'; line: number; ou: 'over' | 'under' }
 
 // 축구 규칙북 '베팅 →' 프리셋 ('승리' · '0.5 H' · '-1.5 H' …) → 슬립 선택
 function presetPick(p?: BetPreset): BPick | null {
@@ -584,6 +587,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
         : `${teamOf(pick.side)} ${sideKo(pick.side)} ${pick.line} ${pick.side === favSide ? '마핸' : '플핸'}`
       : pick.kind === 'sets'
         ? `${vs} ${pick.ou === 'over' ? '3.5 세트 오버' : '4.5 세트 언더'}`
+        : pick.kind === 'set1' ? `${vs} 1세트 ${pick.line} ${pick.ou === 'over' ? '오버' : '언더'}`
         : `${vs} ${pick.line} ${pick.ou === 'over' ? '오버' : '언더'}`
   const choose = (p: BPick) => {
     setPick(p); setDone(null)
@@ -626,6 +630,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
   )
   const isSets = (ou: 'over' | 'under') => pick?.kind === 'sets' && pick.ou === ou
   const isT = (line: number, ou: 'over' | 'under') => pick?.kind === 'total' && pick.line === line && pick.ou === ou
+  const isS1 = (line: number, ou: 'over' | 'under') => pick?.kind === 'set1' && pick.line === line && pick.ou === ou
 
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: 12, background: 'var(--bg-elevated)' }}>
@@ -669,6 +674,16 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
               <span style={{ width: 52, flexShrink: 0, fontSize: 12, fontWeight: 700, fontFamily: 'var(--font-num)', textAlign: 'center' }}>{l}</span>
               <button type="button" style={{ ...chip(isT(l, 'over')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'over' })}>오버</button>
               <button type="button" style={{ ...chip(isT(l, 'under')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'under' })}>언더</button>
+            </div>
+          ))}
+        </div>
+        <div style={label}>1세트 득점 언오버</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 200, overflowY: 'auto' }}>
+          {VOLLEY_SET1.map(l => (
+            <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ width: 52, flexShrink: 0, fontSize: 12, fontWeight: 700, fontFamily: 'var(--font-num)', textAlign: 'center' }}>{l}</span>
+              <button type="button" style={{ ...chip(isS1(l, 'over')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'set1', line: l, ou: 'over' })}>오버</button>
+              <button type="button" style={{ ...chip(isS1(l, 'under')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'set1', line: l, ou: 'under' })}>언더</button>
             </div>
           ))}
         </div>
