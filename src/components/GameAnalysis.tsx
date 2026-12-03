@@ -66,7 +66,7 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
         {/* 축구 배당 흐름은 피나클만 (PinFairBox 좌우 칸) — DraftKings 등 다른 출처 변동표는 뺌 (2026-12-03 사용자 요청) */}
       </> : <>
         {/* 좌: 배당 변동 + 예상 스코어 / 우: 선수 오버롤·출전 확률 / 아래: 뉴스 */}
-        <PlayerOverall hideScore={isFlowBasket} league={g.league} gameDate={g.date} home={g.home} away={g.away}
+        <PlayerOverall hideScore={isFlowBasket || g.sport === 'volleyball'} league={g.league} gameDate={g.date} home={g.home} away={g.away}
           left={odds?.length || lines?.length ? <>
             {odds?.length ? <OddsHistory compact list={odds} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /> : null}
             {lines?.length ? <LineHistory list={lines} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /> : null}
@@ -77,7 +77,7 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
         {/* KBL 기준점 모의베팅 (2026-11-28 사용자 요청 — 365Scores Bet365 기준점) */}
         {g.league === 'KBL' && <div style={{ marginTop: 10 }}><MockBetsForGame gameId={g.id} league="KBL" /></div>}
       </>}
-      {analysis && !flowOnly && !isFlowBasket ? <OverallAnalysisView a={analysis} /> : null}
+      {analysis && !flowOnly && !isFlowBasket && g.sport !== 'volleyball' ? <OverallAnalysisView a={analysis} /> : null}
     </div>
   )
 }

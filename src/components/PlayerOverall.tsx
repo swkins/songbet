@@ -492,7 +492,8 @@ export default function PlayerOverall({ league, gameDate, home, away, left, odds
           </div>)}
         </div>
       )}
-      {vsim && <VolleyBox v={vsim} hName={hName} aName={aName} changed={changed} onReset={() => setOvr({})} odds={odds} />}
+      {/* 배구도 예상 스코어 숨김 가능 (2026-12-03 사용자 요청 — 배당 흐름 추천만) */}
+      {vsim && !hideScore && <VolleyBox v={vsim} hName={hName} aName={aName} changed={changed} onReset={() => setOvr({})} odds={odds} />}
       {afterScore}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-start' }}>
         {/* 좌: 배당 변동 · 팀 컨디션 */}
