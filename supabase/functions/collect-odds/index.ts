@@ -14,6 +14,7 @@
 //    Action Network은 같은 요청 그대로 두고 오픈(book 30)·티켓 %만 피나클 줄에 붙임(모의베팅용), 피나클에 없는 경기만 Action Network 값(백업).
 //    NBA는 경기 시작 뒤(라이브) 배당을 저장하지 않는다.
 //  + 국내 피나클 (2026-12-02 사용자 요청): KBL 482 · WKBL 481 · V리그 남 4147 · 여 4146 — 다른 출처보다 먼저, 365Scores가 있어도 늘 받음(source 'pinnacle').
+//    팀 이름은 ALIAS, 한쪽만 맞으면 같은 시각 그 팀 경기가 하나일 때 연결(로그 pn~). 소노 = 피나클 'Goyang Skygunners'.
 //    농구 = 승패·핸디·총점, 배구 = 'Regular' 묶음(승패·세트 핸디 ±1.5 = spread·세트 수 4.5 = total) + 'Points' 묶음 총득점(market 'pts_total'). 시작 전 경기만.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
 
@@ -32,7 +33,7 @@ const BE: Record<string, string> = {
 }
 // BetExplorer 영어 팀 이름 → 일정(공식 사이트) 한글 팀 이름에 들어 있는 글자. 못 찾으면 로그에 unmatched로 남는다.
 const ALIAS: Record<string, [RegExp, string][]> = {
-  KBL: [[/thunders/i, '삼성'], [/sakers/i, 'LG'], [/knights/i, 'SK'], [/mobis|phoebus/i, '현대모비스'], [/sono/i, '소노'], [/wonju|promy/i, 'DB'],
+  KBL: [[/thunders/i, '삼성'], [/sakers/i, 'LG'], [/knights/i, 'SK'], [/mobis|phoebus/i, '현대모비스'], [/sono|skygunners/i, '소노'], [/wonju|promy/i, 'DB'],
         [/kcc|egis/i, 'KCC'], [/kogas|pegasus/i, '가스공사'], [/suwon|\bkt\b|sonicboom/i, 'KT'], [/jungkwanjang|anyang|red boosters/i, '정관장']],
   WKBL: [[/s-birds|shinhan/i, '신한'], [/kb stars/i, 'KB'], [/hana/i, '하나'], [/woori/i, '우리'], [/samsung|blue minx/i, '삼성'], [/bnk/i, 'BNK']],
   'V리그 남자': [[/blue fangs|samsung/i, '삼성화재'], [/woori/i, '우리카드'], [/korean air|jumbos/i, '대한항공'], [/hyundai|skywalkers/i, '현대캐피탈'],
@@ -85,7 +86,13 @@ Deno.serve(async (req) => {
           if (units !== 'Regular' && units !== 'Points') continue
           const nm = (a: string) => (m.participants.find((p: any) => p.alignment === a)?.name ?? '').replace(/\s*\(.*\)\s*$/, '')
           const hn = nm('home'), an = nm('away'), kh = kw(hn), ka = kw(an)
-          const g = kh && ka ? games.find(x => Math.abs(Date.parse(x.start) - t) <= 40 * 60000 && x.home?.includes(kh) && x.away?.includes(ka)) : undefined
+          const near = games.filter(x => Math.abs(Date.parse(x.start) - t) <= 40 * 60000)
+          let g = kh && ka ? near.find(x => x.home?.includes(kh) && x.away?.includes(ka)) : undefined
+          // 한쪽 팀 이름만 맞아도 같은 시각 그 팀 경기가 하나뿐이면 연결 (2026-12-03 — 피나클이 이름을 바꿔도 끊기지 않게, 로그에 남김)
+          if (!g && (kh || ka)) {
+            const c = near.filter(x => (kh && x.home?.includes(kh)) || (ka && x.away?.includes(ka)))
+            if (c.length === 1) { g = c[0]; pu.push(`pn~:${hn} - ${an}`) }
+          }
           if (!g) { pu.push(`pn:${hn} - ${an}`); continue }
           const ms = mks.filter(x => x.matchupId === m.id && x.period === 0 && x.isAlternate === false && x.status !== 'closed')
           const ml = ms.find(x => x.type === 'moneyline'), sp = ms.find(x => x.type === 'spread'), tt = ms.find(x => x.type === 'total')
