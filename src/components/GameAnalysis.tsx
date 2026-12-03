@@ -63,12 +63,7 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
       {flowOnly ? <>
         {g.sport === 'soccer' && <SoccerFlowSignal gameId={g.id} league={g.league} odds={odds} H={koName(g.home.name)} A={koName(g.away.name)} />}
         {g.sport === 'soccer' && <PinFairBox gameId={g.id} home={g.home} away={g.away} />}
-        {odds?.length || lines?.length ? (
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10, alignItems: 'flex-start' }}>
-            {odds?.length ? <div style={{ flex: '1 1 320px', minWidth: 0 }}><OddsHistory compact list={odds} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /></div> : null}
-            {lines?.length ? <div style={{ flex: '1 1 320px', minWidth: 0 }}><LineHistory list={lines} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /></div> : null}
-          </div>
-        ) : null}
+        {/* 축구 배당 흐름은 피나클만 (PinFairBox 좌우 칸) — DraftKings 등 다른 출처 변동표는 뺌 (2026-12-03 사용자 요청) */}
       </> : <>
         {/* 좌: 배당 변동 + 예상 스코어 / 우: 선수 오버롤·출전 확률 / 아래: 뉴스 */}
         <PlayerOverall hideScore={isFlowBasket} league={g.league} gameDate={g.date} home={g.home} away={g.away}
