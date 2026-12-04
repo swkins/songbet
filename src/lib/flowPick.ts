@@ -3,7 +3,8 @@
 import type { OddsLine, OddsSnap } from './odds'
 
 // ─── NBA 배당 흐름 (2026-12-02 사용자 룰) ───────────────────────────────
-// 우선순위: 1 라인 변경 → 2 같은 라인 배당 하락 → 3 일반승 배당 하락 → 4 변동 없으면 황금 플핸 구간 (룰북 NBA 플핸).
+// 우선순위: 1 라인 변경 → 2 같은 라인 배당 하락 → 3 일반승 배당 하락 → 4 라인 미세 신호(1점 미만 이동) → 5 배당 미세 신호
+// (같은 라인·일반승 기준 미만이라도 움직인 쪽, 2026-12-04 사용자 요청 — 움직이는 쪽으로) → 6 변동 없으면 황금 플핸 구간 (룰북 NBA 플핸).
 // 연속으로 같은 쪽이면 더 강한 신호(+★), 왔다갔다하면 지켜보기(−★). 추천도 ★5~★1, 신호 없으면 롤링 홈.
 // 시작 배당: 오픈(Action Network book 30)은 며칠 전 대략 잡은 값일 수 있어, 우리가 처음 받은 기준점이 오픈과 다르면 그걸 '실제 시작'으로 본다.
 // 과거 근거(오픈→마감, 손익분기 52.4%): 역배 쪽 2.5점+ 55~57% (2011-22·2025-26 둘 다) · 정배 쪽 2.5점+ 49~51% (신호 없음) · 1.5~2점 엇갈림.
@@ -14,6 +15,7 @@ export const SAME_MIN = 1.5        // %p — 2순위 같은 라인 배당 하락
 export const ML_MIN = 2            // %p — 3순위 일반승 배당 하락
 export const ML_STRONG = 4.5       // %p — 일반승 크게
 export const STREAK_N = 3          // 연속 횟수 — 이 이상이면 +★
+export const MICRO_P = 0.25       // %p — 5순위 배당 미세 신호 (피나클 한 칸 정도)
 export const CLASH_P = 2           // %p — 아래 순위가 반대로 이만큼 움직이면 엇갈림
 // 황금 플핸 구간 (룰북 NBA 플핸, 플핸 배당 1.90 이상)
 export const GOLD = [
@@ -70,7 +72,7 @@ export interface NbaFlow {
   open: number | null; start: number | null; now: number | null; move: number   // 홈 기준점, move = now − start
   openMove: number                                   // now − open (오픈 기준)
   side: 'home' | 'away'
-  level: 1 | 2 | 3 | 4 | 0                           // 어느 순위로 정했나 (0 = 신호 없음 롤링)
+  level: 1 | 2 | 3 | 4 | 5 | 6 | 0                   // 어느 순위로 정했나 (0 = 신호 없음 롤링)
   toward: 'fav' | 'dog' | null
   stars: Stars
   verdict: string; why: string
@@ -130,6 +132,12 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
   const sameSide = same && Math.abs(same.dHome) >= SAME_MIN ? (same.dHome > 0 ? 'home' : 'away') : null
   const mlSide = ml?.side && ml.pp >= ML_MIN ? ml.side : null
   const sideTxt = (s: 'home' | 'away') => (s === 'home' ? '홈' : '원정')
+  // 배당 미세 신호: 같은 라인 배당·일반승 중 MICRO_P 이상 움직인 것 — 같은 쪽이면 그쪽, 엇갈리면 더 크게 움직인 쪽
+  const micro = [same?.dHome ?? 0, ml?.dHome ?? 0].filter(v => Math.abs(v) >= MICRO_P)
+  const microAgree = micro.length === 2 && Math.sign(micro[0]) === Math.sign(micro[1])
+  const microClash = micro.length === 2 && !microAgree
+  const microBig = micro.length ? micro.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a)) : 0
+  const microSide: 'home' | 'away' | null = microBig > 0 ? 'home' : microBig < 0 ? 'away' : null
 
   let side: 'home' | 'away' = 'home', level: NbaFlow['level'] = 0, stars = 0, verdict = '', why = ''
   let clash = false, watch = false
@@ -167,14 +175,30 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
     why = `기준점·핸디 배당 그대로인데 일반승 ${sideTxt(side)} 쪽 확률 +${ml.pp}%p`
     if (ml.streak >= STREAK_N) { stars++; notes.push(`${ml.streak}번 연속 하락 → ★+1`) }
     if (ml.choppy) { stars--; watch = true; notes.push('일반승이 왔다갔다 → 지켜보기 ★−1') }
+  } else if (lineSide) {
+    // 4순위 라인 미세 신호 (1점 미만)
+    level = 4; side = lineSide; stars = 1
+    verdict = '4순위 라인 미세 신호'
+    why = `기준점 ${sideTxt(side)} 쪽으로 ${Math.abs(lm)}점 (1점 미만 — 미세)`
+    if (micro.length && micro.every(v => (v > 0 ? 'home' : 'away') === side)) { stars++; notes.push('배당도 같은 쪽으로 조금 움직임 → ★+1') }
+    else if (micro.some(v => (v > 0 ? 'home' : 'away') !== side)) notes.push('배당은 반대로 조금 — 라인 우선')
+  } else if (microSide) {
+    // 5순위 배당 미세 신호 (같은 라인·일반승 기준 미만)
+    level = 5; side = microSide; stars = 1
+    verdict = '5순위 배당 미세 신호'
+    const parts = [same && Math.abs(same.dHome) >= MICRO_P ? `핸디 ${fmt(same.line)} 배당 ${same.dHome > 0 ? '홈' : '원정'} +${Math.abs(same.dHome)}%p` : '',
+      ml?.side && ml.pp >= MICRO_P ? `일반승 ${sideTxt(ml.side)} +${ml.pp}%p` : ''].filter(Boolean)
+    why = `기준점 그대로 · ${parts.join(' · ')} — 기준 미만이지만 ${sideTxt(side)} 쪽으로 움직임`
+    if (microAgree) { stars++; notes.push('핸디 배당·일반승 둘 다 같은 쪽 → ★+1') }
+    else if (microClash) notes.push('핸디 배당과 일반승이 반대로 — 더 크게 움직인 쪽')
   } else {
-    // 4순위 황금 플핸 구간 (변동 없음)
+    // 6순위 황금 플핸 구간 (변동 없음)
     const L = now ?? open
     const dogSide: 'home' | 'away' | null = L != null && L !== 0 ? (L > 0 ? 'home' : 'away') : null
     const g = L != null ? GOLD.find(z => Math.abs(L) >= z.lo && Math.abs(L) <= z.hi) : undefined
     if (dogSide && g && L != null) {
-      level = 4; side = dogSide; stars = g.stars; gold = { tier: g.tier, line: Math.abs(L) }
-      verdict = `4순위 황금 플핸 ${g.tier}구간`
+      level = 6; side = dogSide; stars = g.stars; gold = { tier: g.tier, line: Math.abs(L) }
+      verdict = `6순위 황금 플핸 ${g.tier}구간`
       why = `배당 변동 없음 · 역배 ${sideTxt(side)} +${Math.abs(L)} — 룰북 플핸 ${g.tier}구간, 플핸 배당 1.90 이상일 때만`
     } else {
       side = 'home'; stars = 0
@@ -187,7 +211,7 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
     if (x.side && x.side !== side && x.pp >= CLASH_P) { clash = true; stars--; notes.push(`${x.name}은 반대(${sideTxt(x.side)} 쪽 +${x.pp}%p) → 엇갈림 ★−1`) }
     else if (x.side === side) notes.push(`${x.name}도 같은 쪽 (+${x.pp}%p)`)
   }
-  if (level && level < 4) stars = Math.max(1, stars)   // 신호가 있으면 최소 ★1 (롤링용)
+  if (level && level < 6) stars = Math.max(1, stars)   // 신호가 있으면 최소 ★1 (롤링용)
   const toward: 'fav' | 'dog' | null = fav ? (fav === side ? 'fav' : 'dog') : null
   const sideLineOpen = (start ?? open) == null ? null : side === 'home' ? (start ?? open)! : -(start ?? open)!
   const sideLineNow = now == null ? null : side === 'home' ? now : -now
