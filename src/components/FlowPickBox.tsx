@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { nbaFlow, volleyFlow, MICRO_P, type Stars } from '../lib/flowPick'
+import { nbaFlow, volleyFlow, halfLine, MICRO_P, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
@@ -22,7 +22,7 @@ export function NbaFlowBox({ lines, odds, hName, aName, start }: { lines?: OddsL
   const r = nbaFlow(lines, odds, start)
   if (!r) return <div style={box}><Title sub="라인 변경 → 같은 라인 배당 → 일반승 배당 → 라인 미세 → 배당 미세 → 황금 플핸" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div></div>
   const nm = (s: 'home' | 'away') => (s === 'home' ? hName : aName)
-  const sideTxt = `${nm(r.side)}${r.sideLineNow != null ? ` ${fmtLine(r.sideLineNow)}` : ''}`
+  const sideTxt = `${nm(r.side)}${r.betLine != null ? ` ${fmtLine(r.betLine)}` : ''}`
   const ml = r.ml
   const sub = [
     r.now != null ? `기준점 홈 ${r.open != null && r.open !== r.start ? `오픈 ${fmtLine(r.open)} · ` : ''}시작 ${fmtLine(r.start!)} → ${fmtLine(r.now)} (${r.changes}번 바뀜)` : '기준점 기록 없음',
@@ -57,12 +57,14 @@ export function NbaFlowBox({ lines, odds, hName, aName, start }: { lines?: OddsL
         <span>{r.level === 4 ? '1점 미만 이동 — 움직인 쪽' : '–'}</span>
         <span style={{ color: r.level === 5 ? 'var(--gold)' : 'var(--text-muted)' }}>5 배당 미세</span>
         <span>{r.level === 5 ? `기준 미만 (${MICRO_P}%p+) — 움직인 쪽` : '–'}</span>
+        <span style={{ color: r.flipped ? 'var(--gold)' : 'var(--text-muted)' }}>최근 흐름</span>
+        <span>{r.recent ? `${new Date(r.recent.from).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })} 이후 · 핸디 배당 ${sig(r.recent.hc)} · 일반승 ${sig(r.recent.ml)}${r.flipped ? ' → 반전' : ''}` : '–'}</span>
         <span style={{ color: r.level === 6 ? 'var(--gold)' : 'var(--text-muted)' }}>6 황금 플핸</span>
         <span>{r.gold ? `${r.gold.tier}구간 +${r.gold.line}` : '구간 밖 / 변동 있음'}</span>
       </div>
-      {r.level === 1 && r.sideLineOpen != null && r.sideLineNow != null && r.sideLineOpen !== r.sideLineNow && (
+      {r.level === 1 && !r.flipped && r.sideLineOpen != null && r.betLine != null && halfLine(r.sideLineOpen) > r.betLine && (
         <div style={{ fontSize: 11, marginTop: 4 }}>
-          사이트가 아직 시작 근처(<b>{nm(r.side)} {fmtLine(r.sideLineOpen)}</b>)를 주면 더 유리. 지금 기준점({fmtLine(r.sideLineNow)})보다 나쁜 기준점이면 패스.
+          사이트가 아직 시작 근처(<b>{nm(r.side)} {fmtLine(halfLine(r.sideLineOpen))}</b>)를 주면 더 유리. 지금 기준점({fmtLine(r.betLine)})보다 나쁜 기준점이면 패스.
         </div>
       )}
     </div>
