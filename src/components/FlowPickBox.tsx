@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { nbaFlow, volleyFlow, halfLine, MICRO_P, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, type PinFair } from '../lib/fairOdds'
-import { soccerSignal, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
+import { soccerSignal, plusPick, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
 
 // 배당 흐름 추천 칸 (2026-11-28 사용자 요청 — NBA·축구는 배당 흐름만으로 추천). 계산·근거는 src/lib/flowPick.ts
@@ -167,6 +167,39 @@ export function SoccerFlowSignal({ gameId, league, odds, H, A }: { gameId: strin
       <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 6 }}>
         기준(2021-26 백테스트, 10시간 전 추정): 정배 2%p 미만 노이즈 · 2~5%p 신호(본전 근처) · 5%p+ 강한 신호(+5~16%) / 역배 3.5%p 미만 함정(−10~−12%) · 3.5%p+ 확실한 신호(+6~8%). 실제 사이트 배당이 낮으면 그만큼 빼고 보세요.
       </div>
+    </div>
+  )
+}
+
+// 역배 플핸 추천 (2026-12-05 사용자 룰 — 피나클 오픈 대비 정배 ↑ · 역배 ↓, 구간별 +0.5·+1.5·+2.5). 계산 src/lib/flowSignal.ts plusPick
+export function PlusLineOdds({ f, side, line }: { f?: PinFair | null; side: 'home' | 'away'; line: number }) {
+  const sp = f?.spread[String(side === 'home' ? line : -line)]?.[side]
+  return sp ? <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'var(--font-num)' }}>피나클 +{line} {sp.open && sp.open !== sp.odds ? `${sp.open.toFixed(2)} → ` : ''}{sp.odds.toFixed(2)}</span> : null
+}
+export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: string }) {
+  const [pin, setPin] = useState<PinFair | null | undefined>(undefined)
+  useEffect(() => {
+    let off = false; setPin(undefined)
+    loadPinFair([gameId]).then(m => { if (!off) setPin(m[gameId] ?? null) }).catch(() => { if (!off) setPin(null) })
+    return () => { off = true }
+  }, [gameId])
+  if (pin === undefined) return null
+  const r = pin ? plusPick(pin.history) : null
+  const nm = (s: 'home' | 'away') => (s === 'home' ? H : A)
+  return (
+    <div style={{ ...box, marginTop: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+        <span style={{ fontSize: 13, fontWeight: 800 }}>역배 플핸 추천</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 정배 ↑ & 역배 ↓ · +0.5 정배 1.90↑ & 역배 4.00 미만 · +1.5 정배 1.40~1.79 · +2.5 정배 1.10~1.39</span>
+      </div>
+      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다.</div> : (
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+          {r.ok ? <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--green)' }}>추천 · {nm(r.dog)} +{r.line}</span>
+            : <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>해당 없음{r.line ? ` (구간 +${r.line})` : ''}</span>}
+          {r.ok && r.line && <PlusLineOdds f={pin} side={r.dog} line={r.line} />}
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{r.why}</span>
+        </div>
+      )}
     </div>
   )
 }
