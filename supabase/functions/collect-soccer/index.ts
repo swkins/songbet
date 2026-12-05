@@ -45,14 +45,14 @@ const PIN: Record<string, [number, RegExp]> = { 'K리그1': [207551, /^Korea Rep
 const PIN_KEY = 'CmX2KcMrXuFmNg6YFbmTxE0y9CIrOi0R'
 const PIN_URL = 'https://guest.api.arcadia.pinnacle.com/0.1'
 // 피나클 5대 리그 id (못 찾으면 이름으로 다시 찾음)
-// 2026-11-28 사용자 요청: 남긴 19개 리그 모두 (배당 흐름 분석용). J리그1은 지금 목록에 없어 이름으로 찾음(id 0)
+// 2026-11-28 사용자 요청: 남긴 19개 리그 모두 (배당 흐름 분석용). J리그1 = 피나클 'Japan - J League' 2157 (2026-12-05 — id 0은 빈 목록이 와서 배당이 0이었다)
 const PIN5: Record<string, [number, RegExp]> = { '프리미어리그': [1980, /^England - Premier League$/], '라리가': [2196, /^Spain - La Liga$/],
   '세리에A': [2436, /^Italy - Serie A$/], '분데스리가': [1842, /^Germany - Bundesliga$/], '리그1': [2036, /^France - Ligue 1$/],
   '챔피언스리그': [2627, /^UEFA - Champions League$/], '유로파리그': [2630, /^UEFA - Europa League$/], '네이션스 리그': [302451, /^UEFA - Nations League$/],
   '프리메이라리가': [2386, /^Portugal - Primeira Liga$/], '에레디비시': [1928, /^Netherlands - Eredivisie$/], '쥬필러리그': [1817, /^Belgium - Pro League$/],
   '터키': [2592, /^Turkey - Super League$/], '챔피언쉽': [1977, /^England - Championship$/],
   'K리그1': [207551, /^Korea Republic - K League 1$/], 'K리그2': [207552, /^Korea Republic - K League 2$/],
-  'J리그1': [0, /^Japan - J1 League$/], 'J리그2': [2159, /^Japan - J2 League$/],
+  'J리그1': [2157, /^Japan - J1? League$/], 'J리그2': [2159, /^Japan - J2 League$/],
   '미국': [2663, /^USA - Major League Soccer$/], '브라질': [1834, /^Brazil - Serie A$/] }
 const PIN5_SPREAD = new Set([0.5, 1.5, 2.5]), PIN5_TOTAL = new Set([1.5, 2.5, 3.5])
 const pinDec = (p: number) => Math.round((p > 0 ? 1 + p / 100 : 1 + 100 / -p) * 1000) / 1000
