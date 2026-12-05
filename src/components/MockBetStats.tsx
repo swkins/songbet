@@ -33,7 +33,7 @@ export default function MockBetStats({ league = 'NBA' }: { league?: 'NBA' | 'KBL
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    supabase.from('v_mock_bet_stats').select('*').eq('league', league).then(({ data }) => { setStats((data ?? []) as Stat[]); setLoading(false) })
+    supabase.from('v_mock_bet_stats').select('*').eq('league', league).neq('timing', 'h5').then(({ data }) => { setStats((data ?? []) as Stat[]); setLoading(false) })
   }, [league])
   useEffect(() => {
     setBets([])
@@ -127,8 +127,8 @@ export function MockBetsForGame({ gameId, league = 'NBA' }: { gameId: string; le
   useEffect(() => {
     setBets(null)
     Promise.all([
-      supabase.from('mock_bets').select('id,game_date,home,away,timing,side,line,odds,hit,push,profit,result_home,result_away,strategy,market').eq('game_id', gameId),
-      supabase.from('v_mock_bet_stats').select('*').eq('league', league),
+      supabase.from('mock_bets').select('id,game_date,home,away,timing,side,line,odds,hit,push,profit,result_home,result_away,strategy,market').eq('game_id', gameId).neq('timing', 'h5'),
+      supabase.from('v_mock_bet_stats').select('*').eq('league', league).neq('timing', 'h5'),
     ]).then(([b, s]) => { setBets((b.data ?? []) as GameBet[]); setStats((s.data ?? []) as Stat[]) })
   }, [gameId])
   const box: React.CSSProperties = { border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)' }

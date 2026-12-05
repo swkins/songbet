@@ -4,6 +4,7 @@ import { X, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { koName } from '../lib/gameSchedule'
 import MockBetStats from './MockBetStats'
+import FlowMockStats from './FlowMockStats'
 
 // ─── 분석 탭 '예측 보고서' — 경기 전 예측(predictions) vs 결과, Claude 매일 검토(model_reviews), 가중치(model_params) ─────
 // 예측은 Supabase 함수 snapshot-predictions가 NBA 21:30 KST·국내 시작 30~90분 전에 저장하고 끝나면 채점한다.
@@ -190,6 +191,8 @@ export default function ModelReport({ onClose }: { onClose: () => void }) {
           <MockBetStats />
           {/* KBL 기준점 모의베팅 (2026-11-28 사용자 요청 — supabase/kbl_mock_bets.sql) */}
           <MockBetStats league="KBL" />
+          {/* 배당 흐름 모의베팅 — 축구·농구·배구, 시작 5시간 전 (2026-12-05 사용자 요청 — supabase/flow_mock_bets.sql) */}
+          <FlowMockStats />
 
           {/* Claude 검토 */}
           <div style={box}>
