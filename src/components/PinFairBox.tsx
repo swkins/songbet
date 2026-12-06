@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import dayjs from 'dayjs'
 import { loadPinFair, type PinFair } from '../lib/fairOdds'
 import { koName } from '../lib/gameSchedule'
@@ -130,7 +130,12 @@ function OddsFlow({ f, H, A }: { f: PinFair; H: string; A: string }) {
   const toward = Math.abs(dh) < 0.005 && Math.abs(da) < 0.005 ? null : (dh > da ? H : A)
   const col = (x: number) => (Math.abs(x) < 0.005 ? 'var(--text-muted)' : x > 0 ? 'var(--green)' : 'var(--red)')
   const td: React.CSSProperties = { padding: '3px 6px', fontSize: 11, textAlign: 'right', fontFamily: 'var(--font-num)', whiteSpace: 'nowrap' }
-  const rows = [...hs].reverse().slice(0, 12)
+  // 최근 11줄 + 맨 아래 진짜 오픈(첫 기록) 한 줄 (2026-12-06 — 최근 12줄만 보여 12/4 줄이 '오픈'으로 나왔다, 진짜 오픈은 11/29)
+  // 각 줄의 변화는 바로 앞 기록(hs 순서) 대비
+  const rev = [...hs].reverse()
+  const rows: { r: typeof hs[number]; prev: typeof hs[number] | undefined }[] = (rev.length > 12 ? [...rev.slice(0, 11), rev[rev.length - 1]] : rev)
+    .map(r => { const k = hs.indexOf(r); return { r, prev: k > 0 ? hs[k - 1] : undefined } })
+  const skipped = rev.length > 12 ? rev.length - 12 : 0
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
@@ -156,19 +161,21 @@ function OddsFlow({ f, H, A }: { f: PinFair; H: string; A: string }) {
               <th style={thFix} title="홈 확률 변화">홈 확률 변화</th>
             </tr></thead>
             <tbody>
-              {rows.map((r, i) => {
-                const prev = rows[i + 1]
+              {rows.map(({ r, prev }, i) => {
                 const ch = prev ? r.ph - prev.ph : 0
                 const big = prev && (Math.abs(ch) >= BIG || Math.abs(r.pa - prev.pa) >= BIG)
-                return (
-                  <tr key={r.t} style={{ borderTop: '1px solid var(--border)', background: big ? 'var(--gold-bg)' : undefined }}>
+                return (<Fragment key={r.t}>
+                  {skipped > 0 && !prev && (
+                    <tr style={{ borderTop: '1px solid var(--border)' }}><td colSpan={5} style={{ ...td, textAlign: 'center', color: 'var(--text-muted)', fontFamily: 'var(--font-body)' }}>⋯ 중간 {skipped}줄 생략 ⋯</td></tr>
+                  )}
+                  <tr style={{ borderTop: '1px solid var(--border)', background: big ? 'var(--gold-bg)' : undefined }}>
                     <td style={{ ...td, textAlign: 'left', fontFamily: 'var(--font-body)' }}>{i === 0 ? '지금 · ' : ''}{dayjs(r.t).format('M/D HH:mm')}</td>
                     <OddCell v={r.h} prev={prev?.h} style={td} />
                     <OddCell v={r.d} prev={prev?.d} style={td} />
                     <OddCell v={r.a} prev={prev?.a} style={td} />
                     <td style={{ ...td, textAlign: 'center', color: col(ch) }}>{prev ? pp(ch) : '오픈'}{big ? ' ⚡' : ''}</td>
                   </tr>
-                )
+                </Fragment>)
               })}
             </tbody>
           </table>
