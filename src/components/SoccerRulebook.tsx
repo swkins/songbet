@@ -5,7 +5,7 @@ import { loadSchedules, gameState } from '../lib/gameSchedule'
 import { loadRules, saveRule, loadLines, judge, BET_LABEL, type SoccerRule, type Judged, type BetKind } from '../lib/soccerRules'
 
 // ─── 축구 룰북 베팅 찾기 (사용자 요청 — 5대 리그, 룰북 조건에 맞는 경기만 쭉, 안 되는 건 패스) ─────
-// 승무패 = ESPN·DraftKings 최신(odds_snapshots), 핸디 = Action Network 평균(soccer_lines) 또는 포아송 추정.
+// 승무패 = 피나클 최신(odds_snapshots source pinnacle), 핸디·오버 = 피나클(soccer_lines) 또는 포아송 추정 (2026-12-06 — 축구 배당은 피나클만).
 // 룰은 Supabase soccer_rules — 아래 '룰 고치기'에서 바꾼다.
 const LEAGUES = ['프리미어리그', '라리가', '세리에A', '분데스리가', '리그1']
 // 룰마다 '전 리그'(all_leagues)면 일정 받는 모든 축구 리그, 아니면 5대 리그만 (2026-11-26 사용자 요청 — R7 2.5 오버는 다른 리그도)
@@ -30,7 +30,7 @@ export default function SoccerRulebook({ onGoBet }: { onGoBet?: (t: RulebookBet)
         .filter(g => gameState(g, now) === 'pre').sort((a, b) => a.start.localeCompare(b.start))
       const ids = games.map(g => g.id)
       const [{ data: snaps }, lines] = await Promise.all([
-        ids.length ? supabase.from('odds_snapshots').select('game_id, home_odds, draw_odds, away_odds, fetched_at').in('game_id', ids).order('fetched_at', { ascending: false }) : Promise.resolve({ data: [] as any[] }),
+        ids.length ? supabase.from('odds_snapshots').select('game_id, home_odds, draw_odds, away_odds, fetched_at').eq('source', 'pinnacle').in('game_id', ids).order('fetched_at', { ascending: false }) : Promise.resolve({ data: [] as any[] }),
         loadLines(ids),
       ])
       const last = new Map<string, any>()
@@ -56,7 +56,7 @@ export default function SoccerRulebook({ onGoBet }: { onGoBet?: (t: RulebookBet)
     <div className="card" style={{ padding: '12px 14px' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         <span style={{ fontSize: 15, fontWeight: 800 }}>📋 룰북 베팅 찾기</span>
-        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>5대 리그 (전 리그 룰은 모든 리그) · 오늘·내일 경기 전 · 승무패 ESPN(DraftKings) · 핸디 Action Network 평균 (없으면 추정)</span>
+        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>5대 리그 (전 리그 룰은 모든 리그) · 오늘·내일 경기 전 · 승무패·핸디·오버 피나클 (없으면 추정)</span>
         <button type="button" className="btn" onClick={() => setReload(x => x + 1)} style={{ marginLeft: 'auto', fontSize: 11, padding: '3px 10px' }}>새로고침</button>
         <button type="button" className="btn" onClick={() => setEdit(e => !e)} style={{ fontSize: 11, padding: '3px 10px' }}>{edit ? '룰 닫기' : '⚙ 룰 고치기'}</button>
       </div>

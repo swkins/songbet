@@ -13,7 +13,7 @@ interface Card { league: string; sport: string | null; yday: number | null; toda
 
 const SPORT: Record<string, string> = { soccer: '⚽ 축구', basketball: '🏀 농구', volleyball: '🏐 배구', baseball: '⚾ 야구', esports: '🎮 LOL' }
 const SRC: Record<string, string> = { 'espn-draftkings': 'DraftKings', pinnacle: '피나클', betexplorer: 'BetExplorer', actionnetwork: 'Action Network', '365-bet365': 'Bet365(365)' }
-const schedSrc = (c: Card) => c.sport === 'soccer' ? (/^K리그/.test(c.league) ? 'K리그 공식' : c.league === 'J리그2' ? 'J리그 사이트' : 'ESPN')
+const schedSrc = (c: Card) => c.sport === 'soccer' ? '365Scores'  // 2026-12-06부터 축구 일정·결과는 365Scores 하나
   : c.sport === 'basketball' ? (c.league === 'NBA' ? 'ESPN' : c.league === 'KBL' ? 'KBL 공식' : c.league === 'WKBL' ? 'WKBL 홈페이지' : '?')
   : c.sport === 'volleyball' ? (/^V리그/.test(c.league) ? 'KOVO' : '365Scores') : '?'
 const ago = (v?: string | null) => {

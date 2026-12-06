@@ -1,6 +1,6 @@
 // ─── 축구 룰북 베팅 찾기 (사용자 요청) ─────
-// 승무패(ESPN·DraftKings, odds_snapshots 최신)로 정배·역배를 정하고 Supabase soccer_rules 조건에 맞는 경기를 고른다.
-// 핸디 배당: Action Network 북메이커 평균(soccer_lines) — 없으면 승무패로 맞춘 포아송 골 모형으로 추정(마진 5% 붙여 '추정' 표시).
+// 승무패(피나클, odds_snapshots 최신)로 정배·역배를 정하고 Supabase soccer_rules 조건에 맞는 경기를 고른다.
+// 핸디 배당: 피나클(soccer_lines, collect-soccer) — 없으면 승무패로 맞춘 포아송 골 모형으로 추정(마진 5% 붙여 '추정' 표시).
 // 정배 = 승무패에서 낮은 쪽(홈이든 원정이든), 역배 = 반대쪽.
 import { supabase } from './supabase'
 
