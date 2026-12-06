@@ -22,7 +22,7 @@ insert into public.mock_strategies (key, label, market, source, note, sort) valu
  ('fl_recent','최근 움직임 따라가기','spread','검증 전','마지막으로 배당이 움직인 방향',307),
  ('fl_reversal','흐름 반전 → 최근 쪽','spread','검증 전','처음 대비 흐름과 최근 움직임이 반대일 때만',308),
  ('fl_still_dog','흐름 없음 (0.5%p 미만) → 역배','spread','검증 전','',309),
- ('fl_s_plus_rule','축구 역배 플핸 룰 (정배↑·역배↓)','spread','사용자 룰 2026-12-05','정배 1.90↑&역배<4 +0.5 · 1.40~1.79 +1.5 · 1.10~1.39 +2.5',310),
+ ('fl_s_plus_rule','축구 역배 플핸 룰 (정배 그대로·↑ · 역배 그대로·↓)','spread','사용자 룰 2026-12-06 (넓힘)','정배 1.80↑ +0.5 · 1.40~1.79 +1.5 · 1.10~1.39 +2.5',310),
  ('fl_s_draw_dog','축구 무 확률 1%p+ 상승 → 역배 +0.5','spread','검증 전','',311),
  ('fl_t_follow','언오버 흐름 따라가기 (0.5%p+)','total','검증 전','',320),
  ('fl_t_fade','언오버 흐름 반대 (0.5%p+)','total','검증 전','',321),
@@ -195,8 +195,10 @@ begin
     perform public.fl_total_set('soccer', p_league, p_gid, p_start, p_home, p_away, dt, 2.5, tl1.p1, tl1.p3, ctx);
   end if;
   -- 사용자 역배 플핸 룰: 오픈 대비 정배 배당 ↑ & 역배 배당 ↓
-  if (case fav when 'home' then a1.p1 > a0.p1 and a1.p3 < a0.p3 else a1.p3 > a0.p3 and a1.p1 < a0.p1 end) then
-    L := case when favo >= 1.90 and greatest(a1.p1, a1.p3) < 4 then 0.5 when favo >= 1.40 and favo < 1.80 then 1.5 when favo >= 1.10 and favo < 1.40 then 2.5 end;
+  -- 2026-12-06 넓힘: 정배 그대로·↑ & 역배 그대로·↓ (둘 다 그대로 제외), 정배 1.80↑ +0.5 (역배 상한 없음) · 1.40~1.79 +1.5 · 1.10~1.39 +2.5
+  if (case fav when 'home' then a1.p1 >= a0.p1 and a1.p3 <= a0.p3 else a1.p3 >= a0.p3 and a1.p1 <= a0.p1 end)
+     and not (a1.p1 = a0.p1 and a1.p3 = a0.p3) then
+    L := case when favo >= 1.80 then 0.5 when favo >= 1.40 then 1.5 when favo >= 1.10 then 2.5 end;
     if L is not null then
       select p1, p3 into pr from public.pin_odds where matchup_id = mid and market = 'spread' and fetched_at <= p_asof and p1 > 1 and p3 > 1
         and line = case dog when 'home' then L else -L end order by fetched_at desc limit 1;
@@ -297,3 +299,9 @@ revoke all on function public.fl_total_set(text, text, text, timestamptz, text, 
 
 select cron.schedule('mock-flow-h5', '*/10 * * * *', 'select public.run_flow_mock_bets()');
 select cron.schedule('mock-flow-grade', '55 * * * *', 'select public.grade_flow_mock_bets()');
+
+-- 2026-12-06 역배 플핸 룰 넓힘 (이미 만든 DB 줄 고치기)
+update public.mock_strategies set label = '축구 역배 플핸 룰 (정배 그대로·↑ · 역배 그대로·↓)', source = '사용자 룰 2026-12-06 (넓힘)',
+  note = '정배 1.80↑ +0.5 · 1.40~1.79 +1.5 · 1.10~1.39 +2.5' where key = 'fl_s_plus_rule';
+update public.mock_strategies set label = '[72h] 축구 역배 플핸 룰 (정배 그대로·↑ · 역배 그대로·↓)', source = '사용자 룰 2026-12-06 (넓힘)',
+  note = '오픈 = 시작 72시간 전 (축구만) · 정배 1.80↑ +0.5 · 1.40~1.79 +1.5 · 1.10~1.39 +2.5' where key = 'fl_s_plus_rule_72';

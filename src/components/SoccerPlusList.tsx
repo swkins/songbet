@@ -8,7 +8,7 @@ import type { RulebookBet } from './SoccerRulebook'
 
 // ─── 역배 플핸 추천 목록 (2026-12-05 사용자 룰) ─────────────────────────────
 // 오늘·내일 경기 전 축구 전 경기 중 피나클 오픈 대비 정배 배당 ↑ · 역배 배당 ↓ (크기 상관없이) →
-//   정배 1.90↑ & 역배 4.00 미만 = 역배 +0.5 · 정배 1.40~1.79 = 역배 +1.5 · 정배 1.10~1.39 = 역배 +2.5
+//   정배 1.80↑ = 역배 +0.5 · 정배 1.40~1.79 = 역배 +1.5 · 정배 1.10~1.39 = 역배 +2.5
 interface Row { id: string; league: string; start: string; home: string; away: string; f: PinFair | null; r: PlusPick | null }
 
 export default function SoccerPlusList({ onGoBet }: { onGoBet?: (t: RulebookBet) => void }) {
@@ -48,7 +48,7 @@ export default function SoccerPlusList({ onGoBet }: { onGoBet?: (t: RulebookBet)
     <div className="card" style={{ padding: '12px 14px' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         <span style={{ fontSize: 15, fontWeight: 800 }}>📈 역배 플핸 추천</span>
-        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>오늘·내일 경기 전 · 피나클 오픈 대비 정배 ↑ & 역배 ↓ · +0.5 정배 1.90↑ & 역배 4.00 미만 · +1.5 정배 1.40~1.79 · +2.5 정배 1.10~1.39</span>
+        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>오늘·내일 경기 전 · 피나클 오픈 대비 정배 그대로·↑ & 역배 그대로·↓ · +0.5 정배 1.80↑ · +1.5 정배 1.40~1.79 · +2.5 정배 1.10~1.39</span>
         <button type="button" className="btn" onClick={() => setReload(x => x + 1)} style={{ marginLeft: 'auto', fontSize: 11, padding: '3px 10px' }}>새로고침</button>
       </div>
       {!rows ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>찾는 중…</div> : <>

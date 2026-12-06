@@ -66,20 +66,22 @@ export const LEAGUE_FLOW: Record<string, { grade: '좋음' | '관찰' | '신호 
 
 // ─── 역배 플핸 추천 (2026-12-05 사용자 룰 — 정배 쪽 신호가 아닌 경기: 오픈 대비 정배 배당은 오르고 역배 배당은 떨어진 경기) ───
 // 배당 = 피나클 승무패 (오픈 = 경기 시작 72시간 전 배당 (2026-12-06 사용자 결정, fairOdds `cutRows`), 지금 = 마지막 기록). 정배 = 지금 홈·원정 중 배당이 낮은 쪽. 움직임 크기는 안 봄 (조금이라도 오르고/떨어지면).
-//   +0.5 : 정배 1.90 이상 & 역배 4.00 미만
+// 2026-12-06 사용자 요청으로 넓힘 (모의베팅용): 정배 그대로·오름 & 역배 그대로·떨어짐 (둘 다 그대로는 뺌), 역배 상한 없음
+//   +0.5 : 정배 1.80 이상
 //   +1.5 : 정배 1.40 ~ 1.79
 //   +2.5 : 정배 1.10 ~ 1.39
-//   (정배 1.80~1.89 · 1.10 미만은 룰 없음)
+//   (1.10 미만은 룰 없음)
 export interface PlusPick {
   line: 0.5 | 1.5 | 2.5 | null           // 구간 (null = 룰 밖)
   fav: Side; dog: Side
   favOpen: number; favNow: number; dogOpen: number; dogNow: number
-  ok: boolean                             // 구간 안 + 정배 ↑ + 역배 ↓
+  ok: boolean                             // 구간 안 + 정배 그대로·↑ + 역배 그대로·↓ (둘 다 그대로 제외)
   why: string
 }
 export function plusLineFor(fav: number, dog: number): 0.5 | 1.5 | 2.5 | null {
-  if (fav >= 1.9 && dog < 4) return 0.5
-  if (fav >= 1.4 && fav < 1.8) return 1.5
+  void dog
+  if (fav >= 1.8) return 0.5
+  if (fav >= 1.4) return 1.5
   if (fav >= 1.1 && fav < 1.4) return 2.5
   return null
 }
@@ -90,13 +92,13 @@ export function plusPick(hist: { h: number; a: number }[]): PlusPick | null {
   const favOpen = fav === 'home' ? o.h : o.a, favNow = fav === 'home' ? n.h : n.a
   const dogOpen = dog === 'home' ? o.h : o.a, dogNow = dog === 'home' ? n.h : n.a
   const line = plusLineFor(favNow, dogNow)
-  const up = favNow > favOpen, down = dogNow < dogOpen
+  const up = favNow >= favOpen, down = dogNow <= dogOpen, same = favNow === favOpen && dogNow === dogOpen
   let why: string
-  if (!line) why = favNow >= 1.8 && favNow < 1.9 ? '정배 1.80~1.89 — 룰 밖' : favNow >= 1.9 ? '정배 1.90↑인데 역배 4.00↑ — 룰 밖' : '정배 1.10 미만 — 룰 밖'
-  else if (hist.length < 2) why = '오픈 이후 배당 변동 없음'
+  if (!line) why = '정배 1.10 미만 — 룰 밖'
+  else if (hist.length < 2 || same) why = '오픈 이후 배당 변동 없음'
   else if (up && down) why = `정배 ${favOpen.toFixed(2)} → ${favNow.toFixed(2)} ↑ · 역배 ${dogOpen.toFixed(2)} → ${dogNow.toFixed(2)} ↓`
   else why = `${up ? '' : `정배 안 오름(${favOpen.toFixed(2)} → ${favNow.toFixed(2)})`}${!up && !down ? ' · ' : ''}${down ? '' : `역배 안 떨어짐(${dogOpen.toFixed(2)} → ${dogNow.toFixed(2)})`}`
-  return { line, fav, dog, favOpen, favNow, dogOpen, dogNow, ok: !!line && up && down, why }
+  return { line, fav, dog, favOpen, favNow, dogOpen, dogNow, ok: !!line && up && down && !same, why }
 }
 
 // ─── 일정 '필터' (2026-12-06 사용자 요청) — 오픈 대비 정배 배당이 안 떨어짐(그대로·오름) & 역배 배당이 안 오름(그대로·떨어짐), 둘 다 그대로인 경기는 뺌
