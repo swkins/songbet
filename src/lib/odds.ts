@@ -28,8 +28,8 @@ export async function loadOdds(fromDate: string): Promise<Record<string, OddsSna
   return out
 }
 
-/** 축구 오픈 = 경기 시작 72시간 전 피나클 배당 (OPEN_BEFORE_H) (2026-12-06 사용자 결정 — 그 전 배당은 안 보고 그때부터 돈 흐름 추적; 예전엔 pin_odds 첫 줄).
- *  odds_snapshots 피나클은 오늘·내일 경기만 저장돼서 72시간 전 값은 pin_odds 승무패에서 가져온다 (fairOdds `cutRows`와 같은 기준). */
+/** 축구 오픈 = 경기 시작 24시간 전 피나클 배당 (OPEN_BEFORE_H) (2026-12-06 사용자 결정 — 그 전 배당은 안 보고 그때부터 돈 흐름 추적; 예전엔 pin_odds 첫 줄).
+ *  odds_snapshots 피나클은 오늘·내일 경기만 저장돼서 24시간 전 값은 pin_odds 승무패에서 가져온다 (fairOdds `cutRows`와 같은 기준). */
 async function addPinOpen(out: Record<string, OddsSnap[]>) {
   const ids = Object.keys(out).filter(k => out[k].some(r => r.source === 'pinnacle'))
   const byMu = new Map<number, { game_id: string; start_at: string }>()
