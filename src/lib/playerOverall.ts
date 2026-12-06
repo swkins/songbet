@@ -26,7 +26,8 @@ export interface Avail {
 // ▲▼ 비교 기준점: 이 시각 전에 저장된 player_ratings는 비교에 안 씀 (체급 계산 방식이 바뀐 시각)
 // 배구 2026-12-03: 공격 효율 + 예전 시즌 이어받기 (그날 18:05 KST 저장분은 예전 방식) · WKBL 2026-12-03: 36분당 게임스코어
 // 2026-12-03 13:45 UTC: 국내 리그 체급 눈금을 평균 62·표준편차 12점(85 위 완만, 99 상한)으로 바꿈 — 그 전 저장값과는 비교 안 함
-const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-03T13:45:00Z', VLEAGUE_W: '2026-12-03T13:45:00Z', KBL: '2026-12-03T13:45:00Z', WKBL: '2026-12-03T13:45:00Z' }
+// 배구 2026-12-06 06:10 UTC: 포지션을 시즌 기록으로 추정 + 능력별 무게 = 시도 수 비중
+const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-06T06:10:00Z', VLEAGUE_W: '2026-12-06T06:10:00Z', KBL: '2026-12-03T13:45:00Z', WKBL: '2026-12-03T13:45:00Z' }
 
 export interface PlayerOv {
   id: string; name: string; nameEn: string; gp: number; min: number | null
@@ -260,8 +261,11 @@ async function loadLeague(code: string): Promise<LeagueData> {
   // 배구 표본 — 예전 V리그 기록 반영 세트(v_vb_tier hist_sets)와 이번 시즌 세트
   let vbSample: LeagueData['vbSample']
   if (vb) {
-    const { data: vs } = await supabase.from('v_vb_tier').select('player_id,cur_sets,hist_sets').eq('league', code).eq('season', cur).limit(2000)
-    vbSample = new Map(((vs ?? []) as { player_id: string; cur_sets: number; hist_sets: number }[]).map(r => [r.player_id, { cur: Number(r.cur_sets ?? 0), hist: Number(r.hist_sets ?? 0) }]))
+    const { data: vs } = await supabase.from('v_vb_tier').select('player_id,cur_sets,hist_sets,pos').eq('league', code).eq('season', cur).limit(2000)
+    const vrows = (vs ?? []) as { player_id: string; cur_sets: number; hist_sets: number; pos: string | null }[]
+    vbSample = new Map(vrows.map(r => [r.player_id, { cur: Number(r.cur_sets ?? 0), hist: Number(r.hist_sets ?? 0) }]))
+    // 포지션 = 이번 시즌 기록으로 추정한 것 (v_vb_tier, 2026-12-06 — 체급도 이 포지션으로 매겨서 팀 주전 슬롯·표시도 같게). 기록 없는 선수만 KOVO 명단 포지션
+    for (const r of vrows) if (r.pos) pos.set(r.player_id, { position: r.pos, kind: pos.get(r.player_id)?.kind ?? null })
   }
   const d = { cur: curRows, prev: prevRows, recent, poolCur, poolPrev, poolForm, names, teams, pos, kinds, prior, epm, vbSample, at: Date.now() }
   cache.set(code, d)

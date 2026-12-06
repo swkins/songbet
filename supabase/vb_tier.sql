@@ -27,6 +27,19 @@ create or replace function public.vb_rates(s jsonb) returns jsonb language sql i
     'st', sts/sets, 'rcv', rcv, 'dig', digs/sets, 'err', errs/sets) end from v
 $$;
 
+-- 2026-12-06 (사용자 요청 — 레오가 정지석보다 낮게 나왔다: OK 시절 아포짓 시즌을 지금 KOVO 포지션(아웃사이드)으로 채점해 리시브·디그 0점이 깎았다,
+--   "각 횟수별로 비중이 높은 것을 많이 반영하고 적게 한 것은 조금"):
+--   ① 포지션 = 그 시즌 기록으로 추정 (세트당: 공격 0.3 미만 & 블로킹 시도 0.3 미만 & 리시브+디그 0.5↑ L · 토스 3↑ S ·
+--      리시브 0.5 미만 & 블로킹 시도 0.7↑ & 공격 시도 < 블로킹 시도 × 2 MB · 리시브 1↑ OH · 나머지 OP
+--      — 2026-27 KOVO 명단으로 확인: 리베로는 블로킹 0, 미들은 공격이 블로킹 시도의 0.7~0.8배, 아포짓은 4.5배 (남녀 같음))
+--      — KOVO 명단 포지션 대신. 이번 시즌도 예전 시즌(vb_tier_hist)도 같은 방식.
+--   ② 능력마다 무게 = 그 선수 세트당 시도 수 ÷ 같은 포지션 평균 (0.3~2배): 공격 효율 ← 공격 시도, 리시브 ← 리시브 시도, 디그 ← 디그 시도,
+--      블로킹 ← 블로킹 시도, 서브 ← 서브 시도, 토스 ← 토스 시도. 범실은 0.5배 그대로.
+--   근거: bt_vb_* (KOVO 라운드별 기록, 이번 시즌 1~R−1라운드 + 예전 시즌으로 R라운드 예측, 2024-25·2025-26 420경기, k는 2022-23·2023-24로):
+--     레이팅+팀 전력 LL 지금 0.6301 → 0.6289 (2024-25 0.6175 → 0.6157 · 2025-26 0.6427 → 0.6422, 2~3라운드 0.5839 → 0.5792).
+--     무게만 0.6297 · KOVO 포지션(S·L·MB)+OH/OP만 추정 0.6298 · 무게 √비율 0.6290. 블로킹 2.2↑ = MB 같은 단순 규칙(0.6276~0.6282)은
+--     조금 더 좋았지만 여자부 아포짓(실바·메가·모마)을 MB로, 리베로(임명옥)를 세터로 잡아서 안 씀.
+
 create or replace view public.v_vb_tier with (security_invoker = on) as
 with k as (
   select distinct on (player_code, public.vb_season(snapshot_date)) snapshot_date, gender, player_code, player_name, team_name, game_count, stats,
@@ -34,32 +47,44 @@ with k as (
   from public.kovo_player_snapshots order by player_code, public.vb_season(snapshot_date), snapshot_date desc
 ), tg as (
   select league, season, team, count(*) n from (select league, season, home as team from public.vb_games union all select league, season, away from public.vb_games) g group by 1, 2, 3
-), r as (
-  select k.*, coalesce(p.position, 'OH') as pos, public.vb_rates(k.stats) as m
+), r0 as (
+  select k.*, public.vb_rates(k.stats) as m, nullif((k.stats->>'setCount')::numeric, 0) sc,
+    coalesce((k.stats->>'attackTry')::numeric,0) att, coalesce((k.stats->>'serveTry')::numeric,0) stry, coalesce((k.stats->>'blockTry')::numeric,0) btry,
+    coalesce((k.stats->>'setTry')::numeric,0) settry, coalesce((k.stats->>'receiveTry')::numeric,0) rtry, coalesce((k.stats->>'digTry')::numeric,0) dtry
   from k left join tg on tg.league = k.lg and tg.season = k.season and tg.team = k.team_name
-  left join public.kovo_players p on p.player_code = k.player_code
   where (tg.n is null or k.game_count <= tg.n + 1) and public.vb_rates(k.stats) is not null
     -- 감독·코치(기록 전부 0)는 뺀다
     and coalesce((k.stats->>'attackTry')::numeric,0) + coalesce((k.stats->>'serveTry')::numeric,0) + coalesce((k.stats->>'digTry')::numeric,0)
       + coalesce((k.stats->>'receiveTry')::numeric,0) + coalesce((k.stats->>'setTry')::numeric,0) + coalesce((k.stats->>'blockTry')::numeric,0) > 0
+), r as (
+  -- 포지션 = 이번 시즌 기록으로 추정 (2026-12-06)
+  select r0.*, case when att / sc < .3 and btry / sc < .3 and (rtry + dtry) / sc > .5 then 'L' when settry / sc > 3 then 'S'
+    when rtry / sc < .5 and btry / sc > .7 and att < 2 * btry then 'MB' when rtry / sc > 1 then 'OH' else 'OP' end as pos
+  from r0
 ), x as (
-  select r.*, (m->>'sets')::numeric as sets, sk.key, sk.dir, (m->>sk.key)::numeric as val
+  select r.*, (m->>'sets')::numeric as sets, sk.key, sk.dir, (m->>sk.key)::numeric as val,
+    -- 그 능력의 세트당 시도 수 (무게용, 2026-12-06)
+    case sk.key when 'eff' then att when 'srv' then stry when 'blk' then btry when 'st' then settry when 'rcv' then rtry when 'dig' then dtry end / r.sc as vv
   from r cross join lateral (select * from (values
       ('OP','eff',1),('OP','srv',1),('OP','blk',1),('OP','err',-1),
       ('OH','eff',1),('OH','srv',1),('OH','blk',1),('OH','rcv',1),('OH','dig',1),('OH','err',-1),
       ('MB','eff',1),('MB','blk',1),('MB','srv',1),('MB','err',-1),
       ('S','st',1),('S','dig',1),('S','srv',1),('S','blk',1),('S','err',-1),
-      ('L','dig',1),('L','rcv',1),('L','err',-1)) t(pos, key, dir) where t.pos = (case when r.pos in ('OP','OH','MB','S','L') then r.pos else 'OH' end)) sk
+      ('L','dig',1),('L','rcv',1),('L','err',-1)) t(pos, key, dir) where t.pos = r.pos) sk
 ), z as (
   -- 평균·표준편차는 같은 리그·시즌·포지션에서 8세트 이상 뛴 선수로
-  select x.*, avg(val) filter (where sets >= 8) over w as mu, stddev_pop(val) filter (where sets >= 8) over w as sd
+  select x.*, avg(val) filter (where sets >= 8) over w as mu, stddev_pop(val) filter (where sets >= 8) over w as sd,
+    avg(vv) filter (where sets >= 8) over w as mv
   from x window w as (partition by lg, season, pos, key)
+), zw as (
+  -- 무게: 범실 0.5 · 나머지 = 세트당 시도 ÷ 포지션 평균 (0.3~2배)
+  select z.*, case when key = 'err' then 0.5 when coalesce(mv, 0) = 0 then 1 else greatest(0.3, least(2, coalesce(vv, 0) / mv)) end as wt
+  from z
 ), cur as (
   -- 범실은 0.5배 무게 (코치 뺀 재검증: 범실 빼기 0.6638 · 0.5배 0.6628 · 1배 0.6642 · 2배 0.6730 — 주포일수록 범실이 늘어서 세게 깎으면 틀린다)
   select lg, season, player_code, player_name, team_name, game_count, snapshot_date, pos, max(sets) n,
-    sum(coalesce(greatest(-3, least(3, dir * (val - mu) / nullif(sd, 0))), 0) * case when key = 'err' then 0.5 else 1 end)
-        / sum(case when key = 'err' then 0.5 else 1 end) zc
-  from z group by lg, season, player_code, player_name, team_name, game_count, snapshot_date, pos
+    sum(coalesce(greatest(-3, least(3, dir * (val - mu) / nullif(sd, 0))), 0) * wt) / sum(wt) zc
+  from zw group by lg, season, player_code, player_name, team_name, game_count, snapshot_date, pos
 ), h as (
   -- 예전 시즌 이어받기 (2026-12-03, vb_tier_hist): 선수 코드로 — 팀이 바뀌어도·재계약 용병·몇 시즌 쉬고 돌아온 용병도.
   --   예전 시즌은 그 시즌 세트 × 0.8^(몇 시즌 전 − 1)만큼 (지난 시즌 ×1, 2시즌 전 ×0.8, 3시즌 전 ×0.64 …), 이번 시즌은 뛴 세트 그대로라
