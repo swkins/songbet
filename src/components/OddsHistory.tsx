@@ -63,6 +63,15 @@ export default function OddsHistory({ list, homeName, awayName, compact }: { lis
   )
 }
 
+// 기준점 출처 표시 (2026-12-07 사용자 지적 — 피나클 데이터인데 'Action Network'로 고정돼 있었다)
+function lineSrcLabel(list: OddsLine[]): string {
+  const src = list[list.length - 1]?.source ?? ''
+  if (src === 'pinnacle') return '피나클 주력 라인 (대안 라인 제외)'
+  if (src.startsWith('365')) return '365Scores Bet365 주력 라인'
+  if (src.startsWith('actionnetwork')) return 'Action Network 북 주력 라인'
+  return src || '출처 미상'
+}
+
 // NBA 핸디·언오버 기준점 변경 히스토리 (odds_lines — 바뀐 때만 한 줄, 맨 위 = 현재) — 사용자 요청 2026-11-21
 // 기준점 = 북마다 양쪽 배당이 거의 같은 주력 라인 중 가장 많은 것. 핸디는 홈 기준 (-12.5 = 홈 마핸 12.5)
 export function LineHistory({ list, homeName, awayName }: { list: OddsLine[]; homeName: string; awayName: string }) {
@@ -108,7 +117,7 @@ export function LineHistory({ list, homeName, awayName }: { list: OddsLine[]; ho
     <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)' }}>기준점 변동</span>
-        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Action Network 북 주력 라인 · 바뀐 때만 기록</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{lineSrcLabel(list)} · 바뀐 때만 기록</span>
       </div>
       {part('spread')}{part('total')}
     </div>
