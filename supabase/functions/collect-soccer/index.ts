@@ -6,7 +6,7 @@
 //   - 'results'(결과·경기중 점수): run_soccer_results가 시작 40분 지났는데 안 끝난 경기가 있는 리그만 부른다 — 어제~내일, 피나클은 안 부름.
 //   - 막히면(403·429) 2시간 365Scores를 쉬고, 그동안 결과는 예비 출처로 저장된 경기의 점수·상태만 채운다:
 //     ESPN scoreboard(CODE) · K리그 공식 API(KLEAGUE) · J리그 데이터 사이트(J2). 경기 id·이름은 그대로.
-//   경기 id = 's365-<365 id>'. 팀 이름 = soccer_team_names src '365:<365 이름>'(supabase/soccer_365_names.sql) → 같은 이름의 예전 src → KO 표. 못 찾으면 영어 + 로그 unmatched.
+//   경기 id = 's365-<365 id>'. 팀 이름 = soccer_team_names src '365:<365 이름>'(supabase/soccer_365_names.sql · soccer_365_names_more.sql) → 같은 이름의 예전 src → KO 표. 못 찾으면 영어 + 로그 unmatched.
 // 배당 = 피나클만 (DraftKings·Action Network·BetExplorer는 2026-12-06에 뺌): guest.api.arcadia.pinnacle.com 리그 matchups + markets/straight (요청 2번)
 //   → pin_matchups(경기, 우리 game_id 연결)·pin_odds(승무패·핸디 ±0.5·1.5·2.5·총골 1.5·2.5·3.5, 바뀐 때만)
 //   + odds_snapshots(승무패, source pinnacle — 경기 목록 배당·▲▼) + soccer_lines(핸디·오버/언더 — 룰북 베팅 찾기).
@@ -23,9 +23,11 @@ const S365: Record<string, number> = {
   '프리미어리그': 7, '라리가': 11, '세리에A': 17, '분데스리가': 25, '리그1': 35, '챔피언스리그': 572, '유로파리그': 573, '네이션스 리그': 7016,
   '챔피언쉽': 1, '프리메이라리가': 73, '에레디비시': 57, '쥬필러리그': 98, '터키': 78, 'K리그1': 618, 'K리그2': 5557, 'J리그1': 147, 'J리그2': 148,
   '미국': 104, '브라질': 113,
-  // 아직 안 켠 리그 (2026-12-06 검토 — 켜려면 cron·피나클 id·이름표): 잉글랜드 리그1 2 · 라리가2 12 · 세리에B 18 · 분데스리가2 26 · 리그2 36 · 스코틀랜드 61 · 그리스 84 · 덴마크 119
-  //  · 오스트리아 111 · 스웨덴 122 · 멕시코 141 · 호주 151 · 중국 150 · 사우디 649 · 에콰도르 5062 · 콜롬비아 620 · 러시아 89 · 남아공 414 · 스위스 95 · 폴란드 153 · 헝가리 137
-  //  · 세르비아 628 · 우크라이나 129 · 조지아 5628 · 웨일스 5577 · 북아일랜드 5511 · 이스라엘 42 · 키프로스 160 · 체코 117 · 이집트 552
+  // 2026-12-06 사용자 요청으로 추가한 17개
+  '덴마크': 119, '스위스': 95, '라리가2': 12, '세리에B': 18, '분데스리가2': 26, '리그2': 36, '잉글랜드 리그1': 2, '폴란드': 153, '오스트리아': 111,
+  '그리스': 84, '체코': 117, '호주': 151, '멕시코': 141, '컨퍼런스리그': 7685, '아시아 챔피언스리그': 623, '사우디': 649, '스코틀랜드': 61,
+  // 아직 안 켠 리그 (켜려면 cron·피나클 id·이름표): 스웨덴 122 · 중국 150 · 에콰도르 5062 · 콜롬비아 620 · 러시아 89 · 남아공 414 · 헝가리 137
+  //  · 세르비아 628 · 우크라이나 129 · 조지아 5628 · 웨일스 5577 · 북아일랜드 5511 · 이스라엘 42 · 키프로스 160 · 이집트 552
 }
 // 예비 출처 (365Scores가 막혔을 때 저장된 경기의 점수·상태만 채움)
 const CODE: Record<string, string> = {
@@ -47,7 +49,13 @@ const PIN5: Record<string, [number, RegExp]> = { '프리미어리그': [1980, /^
   '터키': [2592, /^Turkey - Super League$/], '챔피언쉽': [1977, /^England - Championship$/],
   'K리그1': [207551, /^Korea Republic - K League 1$/], 'K리그2': [207552, /^Korea Republic - K League 2$/],
   'J리그1': [2157, /^Japan - J1? League$/], 'J리그2': [2159, /^Japan - J2 League$/],
-  '미국': [2663, /^USA - Major League Soccer$/], '브라질': [1834, /^Brazil - Serie A$/] }
+  '미국': [2663, /^USA - Major League Soccer$/], '브라질': [1834, /^Brazil - Serie A$/],
+  '덴마크': [1913, /^Denmark - Superliga$/], '스위스': [2517, /^Switzerland - Super League$/], '라리가2': [2432, /^Spain - Segunda Division$/],
+  '세리에B': [2438, /^Italy - Serie B$/], '분데스리가2': [1843, /^Germany - Bundesliga 2$/], '리그2': [2037, /^France - Ligue 2$/],
+  '잉글랜드 리그1': [1957, /^England - League 1$/], '폴란드': [2374, /^Poland - Ekstraklasa$/], '오스트리아': [1792, /^Austria - Bundesliga$/],
+  '그리스': [2081, /^Greece - Super League$/], '체코': [1891, /^Czech Republic - First Liga$/], '호주': [1766, /^Australia - A League$/],
+  '멕시코': [2242, /^Mexico - Liga MX$/], '컨퍼런스리그': [214101, /^UEFA - Conference League$/], '아시아 챔피언스리그': [1708, /^AFC - Champions League Elite$/],
+  '사우디': [10419, /^Saudi Arabia - Pro League$/], '스코틀랜드': [2421, /^Scotland - Premiership$/] }
 const PIN5_SPREAD = new Set([0.5, 1.5, 2.5]), PIN5_TOTAL = new Set([1.5, 2.5, 3.5])
 const pinDec = (p: number) => Math.round((p > 0 ? 1 + p / 100 : 1 + 100 / -p) * 1000) / 1000
 // ESPN 영어 이름 → 리그 관리에 등록된 한글 이름 (예비 출처 ESPN용 — 5대 리그)
