@@ -28,8 +28,8 @@ export async function loadOdds(fromDate: string): Promise<Record<string, OddsSna
   return out
 }
 
-/** 축구 오픈 = 경기 시작 24시간 전 피나클 배당 (2026-12-06 사용자 결정 — 그 전 배당은 안 보고 그때부터 돈 흐름 추적; 예전엔 pin_odds 첫 줄).
- *  odds_snapshots 피나클은 오늘·내일 경기만 저장돼서 24시간 전 값은 pin_odds 승무패에서 가져온다 (fairOdds `cutRows`와 같은 기준). */
+/** 축구 오픈 = 경기 시작 72시간 전 피나클 배당 (OPEN_BEFORE_H) (2026-12-06 사용자 결정 — 그 전 배당은 안 보고 그때부터 돈 흐름 추적; 예전엔 pin_odds 첫 줄).
+ *  odds_snapshots 피나클은 오늘·내일 경기만 저장돼서 72시간 전 값은 pin_odds 승무패에서 가져온다 (fairOdds `cutRows`와 같은 기준). */
 async function addPinOpen(out: Record<string, OddsSnap[]>) {
   const ids = Object.keys(out).filter(k => out[k].some(r => r.source === 'pinnacle'))
   const byMu = new Map<number, { game_id: string; start_at: string }>()
@@ -55,11 +55,11 @@ async function addPinOpen(out: Record<string, OddsSnap[]>) {
     const st = startOf.get(g); if (!st) continue
     const cut = openCut(st), list = out[g]
     const pins = list.filter(r => r.source === 'pinnacle'), others = list.filter(r => r.source !== 'pinnacle')
-    if (Date.now() < Date.parse(cut)) { out[g] = [...others, pins[pins.length - 1]]; continue }   // 아직 24시간 전 전 — 흐름 없음
+    if (Date.now() < Date.parse(cut)) { out[g] = [...others, pins[pins.length - 1]]; continue }   // 아직 오픈 전 — 흐름 없음
     let base: { p1: number; p2: number | null; p3: number } | null = null
     for (const r of pinRows.get(g) ?? []) if (r.fetched_at <= cut && r.p1 != null && r.p3 != null) base = r
     const after = pins.filter(r => r.fetched_at > cut)
-    if (!base) { out[g] = [...others, ...pins]; continue }   // 24시간 전 안에서 처음 받은 경기 — 첫 기록이 오픈
+    if (!base) { out[g] = [...others, ...pins]; continue }   // 오픈 시각 뒤에 처음 받은 경기 — 첫 기록이 오픈
     const tmpl = after[0] ?? pins[pins.length - 1]
     out[g] = [...others, { ...tmpl, id: -1, fetched_at: cut, home_odds: num(base.p1), draw_odds: num(base.p2), away_odds: num(base.p3), open_home: null, open_away: null, open_draw: null, home_tickets: null }, ...after]
   }

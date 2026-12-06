@@ -57,7 +57,7 @@ export default function FlowMockStats() {
     <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '12px 14px', background: 'var(--bg-elevated)', marginBottom: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 14, fontWeight: 800 }}>배당 흐름 모의베팅 · 방법별</span>
-        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>경기 시작 5시간 전 피나클 기록(오픈 = 시작 24시간 전 → 그 시점)으로 자동 베팅 · 흐름 = 마진 뺀 확률 변화 · 미세 0.5%p · 강함 2%p · 과함 5%p · 배당 = 그 시점 피나클 · 수익률 = 1씩 걸었을 때 · 표본 100건 전엔 참고만</span>
+        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>경기 시작 5시간 전 피나클 기록(오픈 = 시작 24시간 전, 축구 [72h] 방법은 72시간 전 → 그 시점)으로 자동 베팅 · 흐름 = 마진 뺀 확률 변화 · 미세 0.5%p · 강함 2%p · 과함 5%p · 배당 = 그 시점 피나클 · 수익률 = 1씩 걸었을 때 · 표본 100건 전엔 참고만</span>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
           {SPORTS.map(([k, t]) => (
             <button key={k} onClick={() => { setSport(k); setOpen(null) }} style={{ fontSize: 11, padding: '2px 8px', borderRadius: 4, cursor: 'pointer', border: `1px solid ${sport === k ? 'var(--gold-border)' : 'var(--border)'}`, background: sport === k ? 'var(--gold-bg)' : 'none', color: sport === k ? 'var(--gold)' : 'var(--text-secondary)' }}>{t}</button>

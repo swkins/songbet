@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import dayjs from 'dayjs'
-import { loadPinFair, type PinFair } from '../lib/fairOdds'
+import { loadPinFair, OPEN_BEFORE_H, type PinFair } from '../lib/fairOdds'
 import { koName } from '../lib/gameSchedule'
 import { trendColor } from './OddsHistory'
 
@@ -118,10 +118,10 @@ function LineFlow({ title, f, market, keys, def, chip, aName, bName, first }: {
   )
 }
 
-// 오픈 = 경기 시작 24시간 전 (2026-12-06 사용자 결정, fairOdds `cutRows`)
+// 오픈 = 경기 시작 OPEN_BEFORE_H(72)시간 전 (2026-12-06 사용자 결정, fairOdds `cutRows`)
 function openText(f: PinFair, t: string): string {
-  if (f.beforeOpen && f.openAt) return `아직 오픈 전 — ${dayjs(f.openAt).format('M/D HH:mm')}(시작 24시간 전)부터 추적`
-  return t === f.openAt ? `${dayjs(t).format('M/D HH:mm')} 오픈 (시작 24시간 전)` : `${dayjs(t).format('M/D HH:mm')} 오픈 (처음 받은 값 — 24시간 안에 올라온 경기)`
+  if (f.beforeOpen && f.openAt) return `아직 오픈 전 — ${dayjs(f.openAt).format('M/D HH:mm')}(시작 ${OPEN_BEFORE_H}시간 전)부터 추적`
+  return t === f.openAt ? `${dayjs(t).format('M/D HH:mm')} 오픈 (시작 ${OPEN_BEFORE_H}시간 전)` : `${dayjs(t).format('M/D HH:mm')} 오픈 (처음 받은 값 — ${OPEN_BEFORE_H}시간 안에 올라온 경기)`
 }
 
 // 배당 흐름 (2026-11-28 사용자 요청): 피나클 승무패가 바뀐 기록 — 맨 위 = 지금, 오픈 대비 확률 변화, 한 번에 2%p 이상 움직인 줄은 강조

@@ -1,3 +1,4 @@
+// v22 (2026-12-06): 축구 오픈 = 72시간 전 (사용자 결정) — 72시간 안 경기는 모든 배당을 매번(바뀐 때만) 저장, 6시간 제한 없앰
 // v21 (2026-12-06): 24~72시간 전 경기는 승무패·핸디·언오버(pin_odds만)를 6시간에 한 번 — 72시간 흐름 검증·모의베팅용 (화면 오픈은 24시간 기준 그대로)
 // v20 (2026-12-06): 피나클 배당은 경기 시작 24시간 전부터만 저장 (오픈 = 24시간 전, 사용자 결정)
 // 축구 일정·결과 + 피나클 배당 (2026-12-06 사용자 요청 — 일정·결과는 365Scores로 통일, 배당은 피나클만).
@@ -267,7 +268,7 @@ Deno.serve(async (req) => {
   }
   if (mode === 'results') return log(s365?.s365blocked ? 'blocked' : got365 || fallback ? 'ok' : 'error', { ...(s365 ?? {}), fallback, counts: Object.fromEntries(Object.entries(byDate).map(([d, g]) => [d, g.length])), unmatched: [...unknown] })
 
-  const OPEN_H = 24, EARLY_H = 72, EARLY_EVERY_H = 6
+  const OPEN_H = 72   // 배당은 시작 72시간 전부터 (오픈 = 72시간 전)
   // ── 피나클 → pin_matchups·pin_odds + odds_snapshots(승무패) + soccer_lines(핸디·오버/언더)
   const pin: Record<string, unknown> = {}
   let changed = 0, lines = 0
@@ -294,7 +295,6 @@ Deno.serve(async (req) => {
       const linked: any[] = [], unlinked: any[] = [], cand: any[] = []
       const snaps: { g: Game; date: string; h: number; d: number | null; a: number }[] = []
       const lineRows = new Map<string, any>()
-      const earlyIds = new Set<number>()
       for (const m of mus) {
         if (m.parentId || (m.type ?? 'matchup') !== 'matchup' || m.participants?.length !== 2) continue
         const ph = m.participants.find((p: any) => p.alignment === 'home'), pa = m.participants.find((p: any) => p.alignment === 'away'); if (!ph || !pa) continue
@@ -308,11 +308,9 @@ Deno.serve(async (req) => {
         }
         const row = { matchup_id: m.id, league, start_at: new Date(t).toISOString(), home: ph.name, away: pa.name, last_seen: nowIso }
         if (best) linked.push({ ...row, game_id: best.id }); else unlinked.push(row)
-        // 배당은 경기 시작 72시간 전부터만 (2026-12-06 사용자 결정 — 오픈 = 24시간 전, 24~72시간은 검증용으로 6시간에 한 번 pin_odds만; 경기 연결(pin_matchups)은 그대로)
-        if (!(t > now && t - now <= EARLY_H * 3600000)) continue
-        const early = t - now > OPEN_H * 3600000   // 24~72시간 전: pin_odds만, 6시간에 한 번 (아래)
-        if (early) earlyIds.add(m.id)
-        const pre = !early && best && !best.status && t > now && dateOf.has(best.id) && dateOf.get(best.id) !== yesterday
+        // 배당은 경기 시작 72시간 전부터만 (2026-12-06 사용자 결정 — 오픈 = 72시간 전, 그 전 배당은 안 받음; 경기 연결(pin_matchups)은 그대로)
+        if (!(t > now && t - now <= OPEN_H * 3600000)) continue
+        const pre = best && !best.status && t > now && dateOf.has(best.id) && dateOf.get(best.id) !== yesterday
         for (const x of mks) {
           if (x.matchupId !== m.id || x.period !== 0) continue
           const pr = (d: string) => { const q = x.prices?.find((y: any) => y.designation === d); return q ? pinDec(q.price) : null }
@@ -349,7 +347,6 @@ Deno.serve(async (req) => {
       for (const c of cand) { const k = `${c.matchup_id}|${c.market}|${c.line == null ? '' : c.line}`; const u = uniq.get(k); if (!u || (u.alt && !c.alt)) uniq.set(k, c) }
       const ins = [...uniq.values()].filter(c => c.p1 && c.p3).filter(c => {
         const p = last.get(`${c.matchup_id}|${c.market}|${c.line == null ? '' : c.line}`)
-        if (p && earlyIds.has(c.matchup_id) && Date.parse(p.fetched_at) > now - EARLY_EVERY_H * 3600000) return false
         return !p || !same(p.p1, c.p1) || !same(p.p2, c.p2) || !same(p.p3, c.p3) || p.alt !== c.alt
       }).map(c => ({ ...c, fetched_at: nowIso }))
       if (ins.length) { const { error } = await db.from('pin_odds').insert(ins); if (error) pin.error = error.message }
