@@ -5,6 +5,8 @@
 --   승패 기록이 없으면 핸디 기준점 이동 × (농구 3%p/점 · 배구 10%p/세트) + 같은 기준점 배당 변화.
 -- 베팅 = 농구·배구는 그 시점 피나클 핸디 기준점, 축구는 피나클 아시안 핸디 주력 라인(±0.5·±1.5·±2.5 중 양쪽 배당이 가장 비슷한 것).
 -- 언오버 흐름 = 기준점 이동 × (농구 2%p/점 · 배구 10%p/세트) + 같은 기준점 오버 확률 변화, 축구는 2.5 오버 확률 변화.
+-- 축구 72시간 흐름 (2026-12-06 사용자 요청): 같은 방법을 오픈 = 시작 72시간 전 마지막 기록으로 한 번 더 — 방법 키 끝 '_72', 이름 앞 '[72h]'.
+--   설정값 fl.open_h(72)를 run_flow_mock_bets가 잠깐 켜고 fl_place_soccer를 다시 부름 → fl_add가 키에 '_72'를 붙임. collect-soccer v21이 24~72시간 전 배당을 6시간에 한 번 저장.
 -- 지우는 SQL은 넣지 않는다.
 
 alter table public.mock_bets add column if not exists sport text;
@@ -28,6 +30,12 @@ insert into public.mock_strategies (key, label, market, source, note, sort) valu
  ('fl_t_excess_fade','언오버 과한 흐름 반대 (5%p+)','total','검증 전','',323)
 on conflict (key) do update set label = excluded.label, market = excluded.market, source = excluded.source, note = excluded.note, sort = excluded.sort;
 
+-- 축구 72시간 흐름 판 (같은 방법, 오픈 = 72시간 전)
+insert into public.mock_strategies (key, label, market, source, note, sort)
+select key || '_72', '[72h] ' || label, market, source, '오픈 = 시작 72시간 전 (축구만)' || case when note <> '' then ' · ' || note else '' end, sort + 100
+from public.mock_strategies where key like 'fl\_%' and key not like '%\_72'
+on conflict (key) do update set label = excluded.label, market = excluded.market, source = excluded.source, note = excluded.note, sort = excluded.sort;
+
 create or replace function public.fl_nv(a numeric, b numeric) returns numeric
 language sql immutable as $$ select case when a > 1 and b > 1 then (1 / a) / (1 / a + 1 / b) end $$;
 
@@ -38,7 +46,9 @@ create or replace function public.fl_add(p_sport text, p_league text, p_gid text
   p_market text, p_side text, p_line numeric, p_odds numeric, p_ctx jsonb) returns void
 language sql security definer set search_path = public as $$
   insert into public.mock_bets (sport, league, game_id, game_date, start_at, home, away, timing, strategy, market, side, line, odds, ctx)
-  select p_sport, p_league, p_gid, (p_start at time zone 'Asia/Seoul')::date, p_start, p_home, p_away, 'h5', p_strat, p_market, p_side, p_line, p_odds, p_ctx
+  select p_sport, p_league, p_gid, (p_start at time zone 'Asia/Seoul')::date, p_start, p_home, p_away, 'h5',
+    p_strat || case when coalesce(current_setting('fl.open_h', true), '') in ('', '24') then '' else '_' || current_setting('fl.open_h', true) end,
+    p_market, p_side, p_line, p_odds, p_ctx
   where p_side is not null and p_line is not null and p_odds > 1
   on conflict (game_id, timing, strategy) do nothing
 $$;
@@ -147,7 +157,8 @@ declare
   dp numeric; ddraw numeric; dt numeric; rec int := 0; prev numeric; x record; ml record; tl0 record; tl1 record;
   fav text; dog text; favo numeric; L numeric; pr record; n0 int; n1 int; ctx jsonb;
   -- 오픈 = 경기 시작 24시간 전 마지막 기록 (2026-12-06 사용자 결정), 그 전 기록이 없으면 처음 받은 기록
-  bt timestamptz := least(p_start - interval '24 hours', p_asof); oa timestamptz; ot timestamptz;
+  oh int := coalesce(nullif(current_setting('fl.open_h', true), '')::int, 24);   -- 오픈 = 시작 몇 시간 전 (기본 24, 72시간 판은 run_flow_mock_bets가 72로)
+  bt timestamptz := least(p_start - make_interval(hours => oh), p_asof); oa timestamptz; ot timestamptz;
 begin
   select matchup_id into mid from public.pin_matchups where game_id = p_gid order by last_seen desc limit 1;
   if mid is null then return 0; end if;
@@ -177,7 +188,7 @@ begin
   if tl0 is not null then dt := public.fl_nv(tl1.p1, tl1.p3) - public.fl_nv(tl0.p1, tl0.p3); end if;
   fav := case when a1.p1 <= a1.p3 then 'home' else 'away' end; dog := public.fl_opp(fav);
   favo := least(a1.p1, a1.p3);
-  ctx := jsonb_build_object('asof', p_asof, 'dp', round(dp, 4), 'ddraw', round(ddraw, 4), 'rec', rec, 'ah', ml.line, 'dt', round(dt, 4),
+  ctx := jsonb_build_object('asof', p_asof, 'open_h', oh, 'dp', round(dp, 4), 'ddraw', round(ddraw, 4), 'rec', rec, 'ah', ml.line, 'dt', round(dt, 4),
     'ml', jsonb_build_array(a1.p1, a1.p2, a1.p3), 'ml_open', jsonb_build_array(a0.p1, a0.p2, a0.p3));
   perform public.fl_side_set('soccer', p_league, p_gid, p_start, p_home, p_away, dp, rec, ml.line, ml.p1, ml.p3, dog, ctx);
   if tl1 is not null then
@@ -219,11 +230,16 @@ begin
     where s.sport in ('soccer', 'basketball', 'volleyball') and coalesce(x->>'start', '') <> ''
       and case when p_back is null then (x->>'start')::timestamptz > now() + interval '4 hours' and (x->>'start')::timestamptz <= now() + interval '5 hours'
                else (x->>'start')::timestamptz > now() - p_back and (x->>'start')::timestamptz <= now() + interval '5 hours' end
-      and not exists (select 1 from public.mock_bets b where b.game_id = x->>'id' and b.timing = 'h5')
+      and not exists (select 1 from public.mock_bets b where b.game_id = x->>'id' and b.timing = 'h5' and (s.sport <> 'soccer' or b.strategy like 'fl\_%\_72'))
     order by x->>'id', s.game_date desc
   loop
     asof := case when p_back is null then now() else least(now(), g.st - interval '5 hours') end;
-    if g.sport = 'soccer' then n := n + public.fl_place_soccer(g.league, g.gid, g.st, g.home, g.away, asof);
+    if g.sport = 'soccer' then
+      perform set_config('fl.open_h', '24', true);
+      n := n + public.fl_place_soccer(g.league, g.gid, g.st, g.home, g.away, asof);
+      perform set_config('fl.open_h', '72', true);   -- 같은 방법을 오픈 = 72시간 전으로 한 번 더 (키 '_72')
+      n := n + public.fl_place_soccer(g.league, g.gid, g.st, g.home, g.away, asof);
+      perform set_config('fl.open_h', '24', true);
     else n := n + public.fl_place_lines(g.sport, g.league, g.gid, g.st, g.home, g.away, asof); end if;
   end loop;
   return n;
