@@ -98,3 +98,14 @@ export function plusPick(hist: { h: number; a: number }[]): PlusPick | null {
   else why = `${up ? '' : `정배 안 오름(${favOpen.toFixed(2)} → ${favNow.toFixed(2)})`}${!up && !down ? ' · ' : ''}${down ? '' : `역배 안 떨어짐(${dogOpen.toFixed(2)} → ${dogNow.toFixed(2)})`}`
   return { line, fav, dog, favOpen, favNow, dogOpen, dogNow, ok: !!line && up && down, why }
 }
+
+// ─── 일정 '필터' (2026-12-06 사용자 요청) — 오픈 대비 정배 배당이 안 떨어짐(그대로·오름) & 역배 배당이 안 오름(그대로·떨어짐), 둘 다 그대로인 경기는 뺌
+// 구간은 역배 플핸 룰(`plusLineFor`) 그대로. 축구만.
+export function detectLine(open: { h: number; a: number }, now: { h: number; a: number }): 0.5 | 1.5 | 2.5 | null {
+  const favHome = now.h <= now.a
+  const favOpen = favHome ? open.h : open.a, favNow = favHome ? now.h : now.a
+  const dogOpen = favHome ? open.a : open.h, dogNow = favHome ? now.a : now.h
+  if (favNow < favOpen || dogNow > dogOpen) return null
+  if (favNow === favOpen && dogNow === dogOpen) return null
+  return plusLineFor(favNow, dogNow)
+}

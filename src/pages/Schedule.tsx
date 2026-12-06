@@ -4,6 +4,7 @@ import UpdateStatus from '../components/UpdateStatus'
 import LolRanking from '../components/LolRanking'
 import SoccerRulebook from '../components/SoccerRulebook'
 import SoccerPlusList from '../components/SoccerPlusList'
+import { detectLine } from '../lib/flowSignal'
 import type { BetPreset } from '../components/BetModePanel'
 import GameAnalysis from '../components/GameAnalysis'
 import { Activity, ClipboardCheck } from 'lucide-react'
@@ -64,6 +65,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
   const [showPlus, setShowPlus] = useState(false)   // 축구 역배 플핸 추천 (2026-12-05 사용자 룰)
   const [showPast, setShowPast] = useState(false)       // 지난 경기(시작했거나 끝난 경기, 지난 하루) — 맨 위에 접어 둠
   const [now, setNow] = useState(() => Date.now())
+  const [detect, setDetect] = useState(false)   // 일정 전체/필터 (2026-12-06 사용자 요청 — 필터 = 축구, 정배 안 떨어짐 & 역배 안 오름, 역배 플핸 룰 구간)
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t) }, [])   // 시작한 경기가 1분 안에 지난 경기로 넘어가게
 
   useEffect(() => {
@@ -101,7 +103,13 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
   const muted: React.CSSProperties = { color: 'var(--text-muted)', fontSize: 13 }
 
   // 경기 전만 목록에, 시작했거나 끝난 경기는 '지난 경기'로 (사용자 요청) — 지난 하루치만
-  const upcoming = items.filter(g => gameState(g, now) === 'pre')
+  const detectOf = (g: Item) => {
+    if (g.sport !== 'soccer') return null
+    const tr = oddsTrend(odds[g.id])
+    if (!tr || tr.last.home_odds == null || tr.last.away_odds == null || tr.baseH == null || tr.baseA == null) return null
+    return detectLine({ h: tr.baseH, a: tr.baseA }, { h: tr.last.home_odds, a: tr.last.away_odds })
+  }
+  const upcoming = items.filter(g => gameState(g, now) === 'pre' && (!detect || detectOf(g) != null))
   const past = items.filter(g => gameState(g, now) !== 'pre' && Date.parse(g.start) >= now - 24 * 3600000)
   let prevDate = ''
   const card = (g: Item) => {
@@ -139,6 +147,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
               <span style={{ fontWeight: 700, color: st === 'ended' ? 'var(--text-muted)' : 'var(--gold)' }}>{dayjs(g.start).format('HH:mm')}</span>
               <span style={{ color: 'var(--text-muted)' }}>{g.league}</span>
               {tr?.last.draw_odds != null && <span style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-num)' }}>무 {tr.last.draw_odds.toFixed(2)}</span>}
+              {detect && st === 'pre' && detectOf(g) != null && <span style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700 }}>역배 +{detectOf(g)}</span>}
               {st === 'ended' && <span style={{ marginLeft: 'auto', padding: '0 6px', borderRadius: 8, border: '1px solid var(--border)', color: 'var(--text-muted)' }}>종료</span>}
               {st === 'live' && <span style={{ marginLeft: 'auto', padding: '0 6px', borderRadius: 8, background: 'var(--gold-bg)', color: 'var(--gold)', fontWeight: 700 }}>● {g.status}</span>}
             </div>
@@ -176,8 +185,12 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     : sportDef.leagues.length === 0 ? <div style={muted}>아직 일정 연결 전입니다.</div>
     : items.length === 0 ? <div style={muted}>받아온 일정이 없습니다.</div>
     : <>
-      {pastBox}
-      {(prevDate = '', upcoming.length ? upcoming.map(card) : <div style={{ ...muted, padding: 6 }}>남은 경기가 없습니다.</div>)}
+      <div style={{ display: 'flex', gap: 4, marginBottom: 6 }}>
+        <button type="button" style={{ ...btn(!detect), flex: 1, padding: '5px 0' }} onClick={() => setDetect(false)}>전체</button>
+        <button type="button" style={{ ...btn(detect), flex: 1, padding: '5px 0' }} onClick={() => setDetect(true)} title="축구: 오픈 대비 정배 배당 그대로·오름 & 역배 배당 그대로·떨어짐 (둘 다 그대로는 제외) · 정배 1.90↑&역배 4.00 미만 / 1.40~1.79 / 1.10~1.39">필터</button>
+      </div>
+      {!detect && pastBox}
+      {(prevDate = '', upcoming.length ? upcoming.map(card) : <div style={{ ...muted, padding: 6 }}>{detect ? '필터에 맞는 경기가 없습니다.' : '남은 경기가 없습니다.'}</div>)}
     </>
 
   return (
