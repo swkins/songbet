@@ -5,6 +5,7 @@
 //  리그 id: NBA 487 · KBL 482 · WKBL 481 · V리그 남 4147 · 여 4146. 시작 전 경기만 (라이브 저장 안 함).
 //  NBA 팀 = 홈팀 이름 마지막 단어, 국내 팀 = ALIAS (한쪽만 맞으면 같은 시각 그 팀 경기가 하나일 때 연결, 로그 pn~). 소노 = 'Goyang Skygunners'.
 //  배구 = 'Regular' 묶음(승패·세트 핸디 = spread·세트 수 = total) + 'Points' 묶음 총득점(market 'pts_total').
+//  v13 (2026-12-06): 경기 시작 24시간 전부터만 받음 (오픈 = 24시간 전, 사용자 결정).
 //  odds_lines open_line = 그 경기 처음 받은 피나클 기준점 (모의베팅 '이동' 계산용).
 //  부르는 주기: public.run_collect_odds — 오늘·내일 남은 경기 있으면 10~20분 랜덤 (supabase/cron_pinnacle_only.sql).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
@@ -27,6 +28,7 @@ const PIN_KEY = 'CmX2KcMrXuFmNg6YFbmTxE0y9CIrOi0R'   // collect-soccer와 같은
 const PIN_URL = 'https://guest.api.arcadia.pinnacle.com/0.1'
 const PIN_LG: Record<string, number> = { NBA: 487, KBL: 482, WKBL: 481, 'V리그 남자': 4147, 'V리그 여자': 4146 }
 const PIN_H = { 'User-Agent': UA['User-Agent'], Accept: 'application/json', 'x-api-key': PIN_KEY, Referer: 'https://www.pinnacle.com/', Origin: 'https://www.pinnacle.com' }
+const OPEN_MS = 24 * 3600000   // 배당은 경기 시작 24시간 전부터만 저장
 const lastWord = (s: string) => (s ?? '').trim().split(/\s+/).pop()?.toLowerCase() ?? ''
 
 interface Game { id: string; start: string; home: string; away: string; date: string }
@@ -45,8 +47,8 @@ Deno.serve(async (req) => {
   const today = kstDate(Date.now()), tomorrow = kstDate(Date.now() + 86400000)
   const { data: rows } = await db.from('game_schedules').select('game_date, games').eq('league', league).in('game_date', [today, tomorrow])
   const games: Game[] = (rows ?? []).flatMap((r: any) => (r.games ?? []).map((g: any) => ({ id: g.id, start: g.start, home: g.home?.full || g.home?.name, away: g.away?.full || g.away?.name, date: r.game_date })))
-    .filter(g => Date.parse(g.start) > Date.now())
-  if (!games.length) return log('skipped', { message: '오늘·내일 남은 경기 없음' })
+    .filter(g => Date.parse(g.start) > Date.now() && Date.parse(g.start) - Date.now() <= OPEN_MS)   // 시작 24시간 전부터만 (2026-12-06 사용자 결정 — 오픈 = 24시간 전)
+  if (!games.length) return log('skipped', { message: '24시간 안 남은 경기 없음' })
   // 국내 피나클 — 다른 출처보다 먼저, 따로 저장 (2026-12-02 사용자 요청)
   let pinDom: Record<string, unknown> | null = null
   if (league !== 'NBA' && PIN_LG[league] && ALIAS[league]) {
@@ -62,7 +64,7 @@ Deno.serve(async (req) => {
         const pr = (mk: any, d: string) => mk?.prices?.find((x: any) => x.designation === d)
         for (const m of mus) {
           if (m.special || m.isLive || m.participants?.length !== 2) continue
-          const t = Date.parse(m.startTime); if (!(t > Date.now())) continue
+          const t = Date.parse(m.startTime); if (!(t > Date.now()) || t - Date.now() > OPEN_MS) continue
           const units = m.units ?? 'Regular'
           if (units !== 'Regular' && units !== 'Points') continue
           const nm = (a: string) => (m.participants.find((p: any) => p.alignment === a)?.name ?? '').replace(/\s*\(.*\)\s*$/, '')
@@ -116,7 +118,7 @@ Deno.serve(async (req) => {
           let pm = 0
           for (const m of mus) {
             if (m.parentId || m.special || m.isLive || m.participants?.length !== 2) continue
-            const t = Date.parse(m.startTime); if (!(t > Date.now())) continue
+            const t = Date.parse(m.startTime); if (!(t > Date.now()) || t - Date.now() > OPEN_MS) continue
             const ph = m.participants.find((p: any) => p.alignment === 'home'), pa = m.participants.find((p: any) => p.alignment === 'away'); if (!ph || !pa) continue
             const g = games.find(x => Math.abs(Date.parse(x.start) - t) < 30 * 60000 && lastWord(x.home) === lastWord(ph.name))
             if (!g) { unmatched.push(`pn:${pa.name} @ ${ph.name}`); continue }

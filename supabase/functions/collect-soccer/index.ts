@@ -1,3 +1,4 @@
+// v20 (2026-12-06): 피나클 배당은 경기 시작 24시간 전부터만 저장 (오픈 = 24시간 전, 사용자 결정)
 // 축구 일정·결과 + 피나클 배당 (2026-12-06 사용자 요청 — 일정·결과는 365Scores로 통일, 배당은 피나클만).
 // body: { league: 리그 관리 이름, mode?: 'results' | 'full' }
 // 리그마다 pg_cron 작업이 따로 부른다 (public.run_collect_soccer — 20~120분마다, 피나클 배당 흐름용) + 결과 확인 public.run_soccer_results (10분마다, 끝날 시간이 된 경기만).
@@ -265,6 +266,7 @@ Deno.serve(async (req) => {
   }
   if (mode === 'results') return log(s365?.s365blocked ? 'blocked' : got365 || fallback ? 'ok' : 'error', { ...(s365 ?? {}), fallback, counts: Object.fromEntries(Object.entries(byDate).map(([d, g]) => [d, g.length])), unmatched: [...unknown] })
 
+  const OPEN_H = 24
   // ── 피나클 → pin_matchups·pin_odds + odds_snapshots(승무패) + soccer_lines(핸디·오버/언더)
   const pin: Record<string, unknown> = {}
   let changed = 0, lines = 0
@@ -304,6 +306,8 @@ Deno.serve(async (req) => {
         }
         const row = { matchup_id: m.id, league, start_at: new Date(t).toISOString(), home: ph.name, away: pa.name, last_seen: nowIso }
         if (best) linked.push({ ...row, game_id: best.id }); else unlinked.push(row)
+        // 배당은 경기 시작 24시간 전부터만 (2026-12-06 사용자 결정 — 오픈 = 24시간 전, 그 전 배당은 안 받음; 경기 연결(pin_matchups)은 그대로)
+        if (!(t > now && t - now <= OPEN_H * 3600000)) continue
         const pre = best && !best.status && t > now && dateOf.has(best.id) && dateOf.get(best.id) !== yesterday
         for (const x of mks) {
           if (x.matchupId !== m.id || x.period !== 0) continue

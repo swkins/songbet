@@ -1,5 +1,5 @@
 -- 배당 흐름 모의베팅 (2026-12-05 사용자 요청 — 축구·농구·배구 모든 경기에 배당 흐름으로 따라가기·반대·과하면 반대 등 여러 방법을 계속 모의 베팅)
--- 시점 'h5' = 경기 시작 5시간 전 (그때까지 받은 피나클 기록만 씀). 오픈 = 우리가 처음 받은 피나클 기록.
+-- 시점 'h5' = 경기 시작 5시간 전 (그때까지 받은 피나클 기록만 씀). 오픈 = 경기 시작 24시간 전 마지막 피나클 기록 (2026-12-06 사용자 결정 — 그 전 기록이 없으면 처음 받은 기록).
 -- 같은 표 mock_bets·mock_strategies (방법 키 'fl_'), mock_bets.sport 칸 추가. 손익 = 1단위, 그 시점 피나클 배당.
 -- 흐름 크기 = 승패(축구는 승무패) 마진 뺀 확률 변화 (축구는 (홈 변화 − 원정 변화)/2) — 미세 0.5%p · 강함 2%p · 과함 5%p.
 --   승패 기록이 없으면 핸디 기준점 이동 × (농구 3%p/점 · 배구 10%p/세트) + 같은 기준점 배당 변화.
@@ -97,25 +97,33 @@ declare
   kl numeric := case when p_sport = 'volleyball' then 0.10 else 0.03 end;
   kt numeric := case when p_sport = 'volleyball' then 0.10 else 0.02 end;
   dp numeric; dt numeric; rec int := 0; prev numeric; x record; dog text; n0 int; n1 int; ctx jsonb;
+  -- 오픈 = 경기 시작 24시간 전 마지막 기록 (2026-12-06 사용자 결정), 그 전 기록이 없으면 처음 받은 기록
+  bt timestamptz := least(p_start - interval '24 hours', p_asof); os timestamptz; ot timestamptz; om timestamptz;
 begin
   select count(*) into n0 from public.mock_bets where game_id = p_gid and timing = 'h5';
-  select * into s0 from public.odds_lines where game_id = p_gid and source = 'pinnacle' and market = 'spread' and fetched_at <= p_asof order by fetched_at limit 1;
+  os := coalesce((select max(fetched_at) from public.odds_lines where game_id = p_gid and source = 'pinnacle' and market = 'spread' and fetched_at <= bt),
+                 (select min(fetched_at) from public.odds_lines where game_id = p_gid and source = 'pinnacle' and market = 'spread' and fetched_at <= p_asof));
+  ot := coalesce((select max(fetched_at) from public.odds_lines where game_id = p_gid and source = 'pinnacle' and market = 'total' and fetched_at <= bt),
+                 (select min(fetched_at) from public.odds_lines where game_id = p_gid and source = 'pinnacle' and market = 'total' and fetched_at <= p_asof));
+  om := coalesce((select max(fetched_at) from public.odds_snapshots where game_id = p_gid and source = 'pinnacle' and home_odds > 1 and fetched_at <= bt),
+                 (select min(fetched_at) from public.odds_snapshots where game_id = p_gid and source = 'pinnacle' and home_odds > 1 and fetched_at <= p_asof));
+  select * into s0 from public.odds_lines where game_id = p_gid and source = 'pinnacle' and market = 'spread' and fetched_at >= os and fetched_at <= p_asof order by fetched_at limit 1;
   select * into s1 from public.odds_lines where game_id = p_gid and source = 'pinnacle' and market = 'spread' and fetched_at <= p_asof order by fetched_at desc limit 1;
-  select * into t0 from public.odds_lines where game_id = p_gid and source = 'pinnacle' and market = 'total' and fetched_at <= p_asof order by fetched_at limit 1;
+  select * into t0 from public.odds_lines where game_id = p_gid and source = 'pinnacle' and market = 'total' and fetched_at >= ot and fetched_at <= p_asof order by fetched_at limit 1;
   select * into t1 from public.odds_lines where game_id = p_gid and source = 'pinnacle' and market = 'total' and fetched_at <= p_asof order by fetched_at desc limit 1;
-  select * into m0 from public.odds_snapshots where game_id = p_gid and source = 'pinnacle' and fetched_at <= p_asof and home_odds > 1 order by fetched_at limit 1;
+  select * into m0 from public.odds_snapshots where game_id = p_gid and source = 'pinnacle' and fetched_at >= om and fetched_at <= p_asof and home_odds > 1 order by fetched_at limit 1;
   select * into m1 from public.odds_snapshots where game_id = p_gid and source = 'pinnacle' and fetched_at <= p_asof and home_odds > 1 order by fetched_at desc limit 1;
   if s1.id is null and t1.id is null then return 0; end if;
   if m0.id is not null then
     dp := public.fl_nv(m1.home_odds, m1.away_odds) - public.fl_nv(m0.home_odds, m0.away_odds);
     for x in select public.fl_nv(home_odds, away_odds) p from public.odds_snapshots
-             where game_id = p_gid and source = 'pinnacle' and fetched_at <= p_asof and home_odds > 1 order by fetched_at loop
+             where game_id = p_gid and source = 'pinnacle' and fetched_at >= om and fetched_at <= p_asof and home_odds > 1 order by fetched_at loop
       if prev is not null and abs(x.p - prev) >= 0.001 then rec := sign(x.p - prev); end if; prev := x.p;
     end loop;
   elsif s0.id is not null then
     dp := -(s1.line - s0.line) * kl + case when s1.line = s0.line then public.fl_nv(s1.home_odds, s1.away_odds) - public.fl_nv(s0.home_odds, s0.away_odds) else 0 end;
     for x in select -line * kl + public.fl_nv(home_odds, away_odds) p from public.odds_lines
-             where game_id = p_gid and source = 'pinnacle' and market = 'spread' and fetched_at <= p_asof order by fetched_at loop
+             where game_id = p_gid and source = 'pinnacle' and market = 'spread' and fetched_at >= os and fetched_at <= p_asof order by fetched_at loop
       if prev is not null and abs(x.p - prev) >= 0.001 then rec := sign(x.p - prev); end if; prev := x.p;
     end loop;
   end if;
@@ -138,18 +146,24 @@ declare
   mid bigint; a0 record; a1 record; h0 numeric; d0 numeric; w0 numeric; h1 numeric; d1 numeric; w1 numeric;
   dp numeric; ddraw numeric; dt numeric; rec int := 0; prev numeric; x record; ml record; tl0 record; tl1 record;
   fav text; dog text; favo numeric; L numeric; pr record; n0 int; n1 int; ctx jsonb;
+  -- 오픈 = 경기 시작 24시간 전 마지막 기록 (2026-12-06 사용자 결정), 그 전 기록이 없으면 처음 받은 기록
+  bt timestamptz := least(p_start - interval '24 hours', p_asof); oa timestamptz; ot timestamptz;
 begin
   select matchup_id into mid from public.pin_matchups where game_id = p_gid order by last_seen desc limit 1;
   if mid is null then return 0; end if;
   select count(*) into n0 from public.mock_bets where game_id = p_gid and timing = 'h5';
-  select p1, p2, p3 into a0 from public.pin_odds where matchup_id = mid and market = 'ml' and fetched_at <= p_asof and p1 > 1 and p2 > 1 and p3 > 1 order by fetched_at limit 1;
+  oa := coalesce((select max(fetched_at) from public.pin_odds where matchup_id = mid and market = 'ml' and p1 > 1 and p2 > 1 and p3 > 1 and fetched_at <= bt),
+                 (select min(fetched_at) from public.pin_odds where matchup_id = mid and market = 'ml' and p1 > 1 and p2 > 1 and p3 > 1 and fetched_at <= p_asof));
+  ot := coalesce((select max(fetched_at) from public.pin_odds where matchup_id = mid and market = 'total' and line = 2.5 and p1 > 1 and p3 > 1 and fetched_at <= bt),
+                 (select min(fetched_at) from public.pin_odds where matchup_id = mid and market = 'total' and line = 2.5 and p1 > 1 and p3 > 1 and fetched_at <= p_asof));
+  select p1, p2, p3 into a0 from public.pin_odds where matchup_id = mid and market = 'ml' and fetched_at >= oa and fetched_at <= p_asof and p1 > 1 and p2 > 1 and p3 > 1 order by fetched_at limit 1;
   select p1, p2, p3 into a1 from public.pin_odds where matchup_id = mid and market = 'ml' and fetched_at <= p_asof and p1 > 1 and p2 > 1 and p3 > 1 order by fetched_at desc limit 1;
   if a1 is null then return 0; end if;
   h0 := (1 / a0.p1) / (1 / a0.p1 + 1 / a0.p2 + 1 / a0.p3); d0 := (1 / a0.p2) / (1 / a0.p1 + 1 / a0.p2 + 1 / a0.p3); w0 := 1 - h0 - d0;
   h1 := (1 / a1.p1) / (1 / a1.p1 + 1 / a1.p2 + 1 / a1.p3); d1 := (1 / a1.p2) / (1 / a1.p1 + 1 / a1.p2 + 1 / a1.p3); w1 := 1 - h1 - d1;
   dp := ((h1 - h0) - (w1 - w0)) / 2; ddraw := d1 - d0;
   for x in select ((1 / p1) - (1 / p3)) / (1 / p1 + 1 / p2 + 1 / p3) p from public.pin_odds
-           where matchup_id = mid and market = 'ml' and fetched_at <= p_asof and p1 > 1 and p2 > 1 and p3 > 1 order by fetched_at loop
+           where matchup_id = mid and market = 'ml' and fetched_at >= oa and fetched_at <= p_asof and p1 > 1 and p2 > 1 and p3 > 1 order by fetched_at loop
     if prev is not null and abs(x.p - prev) >= 0.002 then rec := sign(x.p - prev); end if; prev := x.p;
   end loop;
   -- 주력 아시안 핸디: 이틀 안 기록 중 기준점마다 마지막 줄, 양쪽 배당이 가장 비슷한 것
@@ -158,7 +172,7 @@ begin
     where matchup_id = mid and market = 'spread' and fetched_at <= p_asof and fetched_at > p_asof - interval '2 days' and p1 > 1 and p3 > 1
     order by line, fetched_at desc) z order by abs(p1 - p3) limit 1;
   -- 2.5 오버
-  select p1, p3 into tl0 from public.pin_odds where matchup_id = mid and market = 'total' and line = 2.5 and fetched_at <= p_asof and p1 > 1 and p3 > 1 order by fetched_at limit 1;
+  select p1, p3 into tl0 from public.pin_odds where matchup_id = mid and market = 'total' and line = 2.5 and fetched_at >= ot and fetched_at <= p_asof and p1 > 1 and p3 > 1 order by fetched_at limit 1;
   select p1, p3 into tl1 from public.pin_odds where matchup_id = mid and market = 'total' and line = 2.5 and fetched_at <= p_asof and p1 > 1 and p3 > 1 order by fetched_at desc limit 1;
   if tl0 is not null then dt := public.fl_nv(tl1.p1, tl1.p3) - public.fl_nv(tl0.p1, tl0.p3); end if;
   fav := case when a1.p1 <= a1.p3 then 'home' else 'away' end; dog := public.fl_opp(fav);
