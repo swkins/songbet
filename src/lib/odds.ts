@@ -23,7 +23,38 @@ export async function loadOdds(fromDate: string): Promise<Record<string, OddsSna
     const s = { ...r, home_odds: num(r.home_odds), away_odds: num(r.away_odds), open_home: num(r.open_home), open_away: num(r.open_away), draw_odds: num(r.draw_odds), open_draw: num(r.open_draw), home_tickets: num(r.home_tickets) }
     ;(out[r.game_id] ??= []).push(s)
   }
+  await addPinOpen(out).catch(() => {})
   return out
+}
+
+/** 축구 피나클 진짜 오픈 (2026-12-06 — 몬테디오 야마가타: odds_snapshots 피나클은 오늘·내일 경기만 저장해서 첫 기록이 12/4 3.27이었지만
+ *  pin_odds 첫 기록은 11/29 2.99 — 오픈 대비 오른 배당이 떨어진 것으로 나왔다). pin_odds 승무패(ml) 첫 줄이 더 이르면 맨 앞에 넣는다. */
+async function addPinOpen(out: Record<string, OddsSnap[]>) {
+  const ids = Object.keys(out).filter(k => out[k].some(r => r.source === 'pinnacle'))
+  const byMu = new Map<number, string>()
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data } = await supabase.from('pin_matchups').select('matchup_id,game_id').in('game_id', ids.slice(i, i + 150))
+    for (const m of (data ?? []) as { matchup_id: number; game_id: string }[]) byMu.set(m.matchup_id, m.game_id)
+  }
+  const mus = [...byMu.keys()]
+  const first = new Map<string, { p1: number; p2: number | null; p3: number; fetched_at: string }>()
+  for (let i = 0; i < mus.length; i += 150) {
+    for (let from = 0; ; from += 1000) {
+      const { data } = await supabase.from('pin_odds').select('matchup_id,p1,p2,p3,fetched_at').eq('market', 'ml')
+        .in('matchup_id', mus.slice(i, i + 150)).order('fetched_at').range(from, from + 999)
+      for (const r of (data ?? []) as { matchup_id: number; p1: number; p2: number | null; p3: number; fetched_at: string }[]) {
+        const g = byMu.get(r.matchup_id)!
+        const f = first.get(g)
+        if (!f || r.fetched_at < f.fetched_at) first.set(g, r)
+      }
+      if (!data || data.length < 1000) break
+    }
+  }
+  for (const [g, f] of first) {
+    const list = out[g], pin0 = list.find(r => r.source === 'pinnacle')!
+    if (f.fetched_at >= pin0.fetched_at || f.p1 == null || f.p3 == null) continue
+    list.unshift({ ...pin0, id: -1, fetched_at: f.fetched_at, home_odds: num(f.p1), draw_odds: num(f.p2), away_odds: num(f.p3), open_home: null, open_away: null, open_draw: null, home_tickets: null })
+  }
 }
 const num = (v: unknown) => (v == null ? null : Number(v))
 
