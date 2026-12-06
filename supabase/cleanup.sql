@@ -22,14 +22,28 @@ begin
   delete from public.player_status where game_date < current_date - 2;                       get diagnostics n = row_count; r := r || jsonb_build_object('player_status', n);
   delete from public.game_news where game_date < current_date - 30;                          get diagnostics n = row_count; r := r || jsonb_build_object('game_news', n);
   delete from public.player_ratings where game_date < current_date - 400;                    get diagnostics n = row_count; r := r || jsonb_build_object('player_ratings', n);
+  -- 축구 피나클 배당(pin_odds, 2026-12-06 사용자 요청 — 하루 약 0.5MB라 1년이면 200MB): 시작 14일 지난 경기는
+  -- 배당 종류·기준점마다 처음 값 · 시작 5시간 전 마지막 값(모의베팅 h5 시점) · 시작 전 마지막 값(마감)만 남긴다.
+  delete from public.pin_odds o using public.pin_matchups m
+   where o.matchup_id = m.matchup_id and m.start_at < now() - interval '14 days'
+     and o.id not in (
+       select x.id from (
+         select q.id,
+                row_number() over (partition by q.matchup_id, q.market, q.line, q.alt order by q.fetched_at) rn_first,
+                row_number() over (partition by q.matchup_id, q.market, q.line, q.alt, (q.fetched_at <= m2.start_at) order by q.fetched_at desc) rn_close,
+                (q.fetched_at <= m2.start_at) pre,
+                row_number() over (partition by q.matchup_id, q.market, q.line, q.alt, (q.fetched_at <= m2.start_at - interval '5 hours') order by q.fetched_at desc) rn_h5,
+                (q.fetched_at <= m2.start_at - interval '5 hours') pre5
+           from public.pin_odds q join public.pin_matchups m2 on m2.matchup_id = q.matchup_id
+          where m2.start_at < now() - interval '14 days') x
+        where x.rn_first = 1 or (x.pre and x.rn_close = 1) or (x.pre5 and x.rn_h5 = 1));
+                                                                                              get diagnostics n = row_count; r := r || jsonb_build_object('pin_odds', n);
+  -- 모의베팅(mock_bets)은 지우지 않는다 (2026-12-06 사용자 — 최대한 쌓아서 결과를 보고 나서 지운다, 하루 약 0.4MB)
   -- 선수 경기 기록(player_game_stats)·배구 경기 결과(vb_games)·예측은 지우지 않는다 (사용자 — 배구 등 기록을 쌓고 싶다. 한 시즌 약 6~10MB)
   return r;
 end $$;
 revoke all on function public.cleanup_daily() from public, anon, authenticated;
 select cron.schedule('cleanup-daily', '47 19 * * *', 'select public.cleanup_daily()');
-
--- 확인용으로 만들었던 임시 표
-drop table if exists public.tmp_probe;
 
 -- 지금 한 번 돌려 보기
 select public.cleanup_daily();
