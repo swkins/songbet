@@ -7,7 +7,7 @@
 //  배구 = 'Regular' 묶음(승패·세트 핸디 = spread·세트 수 = total) + 'Points' 묶음 총득점(market 'pts_total').
 //  v13 (2026-12-06): 경기 시작 24시간 전부터만 받음 (오픈 = 24시간 전, 사용자 결정).
 //  odds_lines open_line = 그 경기 처음 받은 피나클 기준점 (모의베팅 '이동' 계산용).
-//  부르는 주기: public.run_collect_odds — 오늘·내일 남은 경기 있으면 10~20분 랜덤 (supabase/cron_pinnacle_only.sql).
+//  부르는 주기: public.run_collect_odds — 시작 24시간 안 경기 있으면 20~40분 랜덤 (supabase/cron_20_40.sql).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36' }
