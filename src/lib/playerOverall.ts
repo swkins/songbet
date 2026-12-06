@@ -27,7 +27,8 @@ export interface Avail {
 // 배구 2026-12-03: 공격 효율 + 예전 시즌 이어받기 (그날 18:05 KST 저장분은 예전 방식) · WKBL 2026-12-03: 36분당 게임스코어
 // 2026-12-03 13:45 UTC: 국내 리그 체급 눈금을 평균 62·표준편차 12점(85 위 완만, 99 상한)으로 바꿈 — 그 전 저장값과는 비교 안 함
 // 배구 2026-12-06 06:10 UTC: 포지션을 시즌 기록으로 추정 + 능력별 무게 = 시도 수 비중
-const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-06T06:10:00Z', VLEAGUE_W: '2026-12-06T06:10:00Z', KBL: '2026-12-03T13:45:00Z', WKBL: '2026-12-03T13:45:00Z' }
+// KBL·WKBL 2026-12-06 06:30 UTC: 지난 시즌 기록 이어받기
+const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-06T06:10:00Z', VLEAGUE_W: '2026-12-06T06:10:00Z', KBL: '2026-12-06T06:30:00Z', WKBL: '2026-12-06T06:30:00Z' }
 
 export interface PlayerOv {
   id: string; name: string; nameEn: string; gp: number; min: number | null
@@ -116,6 +117,7 @@ interface StatusRow { team: string; player_name: string; player_id: string | nul
 interface InjRow { player_id: string; player_name: string; team: string; status: string | null; short_comment: string | null; return_date: string | null; fetched_at: string }
 interface LeagueData { cur: SeasonRow[]; prev: BaseRow[]; recent: Map<string, RecentRow>; poolCur: number[]; poolPrev: number[]; poolForm?: number[]; names: Record<string, string>; teams: Map<string, TeamStats>; pos: Map<string, { position: string | null; kind: string | null }>; kinds: Map<string, string>; prior: Map<string, number>; at: number
   vbSample?: Map<string, { cur: number; hist: number }>
+  carry?: Map<string, number>   // KBL·WKBL 지난 시즌 이어받은 선수 → 지난 시즌 경기 수
   epm?: { byName: Map<string, EpmRow>; pool: number[]; ref?: { asOf: string; byName: Map<string, number>; pool: number[] } } }
 
 const cache = new Map<string, LeagueData>()
@@ -201,11 +203,41 @@ async function loadLeague(code: string): Promise<LeagueData> {
   // WKBL 체급 = 36분당 게임스코어 (2026-12-03 사용자 요청 — 많이 뛴 선수가 유리하지 않게; scripts/kbl_tier_backtest.py:
   //  경기당 → 36분당(출전 200분만큼 리그 평균 쪽으로 당김) 레이팅+전력 MAE 10.05 → 9.84, 2025-26 뒷절반·2026-27 둘 다 나아짐.
   //  KBL은 경기당이 가장 정확해서 그대로 — 36분당·효율(트루 슈팅%·분당 기록) 균형 점수 모두 나빠짐)
+  // KBL·WKBL 지난 시즌 이어받기 (2026-12-06 사용자 요청 — V리그처럼): 이 리그 지난 시즌(player_base) 기록이 있는 선수는
+  //  출발점 = 지난 시즌 값(리그 평균 쪽으로 KBL 3경기·WKBL 200분 당김), 이번 시즌 기록이 쌓이면 그쪽으로 — KBL 3경기분, WKBL 400분 무게.
+  //  없는 선수(새 용병·신인)는 예전처럼 같은 구분 평균에서 출발. 2026-27 선수 다음 경기 게임스코어 오차: KBL 4.56 → 4.14 · WKBL 3.17 → 3.04
+  //  (시즌 초 5경기 미만 KBL 5.04 → 4.27). 팀 점수차로는 표본이 작아 차이 판단 안 됨. player_base manual_base는 국내에선 안 씀.
+  const carry = new Map<string, number>()
+  const prevKB = new Map<string, { gp: number; min: number; gmsc: number }>()
+  if (code === 'KBL' || code === 'WKBL') for (const r of (b.data ?? []) as BaseRow[]) {
+    const g = num(r.gmsc), m = num(r.min)
+    if (g != null && m != null && m > 0 && r.gp > 0) prevKB.set(r.player_id, { gp: r.gp, min: m, gmsc: g })
+  }
+  const pv = [...prevKB.values()]
+  if (code === 'KBL' && pv.length) {
+    const mu = pv.reduce((x, r) => x + r.gmsc * r.gp, 0) / pv.reduce((x, r) => x + r.gp, 0)
+    curRows = curRows.map(r => {
+      const p = prevKB.get(r.player_id); if (!p || r.gmsc == null) return r
+      carry.set(r.player_id, p.gp)
+      const pri = (p.gmsc * p.gp + mu * 3) / (p.gp + 3)
+      return { ...r, gmsc: (r.gmsc * r.gp + pri * 3) / (r.gp + 3) }
+    })
+  }
   if (code === 'WKBL') {
     const ok = curRows.filter(r => r.gmsc != null && (r.min ?? 0) > 0 && r.gp > 0)
     const T = ok.reduce((x, r) => x + r.min! * r.gp, 0), G = ok.reduce((x, r) => x + r.gmsc! * r.gp, 0)
     const avg36 = T ? G / T * 36 : 0
-    curRows = curRows.map(r => r.gmsc == null || !r.min || !r.gp ? r : { ...r, gmsc: (r.gmsc * r.gp / (r.min * r.gp) * 36 * r.min * r.gp + avg36 * 200) / (r.min * r.gp + 200) })
+    const pT = pv.reduce((x, r) => x + r.min * r.gp, 0)
+    const pAvg36 = pT ? pv.reduce((x, r) => x + r.gmsc * r.gp, 0) / pT * 36 : avg36
+    curRows = curRows.map(r => {
+      if (r.gmsc == null || !r.min || !r.gp) return r
+      const gs36 = r.gmsc * r.gp * 36, mins = r.min * r.gp
+      const p = prevKB.get(r.player_id)
+      if (!p) return { ...r, gmsc: (gs36 + avg36 * 200) / (mins + 200) }
+      carry.set(r.player_id, p.gp)
+      const pri = (p.gmsc * p.gp * 36 + pAvg36 * 200) / (p.min * p.gp + 200)
+      return { ...r, gmsc: (gs36 + pri * 400) / (mins + 400) }
+    })
   }
   // 배구는 지난 시즌 체급을 안 섞는다 (2026-11-25 사용자 요청 — 기존 용병은 작년 기록 덕에 높고 새 용병은 평균에서 출발해 불리했다):
   //  이번 시즌 균형 점수만 (v_vb_tier가 세트 적으면 포지션 평균 쪽으로 당김). player_base의 배구 2025-26 줄은 남아 있지만 안 읽는다.
@@ -267,7 +299,7 @@ async function loadLeague(code: string): Promise<LeagueData> {
     // 포지션 = 이번 시즌 기록으로 추정한 것 (v_vb_tier, 2026-12-06 — 체급도 이 포지션으로 매겨서 팀 주전 슬롯·표시도 같게). 기록 없는 선수만 KOVO 명단 포지션
     for (const r of vrows) if (r.pos) pos.set(r.player_id, { position: r.pos, kind: pos.get(r.player_id)?.kind ?? null })
   }
-  const d = { cur: curRows, prev: prevRows, recent, poolCur, poolPrev, poolForm, names, teams, pos, kinds, prior, epm, vbSample, at: Date.now() }
+  const d = { cur: curRows, prev: prevRows, recent, poolCur, poolPrev, poolForm, names, teams, pos, kinds, prior, epm, vbSample, carry, at: Date.now() }
   cache.set(code, d)
   return d
 }
@@ -431,6 +463,9 @@ export async function loadGameOverall(league: string, gameDate: string, home: Sc
         w = lastScore == null ? 1 : curScore == null ? 0 : n / (n + 15)
         base = newcomer ? (newcomer.n ? Math.round(((curScore ?? 0) * newcomer.n + newcomer.prior * (kind ? 6 : 3)) / (newcomer.n + (kind ? 6 : 3))) : newcomer.prior)
           : curScore == null && lastScore == null ? null : Math.round((curScore ?? 0) * w + (lastScore ?? 0) * (1 - w))
+      } else if (curScore != null && !vb && d.carry?.has(r.player_id)) {
+        // 지난 시즌 이어받음 (KBL·WKBL) — 이미 loadLeague에서 지난 시즌 쪽으로 섞음, 구분 평균 당김 없음
+        shrinkNote = `지난 시즌 ${d.carry.get(r.player_id)}경기 기록 이어받음`
       } else if (curScore != null && !vb) {
         const k = kind ?? '국내'
         const pr = d.prior.get(k) ?? (kind === '외국인' ? 80 : kind ? 68 : 55)
