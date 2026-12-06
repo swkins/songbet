@@ -1,6 +1,7 @@
 // ─── 승패 배당 시간대별 기록 (Supabase odds_snapshots) — 분석 탭 일정 옆·오른쪽 변동표 ─────
 // NBA = Action Network 9개 북 평균(오픈·홈 티켓% 포함), 국내 = BetExplorer 평균배당, 축구 = ESPN · DraftKings 승무패(오픈 포함), K리그·J2 = BetExplorer 승무패. 홈/원정은 일정 기준.
 import { supabase } from './supabase'
+import { openCut } from './fairOdds'
 
 export interface OddsSnap {
   id: number; fetched_at: string; league: string; game_date: string; game_id: string; source: string
@@ -27,33 +28,40 @@ export async function loadOdds(fromDate: string): Promise<Record<string, OddsSna
   return out
 }
 
-/** 축구 피나클 진짜 오픈 (2026-12-06 — 몬테디오 야마가타: odds_snapshots 피나클은 오늘·내일 경기만 저장해서 첫 기록이 12/4 3.27이었지만
- *  pin_odds 첫 기록은 11/29 2.99 — 오픈 대비 오른 배당이 떨어진 것으로 나왔다). pin_odds 승무패(ml) 첫 줄이 더 이르면 맨 앞에 넣는다. */
+/** 축구 오픈 = 경기 시작 24시간 전 피나클 배당 (2026-12-06 사용자 결정 — 그 전 배당은 안 보고 그때부터 돈 흐름 추적; 예전엔 pin_odds 첫 줄).
+ *  odds_snapshots 피나클은 오늘·내일 경기만 저장돼서 24시간 전 값은 pin_odds 승무패에서 가져온다 (fairOdds `cutRows`와 같은 기준). */
 async function addPinOpen(out: Record<string, OddsSnap[]>) {
   const ids = Object.keys(out).filter(k => out[k].some(r => r.source === 'pinnacle'))
-  const byMu = new Map<number, string>()
+  const byMu = new Map<number, { game_id: string; start_at: string }>()
   for (let i = 0; i < ids.length; i += 150) {
-    const { data } = await supabase.from('pin_matchups').select('matchup_id,game_id').in('game_id', ids.slice(i, i + 150))
-    for (const m of (data ?? []) as { matchup_id: number; game_id: string }[]) byMu.set(m.matchup_id, m.game_id)
+    const { data } = await supabase.from('pin_matchups').select('matchup_id,game_id,start_at').in('game_id', ids.slice(i, i + 150))
+    for (const m of (data ?? []) as { matchup_id: number; game_id: string; start_at: string }[]) byMu.set(m.matchup_id, m)
   }
   const mus = [...byMu.keys()]
-  const first = new Map<string, { p1: number; p2: number | null; p3: number; fetched_at: string }>()
+  const pinRows = new Map<string, { p1: number; p2: number | null; p3: number; fetched_at: string }[]>()
   for (let i = 0; i < mus.length; i += 150) {
     for (let from = 0; ; from += 1000) {
       const { data } = await supabase.from('pin_odds').select('matchup_id,p1,p2,p3,fetched_at').eq('market', 'ml')
         .in('matchup_id', mus.slice(i, i + 150)).order('fetched_at').range(from, from + 999)
       for (const r of (data ?? []) as { matchup_id: number; p1: number; p2: number | null; p3: number; fetched_at: string }[]) {
-        const g = byMu.get(r.matchup_id)!
-        const f = first.get(g)
-        if (!f || r.fetched_at < f.fetched_at) first.set(g, r)
+        const g = byMu.get(r.matchup_id)!.game_id
+        ;(pinRows.get(g) ?? pinRows.set(g, []).get(g)!).push(r)
       }
       if (!data || data.length < 1000) break
     }
   }
-  for (const [g, f] of first) {
-    const list = out[g], pin0 = list.find(r => r.source === 'pinnacle')!
-    if (f.fetched_at >= pin0.fetched_at || f.p1 == null || f.p3 == null) continue
-    list.unshift({ ...pin0, id: -1, fetched_at: f.fetched_at, home_odds: num(f.p1), draw_odds: num(f.p2), away_odds: num(f.p3), open_home: null, open_away: null, open_draw: null, home_tickets: null })
+  const startOf = new Map([...byMu.values()].map(m => [m.game_id, m.start_at]))
+  for (const g of ids) {
+    const st = startOf.get(g); if (!st) continue
+    const cut = openCut(st), list = out[g]
+    const pins = list.filter(r => r.source === 'pinnacle'), others = list.filter(r => r.source !== 'pinnacle')
+    if (Date.now() < Date.parse(cut)) { out[g] = [...others, pins[pins.length - 1]]; continue }   // 아직 24시간 전 전 — 흐름 없음
+    let base: { p1: number; p2: number | null; p3: number } | null = null
+    for (const r of pinRows.get(g) ?? []) if (r.fetched_at <= cut && r.p1 != null && r.p3 != null) base = r
+    const after = pins.filter(r => r.fetched_at > cut)
+    if (!base) { out[g] = [...others, ...pins]; continue }   // 24시간 전 안에서 처음 받은 경기 — 첫 기록이 오픈
+    const tmpl = after[0] ?? pins[pins.length - 1]
+    out[g] = [...others, { ...tmpl, id: -1, fetched_at: cut, home_odds: num(base.p1), draw_odds: num(base.p2), away_odds: num(base.p3), open_home: null, open_away: null, open_draw: null, home_tickets: null }, ...after]
   }
 }
 const num = (v: unknown) => (v == null ? null : Number(v))

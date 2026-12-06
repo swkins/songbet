@@ -16,6 +16,29 @@ export interface PinFair {
   history: { t: string; h: number; d: number; a: number; ph: number; pd: number; pa: number }[]
   /** 핸디·언오버 기준점별 흐름 (키 'spread|-0.5' · 'total|2.5', 오래된 것 → 최신) — a = 홈/오버, b = 원정/언더, pa·pb = 마진 뺀 확률 (2026-12-03 사용자 요청) */
   lineHist: Record<string, { t: string; a: number; b: number; pa: number; pb: number }[]>
+  /** 오픈 기준 시각 = 경기 시작 24시간 전 (2026-12-06 사용자 결정) · beforeOpen = 아직 그 전이라 흐름 없음 */
+  openAt?: string; beforeOpen?: boolean
+}
+
+/** 축구 오픈 = 경기 시작 24시간 전 (2026-12-06 사용자 결정 — 그 전 배당은 한도가 낮은 대략 값이라 안 봄, 그때부터 돈 흐름을 추적).
+ *  기준점(시장·라인)마다 그 시각 직전 마지막 배당 = 오픈(시각은 24시간 전으로 표시), 그 뒤 기록만 남김.
+ *  24시간 전 전에 받은 기록이 없으면 첫 기록이 오픈. 아직 24시간 전이 안 됐으면 마지막 배당 하나만(흐름 없음). */
+export const OPEN_BEFORE_H = 24
+export function openCut(startAt: string): string { return new Date(Date.parse(startAt) - OPEN_BEFORE_H * 3600000).toISOString() }
+export function cutRows<T extends { fetched_at: string }>(rows: T[], keyOf: (r: T) => string, startAt: string, now = Date.now()): T[] {
+  const cut = openCut(startAt), before = now < Date.parse(cut)
+  const groups = new Map<string, T[]>()
+  for (const r of rows) { const k = keyOf(r); (groups.get(k) ?? groups.set(k, []).get(k)!).push(r) }
+  const out: T[] = []
+  for (const g of groups.values()) {
+    g.sort((a, b) => a.fetched_at.localeCompare(b.fetched_at))
+    if (before) { out.push(g[g.length - 1]); continue }
+    let i = -1
+    for (let j = 0; j < g.length; j++) if (g[j].fetched_at <= cut) i = j
+    if (i < 0) { out.push(...g); continue }
+    out.push({ ...g[i], fetched_at: cut }, ...g.slice(i + 1))
+  }
+  return out.sort((a, b) => a.fetched_at.localeCompare(b.fetched_at))
 }
 
 /** 파워 방식 마진 제거: Σ (1/o)^k = 1 이 되는 k를 찾아 p = (1/o)^k */
@@ -86,7 +109,13 @@ export async function loadPinFair(gameIds: string[]): Promise<Record<string, Pin
     const g = grouped.get(m.game_id) ?? []; g.push(r); grouped.set(m.game_id, g)
   }
   const out: Record<string, PinFair> = {}
-  for (const [g, rs] of grouped) { const f = build(rs); if (f) out[g] = f }
+  const startOf = new Map([...byMu.values()].map(m => [m.game_id, m.start_at]))
+  for (const [g, rs0] of grouped) {
+    const st = startOf.get(g)!
+    const rs = cutRows(rs0, r => `${r.market}|${key(r.line)}`, st)
+    const f = build(rs)
+    if (f) out[g] = { ...f, openAt: openCut(st), beforeOpen: Date.now() < Date.parse(openCut(st)) }
+  }
   return out
 }
 

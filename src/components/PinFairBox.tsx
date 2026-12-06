@@ -84,7 +84,7 @@ function LineFlow({ title, f, market, keys, def, chip, aName, bName, first }: {
         ))}
       </div>
       <div style={{ fontSize: 11, marginBottom: 4 }}>
-        {dayjs(o.t).format('M/D HH:mm')} 처음 받음 · 바뀐 횟수 {hs.length - 1}번 · {aName(l)}{' '}
+        {openText(f, o.t)} · 바뀐 횟수 {hs.length - 1}번 · {aName(l)}{' '}
         <b style={{ color: col(d) }}>{(o.pa * 100).toFixed(1)}% → {(n.pa * 100).toFixed(1)}% ({pp(d)})</b>
         {Math.abs(d) >= 0.005 && <span style={{ color: 'var(--text-secondary)' }}> — 돈이 <b>{d > 0 ? aName(l) : bName(l)}</b> 쪽으로</span>}
       </div>
@@ -107,7 +107,7 @@ function LineFlow({ title, f, market, keys, def, chip, aName, bName, first }: {
                   <td style={{ ...td, textAlign: 'left', fontFamily: 'var(--font-body)' }}>{i === 0 ? '지금 · ' : ''}{dayjs(r.t).format('M/D HH:mm')}</td>
                   <OddCell v={r.a} prev={prev?.a} style={td} />
                   <OddCell v={r.b} prev={prev?.b} style={td} />
-                  <td style={{ ...td, textAlign: 'center', color: col(ch) }}>{prev ? pp(ch) : '처음'}{big ? ' ⚡' : ''}</td>
+                  <td style={{ ...td, textAlign: 'center', color: col(ch) }}>{prev ? pp(ch) : '오픈'}{big ? ' ⚡' : ''}</td>
                 </tr>
               )
             })}
@@ -116,6 +116,12 @@ function LineFlow({ title, f, market, keys, def, chip, aName, bName, first }: {
       </div>
     </>
   )
+}
+
+// 오픈 = 경기 시작 24시간 전 (2026-12-06 사용자 결정, fairOdds `cutRows`)
+function openText(f: PinFair, t: string): string {
+  if (f.beforeOpen && f.openAt) return `아직 오픈 전 — ${dayjs(f.openAt).format('M/D HH:mm')}(시작 24시간 전)부터 추적`
+  return t === f.openAt ? `${dayjs(t).format('M/D HH:mm')} 오픈 (시작 24시간 전)` : `${dayjs(t).format('M/D HH:mm')} 오픈 (처음 받은 값 — 24시간 안에 올라온 경기)`
 }
 
 // 배당 흐름 (2026-11-28 사용자 요청): 피나클 승무패가 바뀐 기록 — 맨 위 = 지금, 오픈 대비 확률 변화, 한 번에 2%p 이상 움직인 줄은 강조
@@ -141,7 +147,7 @@ function OddsFlow({ f, H, A }: { f: PinFair; H: string; A: string }) {
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
         <span style={{ fontSize: 12, fontWeight: 800 }}>승무패 흐름</span>
         <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-          {dayjs(o.t).format('M/D HH:mm')} 처음 받음 · 바뀐 횟수 {hs.length - 1}번
+          {openText(f, o.t)} · 바뀐 횟수 {hs.length - 1}번
         </span>
       </div>
       <div style={{ fontSize: 11, marginBottom: 4 }}>
