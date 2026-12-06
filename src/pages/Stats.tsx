@@ -1934,7 +1934,7 @@ function SportPanel({ bets, sport, onDeleteRequest, onDeleteTargetRequest, leagu
   )
 }
 
-// 통계 리셋 기준일 (2026-12-06 사용자 요청) — 이 날짜(bet_date) 이전 베팅은 통계에서 안 보임, 데이터는 그대로
+// 축구 통계 리셋 기준일 (2026-12-06 사용자 요청) — 이 날짜(bet_date) 이전 축구 베팅은 통계에서 안 보임 (다른 종목은 그대로), 데이터는 그대로
 const STATS_FROM = '2026-12-05'
 
 export default function Stats() {
@@ -2163,9 +2163,9 @@ export default function Stats() {
   })
   // "최근 합류" 목록에서 삭제(통계 제외)한 베팅은 모든 통계 집계에서 뺀다.
   // 모의베팅도 실제 통계에서는 전부 빼고 "모의" 탭에서만 따로 집계한다.
-  const mockAll: Bet[] = allBets.filter(b => !b.stats_excluded && b.is_mock && b.bet_date >= STATS_FROM)
+  const mockAll: Bet[] = allBets.filter(b => !b.stats_excluded && b.is_mock && (b.sport !== 'soccer' || b.bet_date >= STATS_FROM))
   // 카지노는 더 이상 쓰지 않으므로 예전 카지노 기록도 통계에서 뺀다
-  const bets: Bet[] = allBets.filter(b => !b.stats_excluded && !b.is_mock && b.sport !== 'casino' && b.bet_date >= STATS_FROM)
+  const bets: Bet[] = allBets.filter(b => !b.stats_excluded && !b.is_mock && b.sport !== 'casino' && (b.sport !== 'soccer' || b.bet_date >= STATS_FROM))
   // 현재 종목 탭의 "최근 합류" 대상 (라이브 탭은 라이브 베팅, 종목 탭은 그 종목의 단폴·비라이브 베팅)
   const recentSportBets = activeSport === 'all' || activeSport === 'mock' ? [] : allBets.filter(b => !b.is_mock).filter(b => activeSport === 'live' ? b.is_live : (b.sport === activeSport && b.parlay_group === null && !b.is_live))
 
@@ -2214,7 +2214,7 @@ export default function Stats() {
   return (
     <div className="page">
       <div className="flex-between mb-16">
-        <h1 className="page-title">통계 <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-muted)' }}>{dayjs(STATS_FROM).format('YYYY.MM.DD')}부터</span></h1>
+        <h1 className="page-title">통계 <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-muted)' }}>축구는 {dayjs(STATS_FROM).format('YYYY.MM.DD')}부터</span></h1>
         <div className="filter-bar" style={{ margin: 0 }}>
           {(['all','7d','30d','90d'] as const).map(p => (
             <button key={p} className={`filter-chip ${period === p ? 'active' : ''}`} onClick={() => setPeriod(p)}>
