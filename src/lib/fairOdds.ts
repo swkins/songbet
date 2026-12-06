@@ -16,14 +16,14 @@ export interface PinFair {
   history: { t: string; h: number; d: number; a: number; ph: number; pd: number; pa: number }[]
   /** 핸디·언오버 기준점별 흐름 (키 'spread|-0.5' · 'total|2.5', 오래된 것 → 최신) — a = 홈/오버, b = 원정/언더, pa·pb = 마진 뺀 확률 (2026-12-03 사용자 요청) */
   lineHist: Record<string, { t: string; a: number; b: number; pa: number; pb: number }[]>
-  /** 오픈 기준 시각 = 경기 시작 24시간 전 (2026-12-06 사용자 결정 — 72시간으로 바꿨다가 다시 24시간, 72시간은 모의베팅만) · beforeOpen = 아직 그 전이라 흐름 없음 */
+  /** 오픈 기준 시각 = 경기 시작 72시간 전 (2026-12-06 사용자 결정 — 24시간 → 72시간) · beforeOpen = 아직 그 전이라 흐름 없음 */
   openAt?: string; beforeOpen?: boolean
 }
 
-/** 축구 오픈 = 경기 시작 24시간 전 (2026-12-06 사용자 결정 — 72시간으로 잠깐 바꿨다가 되돌림, 72시간은 모의베팅 [72h]만).
- *  기준점(시장·라인)마다 그 시각 직전 마지막 배당 = 오픈(시각은 24시간 전으로 표시), 그 뒤 기록만 남김.
- *  그 전에 받은 기록이 없으면 첫 기록이 오픈. 아직 24시간 전이 안 됐으면 마지막 배당 하나만(흐름 없음). */
-export const OPEN_BEFORE_H = 24
+/** 축구 오픈 = 경기 시작 72시간 전 (2026-12-06 사용자 결정 — 처음 24시간으로 정했다가 '축구는 2~3일 전부터 큰 흐름으로' 72시간으로 바꿈; 그 전 배당은 안 봄).
+ *  기준점(시장·라인)마다 그 시각 직전 마지막 배당 = 오픈(시각은 72시간 전으로 표시), 그 뒤 기록만 남김.
+ *  그 전에 받은 기록이 없으면 첫 기록이 오픈. 아직 72시간 전이 안 됐으면 마지막 배당 하나만(흐름 없음). */
+export const OPEN_BEFORE_H = 72
 export function openCut(startAt: string): string { return new Date(Date.parse(startAt) - OPEN_BEFORE_H * 3600000).toISOString() }
 export function cutRows<T extends { fetched_at: string }>(rows: T[], keyOf: (r: T) => string, startAt: string, now = Date.now()): T[] {
   const cut = openCut(startAt), before = now < Date.parse(cut)

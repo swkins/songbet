@@ -1,4 +1,4 @@
-// v23 (2026-12-06): 오픈 다시 24시간 전 (사용자 결정) — pin_odds는 72시간 안 계속 매번(모의베팅 [72h]용), odds_snapshots·soccer_lines는 24시간 안만
+// v23 (2026-12-06): pin_odds는 72시간 안 매번(화면 오픈 = 72시간 전, fairOdds OPEN_BEFORE_H — 오픈 값은 pin_odds에서 읽음), odds_snapshots·soccer_lines는 24시간 안만
 // v22 (2026-12-06): 축구 오픈 = 72시간 전 (사용자 결정) — 72시간 안 경기는 모든 배당을 매번(바뀐 때만) 저장, 6시간 제한 없앰
 // v21 (2026-12-06): 24~72시간 전 경기는 승무패·핸디·언오버(pin_odds만)를 6시간에 한 번 — 72시간 흐름 검증·모의베팅용 (화면 오픈은 24시간 기준 그대로)
 // v20 (2026-12-06): 피나클 배당은 경기 시작 24시간 전부터만 저장 (오픈 = 24시간 전, 사용자 결정)
@@ -269,7 +269,7 @@ Deno.serve(async (req) => {
   }
   if (mode === 'results') return log(s365?.s365blocked ? 'blocked' : got365 || fallback ? 'ok' : 'error', { ...(s365 ?? {}), fallback, counts: Object.fromEntries(Object.entries(byDate).map(([d, g]) => [d, g.length])), unmatched: [...unknown] })
 
-  const OPEN_H = 72   // pin_odds는 시작 72시간 전부터 (모의베팅 [72h]용), 화면 오픈 = 24시간 전
+  const OPEN_H = 72   // pin_odds는 시작 72시간 전부터 (화면 오픈 = 72시간 전)
   const SHOW_H = 24   // odds_snapshots·soccer_lines는 24시간 안 경기만
   // ── 피나클 → pin_matchups·pin_odds + odds_snapshots(승무패) + soccer_lines(핸디·오버/언더)
   const pin: Record<string, unknown> = {}
@@ -310,7 +310,7 @@ Deno.serve(async (req) => {
         }
         const row = { matchup_id: m.id, league, start_at: new Date(t).toISOString(), home: ph.name, away: pa.name, last_seen: nowIso }
         if (best) linked.push({ ...row, game_id: best.id }); else unlinked.push(row)
-        // pin_odds는 경기 시작 72시간 전부터 (모의베팅 [72h]용; 화면 오픈 = 24시간 전 — 2026-12-06 사용자 결정, 경기 연결(pin_matchups)은 그대로)
+        // pin_odds는 경기 시작 72시간 전부터 (화면 오픈 = 72시간 전 — 2026-12-06 사용자 결정, 경기 연결(pin_matchups)은 그대로)
         if (!(t > now && t - now <= OPEN_H * 3600000)) continue
         const pre = best && !best.status && t > now && t - now <= SHOW_H * 3600000 && dateOf.has(best.id) && dateOf.get(best.id) !== yesterday
         for (const x of mks) {

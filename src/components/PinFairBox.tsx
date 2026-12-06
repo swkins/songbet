@@ -118,7 +118,7 @@ function LineFlow({ title, f, market, keys, def, chip, aName, bName, first }: {
   )
 }
 
-// 오픈 = 경기 시작 OPEN_BEFORE_H(24)시간 전 (2026-12-06 사용자 결정, fairOdds `cutRows`)
+// 오픈 = 경기 시작 OPEN_BEFORE_H(72)시간 전 (2026-12-06 사용자 결정, fairOdds `cutRows`)
 function openText(f: PinFair, t: string): string {
   if (f.beforeOpen && f.openAt) return `아직 오픈 전 — ${dayjs(f.openAt).format('M/D HH:mm')}(시작 ${OPEN_BEFORE_H}시간 전)부터 추적`
   return t === f.openAt ? `${dayjs(t).format('M/D HH:mm')} 오픈 (시작 ${OPEN_BEFORE_H}시간 전)` : `${dayjs(t).format('M/D HH:mm')} 오픈 (처음 받은 값 — ${OPEN_BEFORE_H}시간 안에 올라온 경기)`

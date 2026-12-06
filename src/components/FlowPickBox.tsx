@@ -127,7 +127,7 @@ export function SoccerFlowSignal({ gameId, league, odds, H, A }: { gameId: strin
   }, [gameId])
   if (pin === undefined) return null
   // 피나클만 (2026-12-06 사용자 요청 — 축구 배당은 피나클 하나로 통일, DraftKings 오픈 기록은 안 씀)
-  const src = '피나클 (오픈 = 시작 24시간 전)'
+  const src = '피나클 (오픈 = 시작 72시간 전)'
   const hist: FlowPoint[] = (pin?.history ?? []).map(r => ({ t: r.t, ph: r.ph, pa: r.pa, h: r.h, a: r.a }))
   const r = soccerSignal(hist)
   const lg = LEAGUE_FLOW[league]
