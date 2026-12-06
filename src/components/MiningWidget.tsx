@@ -49,7 +49,7 @@ const secTitle: React.CSSProperties = { display: 'flex', alignItems: 'center', g
 
 /** 사이트 설정 (⚙ 아이콘 — 사용자 요청 2026-11-24: '현금교환' 글자 버튼 대신 설정 아이콘)
  *  실적현황(베팅사이트·이번 주 목표·기간 목표)은 모든 사이트, 현금교환(채굴 포인트·목표 날짜·교환 실행)은 현금교환을 쓰는 사이트만 */
-function SiteSettingsModal({ entry, cashout, onClose, onSetCashEnabled, onSetGoal, onSetAuto, onSetPerfGoal, onSetPerfWeek, onCashout, onUpdatePoint }: {
+function SiteSettingsModal({ entry, cashout, onClose, onSetCashEnabled, onSetGoal, onSetAuto, onSetPerfGoal, onSetPerfWeek, onCashout, onSetCashAmount }: {
   entry: MiningEntry
   cashout: MiningCashout | undefined
   onClose: () => void
@@ -59,7 +59,7 @@ function SiteSettingsModal({ entry, cashout, onClose, onSetCashEnabled, onSetGoa
   onSetPerfGoal: (siteIds: string[], period: '2w' | '1m' | null, amount: number) => Promise<void>
   onSetPerfWeek: (amount: number) => Promise<void>
   onCashout: (amount: number) => Promise<void>
-  onUpdatePoint: (field: 'current_point' | 'target_point', value: number) => Promise<void>
+  onSetCashAmount: (amount: number) => Promise<void>
 }) {
   const cashOn = cashout?.cash_enabled ?? true
   const hasGoal = !!cashout?.goal_date
@@ -70,10 +70,8 @@ function SiteSettingsModal({ entry, cashout, onClose, onSetCashEnabled, onSetGoa
   const [perfPeriod, setPerfPeriod] = useState<'2w' | '1m'>(cashout?.perf_period ?? '2w')
   const [perfAmount, setPerfAmount] = useState(cashout?.perf_amount ? String(cashout.perf_amount) : '')
   const [weekAmount, setWeekAmount] = useState(cashout?.perf_week_amount ? String(cashout.perf_week_amount) : '')
-  const [cur, setCur] = useState(String(entry.current_point))
-  const [tgt, setTgt] = useState(String(entry.target_point))
   const [saving, setSaving] = useState(false)
-  const [amount, setAmount] = useState(entry.target_point > 0 ? String(entry.target_point) : '')
+  const [amount, setAmount] = useState(cashout?.cash_amount ? String(cashout.cash_amount) : '')
   const [submitting, setSubmitting] = useState(false)
   const autoOn = cashout?.auto_set_2w ?? true
 
@@ -87,13 +85,10 @@ function SiteSettingsModal({ entry, cashout, onClose, onSetCashEnabled, onSetGoa
   }, [])
 
   const now = dayjs(), today = now.startOf('day')
-  const goalReached = entry.target_point > 0 && entry.current_point >= entry.target_point
-  const cooldownUntil = cashout?.next_allowed_at ? dayjs(cashout.next_allowed_at) : null
-  const goalDayReached = hasGoal && !today.isBefore(dayjs(cashout!.goal_date!).startOf('day'))
-  const inCooldown = !!cooldownUntil && today.isBefore(cooldownUntil.startOf('day')) && !goalDayReached
-  const canExchange = goalReached && !inCooldown
+  // 2026-12-06 사용자 요청: 포인트 추적 안 함 — 포인트 조건·2주 쿨다운 없이 정해진 금액으로 바로 교환
+  const lastAt = cashout?.last_cashout_at ? dayjs(cashout.last_cashout_at) : null
   const amountN = Number(amount.replace(/,/g, '')) || 0
-  const amountValid = amountN > 0 && amountN <= entry.current_point
+  const amountValid = amountN > 0
 
   async function saveAll() {
     if (saving) return
@@ -102,17 +97,16 @@ function SiteSettingsModal({ entry, cashout, onClose, onSetCashEnabled, onSetGoa
     await onSetPerfWeek(Number(weekAmount.replace(/,/g, '')) || 0)
     if (cashOn) {
       if (goalDate && goalDate !== cashout?.goal_date) await onSetGoal(goalDate)
-      const c = Number(cur.replace(/,/g, '')), t = Number(tgt.replace(/,/g, ''))
-      if (Number.isFinite(c) && c !== entry.current_point) await onUpdatePoint('current_point', c)
-      if (Number.isFinite(t) && t !== entry.target_point) await onUpdatePoint('target_point', t)
+      if (amountN > 0 && amountN !== Number(cashout?.cash_amount ?? 0)) await onSetCashAmount(amountN)
     }
     setSaving(false)
     onClose()
   }
   async function submitCashout() {
-    if (!canExchange || !amountValid || submitting) return
-    if (!confirm(`${fmt(amountN)} 만큼 현금교환하시겠습니까? 현재가에서 차감되어 시작가/현재가가 ${fmt(entry.current_point - amountN)}(으)로 재설정됩니다.${autoOn ? ` (목표 날짜는 자동으로 ${now.add(14, 'day').format('MM.DD')}로 설정됩니다)` : ''}`)) return
+    if (!amountValid || submitting) return
+    if (!confirm(`${entry.site_name} ${fmt(amountN)}원 현금교환하시겠습니까? 결산에 바로 수입으로 기록됩니다.${autoOn ? ` (다음 교환일·기간 실적 기준은 ${now.add(14, 'day').format('MM.DD')}로 설정됩니다)` : ''}`)) return
     setSubmitting(true)
+    if (amountN !== Number(cashout?.cash_amount ?? 0)) await onSetCashAmount(amountN)
     await onCashout(amountN)
     setSubmitting(false)
     onClose()
@@ -168,32 +162,17 @@ function SiteSettingsModal({ entry, cashout, onClose, onSetCashEnabled, onSetGoa
         {cashOn && (
           <div style={secSt}>
             <div style={secTitle}><DollarSign size={12} /> 현금교환</div>
-            <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-              <div style={{ flex: 1 }}>
-                <div style={labelSt}>현재 포인트</div>
-                <div style={{ display: 'flex', gap: 3 }}>
-                  <input style={{ ...inputSt, fontSize: 12, padding: '7px 9px' }} inputMode="numeric" value={numIn(cur)} onChange={ev => onlyNum(ev.target.value, setCur)} />
-                  <button type="button" title="클립보드에서 붙여넣기" onClick={async () => { try { const d = (await navigator.clipboard.readText()).replace(/[^\d]/g, ''); if (d) setCur(d) } catch { /* 무시 */ } }}
-                    style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', color: 'var(--gold)', display: 'flex', alignItems: 'center', padding: '0 6px' }}><ClipboardPaste size={12} /></button>
-                </div>
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={labelSt}>목표 포인트</div>
-                <input style={{ ...inputSt, fontSize: 12, padding: '7px 9px' }} inputMode="numeric" value={numIn(tgt)} onChange={ev => onlyNum(ev.target.value, setTgt)} />
-              </div>
-            </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-              <div style={labelSt}><Target size={10} /> 목표 날짜</div>
+              <div style={labelSt}><Target size={10} /> 다음 현금교환일 (기간 실적 기준)</div>
               <button type="button" onClick={() => onSetAuto(!autoOn)} title="현금교환 실행 시 목표 날짜를 2주 뒤로 자동 설정" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 9, fontWeight: 700, fontFamily: 'var(--font-body)', color: autoOn ? 'var(--gold)' : 'var(--text-muted)' }}>
                 {autoOn ? '● ' : '○ '}2주 자동설정
               </button>
             </div>
             <input type="date" style={{ ...inputSt, fontSize: 12, padding: '7px 9px', marginBottom: 8 }} value={goalDate} onChange={ev => setGoalDate(ev.target.value)} />
-            {inCooldown && <div style={{ fontSize: 11, color: 'var(--red)', marginBottom: 6 }}>다음 현금교환 가능일: {cooldownUntil!.format('YYYY.MM.DD')} (2주 쿨다운)</div>}
-            {!inCooldown && !goalReached && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>목표 포인트({fmt(entry.target_point)})를 채워야 교환할 수 있어요 (현재 {fmt(entry.current_point)})</div>}
+            <div style={labelSt}>교환 금액{lastAt ? ` · 마지막 교환 ${lastAt.format('MM.DD')}` : ''}</div>
             <div style={{ display: 'flex', gap: 5 }}>
-              <input style={{ ...inputSt, fontSize: 12, padding: '7px 9px' }} inputMode="numeric" placeholder="교환할 금액" disabled={!canExchange} value={numIn(amount)} onChange={ev => onlyNum(ev.target.value, setAmount)} />
-              <button onClick={submitCashout} disabled={!canExchange || !amountValid || submitting} style={{ flexShrink: 0, padding: '0 12px', borderRadius: 8, border: 'none', cursor: canExchange && amountValid ? 'pointer' : 'not-allowed', background: 'var(--purple)', color: '#fff', fontWeight: 700, fontSize: 12, fontFamily: 'var(--font-body)', opacity: canExchange && amountValid ? 1 : 0.5 }}>
+              <input style={{ ...inputSt, fontSize: 12, padding: '7px 9px' }} inputMode="numeric" placeholder="교환할 금액" value={numIn(amount)} onChange={ev => onlyNum(ev.target.value, setAmount)} />
+              <button onClick={submitCashout} disabled={!amountValid || submitting} style={{ flexShrink: 0, padding: '0 12px', borderRadius: 8, border: 'none', cursor: amountValid ? 'pointer' : 'not-allowed', background: 'var(--purple)', color: '#fff', fontWeight: 700, fontSize: 12, fontFamily: 'var(--font-body)', opacity: amountValid ? 1 : 0.5 }}>
                 {submitting ? '처리중...' : '교환 실행'}
               </button>
             </div>
@@ -272,7 +251,7 @@ function PerfBlock({ title, range, progress, target, elapsed, days, c, ticks = 1
 // compact: 대시보드 "상하"·"베팅" 모드 — 글씨·눈금·여백을 줄임
 export default function MiningWidget({ tabs, compact = false }: { tabs?: ReactNode; compact?: boolean } = {}) {
   const c = compact
-  const { today, entries, loading, knownSites, addEntry: addEntryToDb, updateField, deleteEntry: deleteEntryFromDb, cashouts, cashoutFor, setCashGoal, setAutoSet2w, setPerfGoal, doCashout, setCashEnabled, setPerfWeek } = useMiningData()
+  const { today, entries, loading, knownSites, addEntry: addEntryToDb, updateField, deleteEntry: deleteEntryFromDb, cashouts, cashoutFor, setCashGoal, setAutoSet2w, setPerfGoal, doCashout, setCashEnabled, setPerfWeek, setCashAmount } = useMiningData()
 
   const [addModalOpen, setAddModalOpen] = useState(false)
   const [newName, setNewName] = useState('')
@@ -349,13 +328,12 @@ export default function MiningWidget({ tabs, compact = false }: { tabs?: ReactNo
             const el = Math.min(days, Math.max(0, dayjs().startOf('day').diff(start.startOf('day'), 'day')))
             periodBlock = <PerfBlock title="기간" range={`${start.format('MM.DD')}~${goal.format('MM.DD')}`} progress={p.period} target={co.perf_amount} elapsed={el} days={days} c={c} />
           }
-          const ptDone = cashOn && e.target_point > 0 && e.current_point >= e.target_point
           return (
             <div key={e.id} style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 8, padding: c ? '5px 9px' : '9px 10px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                   <span style={{ fontSize: c ? 13 : 15, fontWeight: 700, color: 'var(--text-primary)' }}>{e.site_name}</span>
-                  {cashOn && <span title={`현금교환 사이트 · 포인트 ${fmt(e.current_point)} / ${fmt(e.target_point)}`} style={{ fontSize: 9, fontWeight: 700, color: ptDone ? 'var(--green)' : 'var(--purple)', display: 'flex', alignItems: 'center' }}><DollarSign size={10} />{ptDone ? '교환 가능' : ''}</span>}
+                  {cashOn && <span title={`현금교환 사이트${co?.cash_amount ? ` · ${fmt(co.cash_amount)}원` : ''}${co?.goal_date ? ` · 다음 교환 ${dayjs(co.goal_date).format('MM.DD')}` : ''}`} style={{ fontSize: 9, fontWeight: 700, color: 'var(--purple)', display: 'flex', alignItems: 'center' }}><DollarSign size={10} /></span>}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                   <button onClick={() => setSettingsEntry(e)} title={cashOn ? '설정 · 현금교환' : '설정'} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)', display: 'flex', padding: 0 }}><Settings size={c ? 13 : 15} /></button>
@@ -426,7 +404,7 @@ export default function MiningWidget({ tabs, compact = false }: { tabs?: ReactNo
           onSetPerfGoal={(ids, period, amount) => setPerfGoal(settingsEntry.site_name, ids, period, amount)}
           onSetPerfWeek={amount => setPerfWeek(settingsEntry.site_name, amount)}
           onCashout={amount => doCashout(entries.find(x => x.id === settingsEntry.id) ?? settingsEntry, amount)}
-          onUpdatePoint={(field, v) => updateField(entries.find(x => x.id === settingsEntry.id) ?? settingsEntry, field, v)}
+          onSetCashAmount={amount => setCashAmount(settingsEntry.site_name, amount)}
         />
       )}
     </div>

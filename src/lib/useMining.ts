@@ -26,6 +26,7 @@ export interface MiningCashout {
   perf_amount: number        // 실적 목표 금액
   cash_enabled: boolean      // 현금교환을 쓰는 사이트인지 (2026-11-24 사용자 요청 — 사이트 추가 때 체크, 안 쓰면 실적현황만)
   perf_week_amount: number   // 이번 주(월~일) 실적 목표 — 0이면 목표 없이 금액만
+  cash_amount: number        // 정해진 현금교환 금액 (2026-12-06 사용자 요청 — 포인트 상관없이 이 금액으로 바로 교환·결산 반영)
 }
 
 
@@ -189,17 +190,20 @@ export function useMiningData() {
     if (data) setCashouts(prev => existing ? prev.map(c => c.id === (data as MiningCashout).id ? (data as MiningCashout) : c) : [...prev, data as MiningCashout])
   }
 
-  /** 현금교환 실행: 오늘 기록의 현재가에서 교환한 만큼을 빼고, 그 값을 시작가/현재가로 새로 설정한다.
-   *  자동 설정이 켜져 있으면 목표 날짜를 오늘로부터 2주 뒤로 자동 설정한다.
-   *  결산(cashflows)에도 "현금교환" 카테고리로 수입 기록을 남긴다. */
+  /** 정해진 현금교환 금액 저장 */
+  async function setCashAmount(siteName: string, amount: number) {
+    const existing = cashoutFor(siteName)
+    const payload = { site_name: siteName, cash_amount: amount }
+    const { data } = existing
+      ? await supabase.from('mining_cashouts').update(payload).eq('id', existing.id).select().single()
+      : await supabase.from('mining_cashouts').insert(payload).select().single()
+    if (data) setCashouts(prev => existing ? prev.map(c => c.id === (data as MiningCashout).id ? (data as MiningCashout) : c) : [...prev, data as MiningCashout])
+  }
+
+  /** 현금교환 실행 (2026-12-06 사용자 요청 — 포인트 추적 안 함): 포인트 조건·2주 쿨다운 없이 바로,
+   *  결산(cashflows)에 "현금교환" 수입 기록. 채굴 포인트는 건드리지 않는다.
+   *  자동 설정이 켜져 있으면 목표 날짜(기간 실적 기준)를 오늘로부터 2주 뒤로. */
   async function doCashout(entry: MiningEntry, amount: number) {
-    const newPoint = entry.current_point - amount
-    const { data } = await supabase.from('mining_entries')
-      .update({ start_point: newPoint, current_point: newPoint }).eq('id', entry.id).select().single()
-    if (data) {
-      setEntries(prev => prev.map(e => e.id === entry.id ? (data as MiningEntry) : e))
-      setHistory(prev => prev.map(e => e.id === entry.id ? (data as MiningEntry) : e))
-    }
     const now = dayjs()
     const existing = cashoutFor(entry.site_name)
     const autoOn = existing?.auto_set_2w ?? true
@@ -221,11 +225,11 @@ export function useMiningData() {
     }).select().single()
     await logAction({
       action_type: 'update', table_name: 'mining_entries', record_id: entry.id,
-      before_data: entry as never, after_data: (data ?? entry) as never,
+      before_data: entry as never, after_data: entry as never,
       description: `${entry.site_name} 채굴 현금교환 +${amount.toLocaleString()}`,
       cashflow_id: cf?.id ?? null,
     })
   }
 
-  return { today, entries, history, loading, knownSites, addEntry, updateField, deleteEntry, cashouts, cashoutFor, setCashGoal, setAutoSet2w, setPerfGoal, doCashout, setCashEnabled, setPerfWeek }
+  return { today, entries, history, loading, knownSites, addEntry, updateField, deleteEntry, cashouts, cashoutFor, setCashGoal, setAutoSet2w, setPerfGoal, doCashout, setCashEnabled, setPerfWeek, setCashAmount }
 }
