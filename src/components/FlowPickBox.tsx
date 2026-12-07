@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { nbaFlow, volleyFlow, halfLine, MICRO_P, type Stars } from '../lib/flowPick'
+import { nbaFlow, volleyFlow, halfLine, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, plusPick, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
@@ -54,11 +54,11 @@ export function NbaFlowBox({ lines, odds, hName, aName, start }: { lines?: OddsL
         <span style={{ color: r.level === 3 ? 'var(--gold)' : 'var(--text-muted)' }}>3 일반승 배당</span>
         <span>{ml ? sig(ml.dHome, ml.streak) : '–'}</span>
         <span style={{ color: r.level === 4 ? 'var(--gold)' : 'var(--text-muted)' }}>4 라인 미세</span>
-        <span>{r.level === 4 ? '1점 미만 이동 — 움직인 쪽' : '–'}</span>
+        <span>{r.level === 4 ? '오픈 대비 1점 미만 — 움직여 있는 쪽' : '–'}</span>
         <span style={{ color: r.level === 5 ? 'var(--gold)' : 'var(--text-muted)' }}>5 배당 미세</span>
-        <span>{r.level === 5 ? `기준 미만 (${MICRO_P}%p+) — 움직인 쪽` : '–'}</span>
+        <span>{r.level === 5 ? (r.flipped ? '오픈과 거의 같음 — 최근 흐름 쪽' : '오픈 대비 기준 미만 — 떨어져 있는 쪽') : '–'}</span>
         <span style={{ color: r.flipped ? 'var(--gold)' : 'var(--text-muted)' }}>최근 흐름</span>
-        <span>{r.recent ? `${new Date(r.recent.from).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })} 이후 · 핸디 배당 ${sig(r.recent.hc)} · 일반승 ${sig(r.recent.ml)}${r.flipped ? ' → 반전' : ''}` : '–'}</span>
+        <span>{r.recent ? `${new Date(r.recent.from).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })} 이후 · 핸디 배당 ${sig(r.recent.hc)} · 일반승 ${sig(r.recent.ml)}${r.flipped ? ' → 이걸로 정함 (오픈과 거의 같음)' : ' (참고 — 오픈 대비 우선)'}` : '–'}</span>
         <span style={{ color: r.level === 6 ? 'var(--gold)' : 'var(--text-muted)' }}>6 황금 플핸</span>
         <span>{r.gold ? `${r.gold.tier}구간 +${r.gold.line}` : '구간 밖 / 변동 있음'}</span>
       </div>

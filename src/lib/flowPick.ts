@@ -3,9 +3,11 @@
 import type { OddsLine, OddsSnap } from './odds'
 
 // ─── NBA 배당 흐름 (2026-12-02 사용자 룰) ───────────────────────────────
-// 우선순위: 1 라인 변경 → 2 같은 라인 배당 하락 → 3 일반승 배당 하락 → 4 라인 미세 신호(1점 미만 이동) → 5 배당 미세 신호
-// (같은 라인·일반승 기준 미만이라도 움직인 쪽, 2026-12-04 사용자 요청 — 움직이는 쪽으로) → 6 변동 없으면 황금 플핸 구간 (룰북 NBA 플핸).
-// 연속으로 같은 쪽이면 더 강한 신호(+★), 왔다갔다하면 지켜보기(−★). 추천도 ★5~★1, 신호 없으면 롤링 홈.
+// 기본 = 오픈(처음 받은 기록) 대비 지금 떨어진 쪽 — 돈이 몰린 쪽 (2026-12-07 사용자 요청: 오픈 대비가 가장 중요).
+// 우선순위: 1 라인 변경 → 2 같은 라인 배당 하락 → 3 일반승 배당 하락 → 4 라인 미세(1점 미만) → 5 배당 미세(오픈 대비 NEAR_P+)
+// → 오픈과 거의 같으면(라인 그대로·배당 NEAR_P 미만 — 몰렸다가 반대로 돌아온 경우 등) 그때만 최근 연속 흐름 → 6 황금 플핸 → 롤링 홈.
+// 최근 흐름이 반대여도 오픈 대비로 정한 쪽은 바꾸지 않고 참고로만 적는다 (예전 '최근 흐름 반전'·최근 반대 ★−1은 뺐다).
+// 연속으로 같은 쪽이면 +★, 왔다갔다하면 지켜보기 −★. 추천도 ★5~★1, 신호 없으면 롤링 홈.
 // 시작 배당: 오픈(Action Network book 30)은 며칠 전 대략 잡은 값일 수 있어, 우리가 처음 받은 기준점이 오픈과 다르면 그걸 '실제 시작'으로 본다.
 // 과거 근거(오픈→마감, 손익분기 52.4%): 역배 쪽 2.5점+ 55~57% (2011-22·2025-26 둘 다) · 정배 쪽 2.5점+ 49~51% (신호 없음) · 1.5~2점 엇갈림.
 // 2·3·4순위와 연속/되돌림 가중은 검증 전 (지난 시즌 중간 배당 자료 없음 — 이번 시즌 기록이 쌓이면 확인).
@@ -15,7 +17,8 @@ export const SAME_MIN = 1.5        // %p — 2순위 같은 라인 배당 하락
 export const ML_MIN = 2            // %p — 3순위 일반승 배당 하락
 export const ML_STRONG = 4.5       // %p — 일반승 크게
 export const STREAK_N = 3          // 연속 횟수 — 이 이상이면 +★
-export const MICRO_P = 0.25       // %p — 5순위 배당 미세 신호 (피나클 한 칸 정도)
+export const MICRO_P = 0.25       // %p — 피나클 한 칸 정도 (이보다 작으면 안 움직인 것)
+export const NEAR_P = 1           // %p — 오픈 대비 배당 변화가 이보다 작으면 '오픈과 거의 같음' → 그때만 최근 흐름 (2026-12-07 사용자 요청)
 export const CLASH_P = 2           // %p — 아래 순위가 반대로 이만큼 움직이면 엇갈림
 // 황금 플핸 구간 (룰북 NBA 플핸, 플핸 배당 1.90 이상) — 2026-12-04 사용자 요청으로 강화: 각 구간 ★+1,
 // 흐름 추천이 역배 플핸 황금 구간에 걸리면 ★+1, 작은 플핸(+4.5 이하 — 시카고 +3.5 실패)은 ★−1
@@ -26,10 +29,8 @@ export const GOLD = [
   { tier: 'B', lo: 13.5, hi: 14.5, stars: 2 as Stars },
 ]
 export const SMALL_PLUS = 4.5      // 이 이하 플핸은 약함
-// 최근 흐름 (2026-12-04 사용자 요청 — 시카고 +3.5: 라인은 시카고 쪽으로 1점 바뀌었지만 그 뒤 클리블랜드 핸디 배당·일반승이
-// 계속 떨어졌고 클리블랜드가 12점 차 승. 오픈 대비가 아니라 최근 흐름 위주, 오픈 대비는 참고)
-// 최근 = 마지막 라인 변경 이후, 길어도 최근 RECENT_H시간. 그 구간 핸디 배당(지금 기준점) + 일반승 확률 변화 합이
-// 추천 반대로 REV_FLIP%p+이고 추천 쪽으로 0.5%p+ 움직인 게 없으면 반대(최근 흐름 쪽)로 뒤집음, REV_WARN%p+면 ★−1 지켜보기
+// 최근 구간(마지막 라인 변경 이후, 길어도 RECENT_H시간) 흐름은 표시·참고용. REV_WARN%p+ 반대면 메모만.
+// (2026-12-04엔 최근 반대 REV_FLIP%p+면 뒤집었지만 2026-12-07 사용자 요청으로 오픈 대비 우선 — REV_FLIP은 안 씀)
 export const RECENT_H = 6
 export const REV_FLIP = 1.5
 export const REV_WARN = 0.75
@@ -160,29 +161,22 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
   const mlSide = ml?.side && ml.pp >= ML_MIN ? ml.side : null
   const sideTxt = (s: 'home' | 'away') => (s === 'home' ? '홈' : '원정')
   const dirSide = (d: number): 'home' | 'away' | null => (d > 0 ? 'home' : d < 0 ? 'away' : null)
-  // 배당 미세 신호 (같은 라인 배당·일반승): 최근 연속 흐름이 MICRO_P 이상이면 그 방향(처음 대비보다 우선), 아니면 처음 대비 MICRO_P 이상
-  // 두 개면 최근 연속이 더 긴 쪽 → 같으면 더 크게 움직인 쪽
-  type Mic = { name: string; side: 'home' | 'away'; n: number; pp: number; recent: boolean; net: number }
-  const micOf = (name: string, net: number, run: Run): Mic | null => {
-    if (run.dir && Math.abs(run.sum) >= MICRO_P) return { name, side: dirSide(run.dir)!, n: run.n, pp: Math.abs(run.sum), recent: true, net }
-    if (Math.abs(net) >= MICRO_P) return { name, side: dirSide(net)!, n: 0, pp: Math.abs(net), recent: false, net }
-    return null
-  }
-  const mics = [same ? micOf('핸디 배당', same.dHome, same.run) : null, ml ? micOf('일반승', ml.dHome, ml.run) : null].filter((x): x is Mic => !!x)
-  const micBest = mics.length ? mics.reduce((a, b) => (b.n > a.n || (b.n === a.n && b.pp > a.pp) ? b : a)) : null
-  const microSide = micBest?.side ?? null
+  // 배당 미세 신호 (같은 라인 배당·일반승, 2·3순위 기준 미만) — 오픈 대비 지금이 기본 (2026-12-07 사용자 요청:
+  // 오픈보다 떨어져 있으면 떨어진 쪽, 최근 흐름은 반대로 돌아와 오픈과 거의 같을 때(NEAR_P 미만)만 본다)
+  type Mic = { name: string; side: 'home' | 'away'; pp: number; streak: number; run: Run; net: number }
+  const micOf = (name: string, net: number, streak: number, run: Run): Mic | null =>
+    Math.abs(net) >= NEAR_P ? { name, side: dirSide(net)!, pp: Math.abs(net), streak, run, net } : null
+  const mics = [same ? micOf('핸디 배당', same.dHome, same.streak, same.run) : null, ml ? micOf('일반승', ml.dHome, ml.streak, ml.run) : null].filter((x): x is Mic => !!x)
+  const micBest = mics.length ? mics.reduce((a, b) => (b.pp > a.pp ? b : a)) : null
   const microAgree = mics.length === 2 && mics[0].side === mics[1].side
   const microClash = mics.length === 2 && !microAgree
-  // 라인 최근 연속 흐름 (점)
+  // 라인·배당 최근 연속 흐름 (오픈과 거의 같을 때만 씀)
   const lineRun = lastRun(lsteps)
-  const lineMicroSide = dirSide(lineRun.dir) ?? lineSide
-  // 1~3순위: 최근 2번+ 연속으로 반대면 ★−1
   const recentAgainst = (run: Run | undefined, s: 'home' | 'away', what: string) => {
-    if (run && run.n >= 2 && dirSide(run.dir) !== s) { notes.push(`${what} 최근 ${run.n}번 연속 반대(${sideTxt(dirSide(run.dir)!)} 쪽) → 최근 흐름 주의 ★−1`); watch = true; return true }
-    return false
+    if (run && run.n >= 2 && dirSide(run.dir) !== s) notes.push(`${what} 최근 ${run.n}번 연속 반대(${sideTxt(dirSide(run.dir)!)} 쪽) — 오픈 대비가 우선, 참고`)
   }
 
-  // 최근 구간 흐름 (+ = 홈으로)
+  // 최근 구간 흐름 (+ = 홈으로) — 표시·참고용
   const mlRows = ml ? (odds ?? []).filter(r => r.home_odds && r.away_odds && r.source === ml.source && Date.parse(r.fetched_at) < cut) : []
   const lastT = Math.max(...[...sp, ...mlRows].map(r => Date.parse(r.fetched_at)))
   let seg: OddsLine[] = []
@@ -209,7 +203,7 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
   let gold: NbaFlow['gold'] = null
   const lower: { name: string; side: 'home' | 'away' | null; pp: number }[] = []
   if (lineSide && Math.abs(lm) >= LINE_MIN) {
-    // 1순위 라인 변경
+    // 1순위 라인 변경 (오픈 대비)
     level = 1; side = lineSide
     const m = Math.abs(lm)
     stars = m >= 2 ? 4 : 3
@@ -218,93 +212,93 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
     why = `기준점 ${sideTxt(side)} 쪽으로 ${m}점${useOpen ? ' (오픈 기준)' : ''}`
     if (useOpen) { stars--; notes.push('실제 시작 이후엔 거의 안 움직임 — 오픈 기준이라 ★−1') }
     if (pa.streak >= 2) { stars++; notes.push(`라인 ${pa.streak}번 연속 같은 쪽 → ★+1`) }
-    if (recentAgainst(lineRun, side, '라인')) stars--
-    else if (pa.choppy) { stars--; watch = true; notes.push(`라인이 왔다갔다 (방향 ${pa.flips}번 바뀜) → 지켜보기 ★−1`) }
+    if (pa.choppy) { stars--; watch = true; notes.push(`라인이 왔다갔다 (방향 ${pa.flips}번 바뀜) → 지켜보기 ★−1`) }
+    recentAgainst(lineRun, side, '라인')
     const toward = fav ? (fav === side ? 'fav' : 'dog') : null
     if (toward === 'fav' && m >= 2.5) { stars--; notes.push('정배 쪽 2.5점+는 과거 49~51% (이미 다 반영) → ★−1') }
     if (toward === 'dog' && m >= 2.5) notes.push('역배 쪽 2.5점+ — 과거 두 기간 모두 55~57%')
     lower.push({ name: '같은 라인 배당', side: sameSide, pp: Math.abs(same?.dHome ?? 0) }, { name: '일반승', side: mlSide, pp: ml?.pp ?? 0 })
   } else if (sameSide && same) {
-    // 2순위 같은 라인 배당 하락
+    // 2순위 같은 라인 배당 하락 (그 기준점 첫 기록 대비)
     level = 2; side = sameSide
     stars = Math.abs(same.dHome) >= 3 ? 3 : 2
     verdict = '2순위 같은 라인 배당 하락'
     why = `기준점 ${fmt(same.line)} 그대로인데 ${sideTxt(side)} 쪽 배당 하락 (확률 +${Math.abs(same.dHome)}%p)`
     if (same.streak >= STREAK_N) { stars++; notes.push(`${same.streak}번 연속 하락 → ★+1`) }
-    if (recentAgainst(same.run, side, '핸디 배당')) stars--
-    else if (same.choppy) { stars--; watch = true; notes.push('배당이 왔다갔다 → 지켜보기 ★−1') }
+    if (same.choppy) { stars--; watch = true; notes.push('배당이 왔다갔다 → 지켜보기 ★−1') }
+    recentAgainst(same.run, side, '핸디 배당')
     lower.push({ name: '일반승', side: mlSide, pp: ml?.pp ?? 0 })
   } else if (mlSide && ml) {
-    // 3순위 일반승 배당 하락
+    // 3순위 일반승 배당 하락 (오픈 대비)
     level = 3; side = mlSide
     stars = ml.pp >= ML_STRONG ? 2 : 1
     verdict = '3순위 일반승 배당 하락'
     why = `기준점·핸디 배당 그대로인데 일반승 ${sideTxt(side)} 쪽 확률 +${ml.pp}%p`
     if (ml.streak >= STREAK_N) { stars++; notes.push(`${ml.streak}번 연속 하락 → ★+1`) }
-    if (recentAgainst(ml.run, side, '일반승')) stars--
-    else if (ml.choppy) { stars--; watch = true; notes.push('일반승이 왔다갔다 → 지켜보기 ★−1') }
-  } else if (lineMicroSide) {
-    // 4순위 라인 미세 신호 (1점 미만) — 최근 연속 흐름 방향 우선
-    level = 4; side = lineMicroSide; stars = 1
+    if (ml.choppy) { stars--; watch = true; notes.push('일반승이 왔다갔다 → 지켜보기 ★−1') }
+    recentAgainst(ml.run, side, '일반승')
+  } else if (lineSide) {
+    // 4순위 라인 미세 신호 (오픈 대비 1점 미만 — 움직여 있는 쪽)
+    level = 4; side = lineSide; stars = 1
     verdict = '4순위 라인 미세 신호'
-    why = lineRun.dir && lineSide !== side
-      ? `처음 대비 ${lm ? `${sideTxt(lineSide!)} 쪽 ${Math.abs(lm)}점` : '그대로'}지만 최근 ${sideTxt(side)} 쪽으로 ${Math.abs(lineRun.sum)}점 (${lineRun.n}번 연속) — 최근 흐름`
-      : `기준점 ${sideTxt(side)} 쪽으로 ${Math.abs(lm)}점 (1점 미만 — 미세)`
-    if (lineRun.n >= 2 && dirSide(lineRun.dir) === side) { stars++; notes.push(`라인 최근 ${lineRun.n}번 연속 같은 쪽 → ★+1`) }
-    if (mics.length && mics.every(m => m.side === side)) { stars++; notes.push('배당도 같은 쪽으로 움직임 → ★+1') }
-    else if (mics.some(m => m.side !== side)) notes.push('배당은 반대로 조금 — 라인 우선')
-  } else if (microSide && micBest) {
-    // 5순위 배당 미세 신호 (같은 라인·일반승 기준 미만) — 최근 연속 흐름 우선
-    level = 5; side = microSide; stars = 1
+    why = `기준점 오픈 대비 ${sideTxt(side)} 쪽으로 ${Math.abs(lm)}점 (1점 미만 — 미세)`
+    if (mics.length && mics.every(m => m.side === side)) { stars++; notes.push('배당도 오픈 대비 같은 쪽 → ★+1') }
+    else if (mics.some(m => m.side !== side)) notes.push('배당은 오픈 대비 반대로 조금 — 라인 우선')
+    recentAgainst(lineRun, side, '라인')
+  } else if (micBest) {
+    // 5순위 배당 미세 신호 (오픈 대비 NEAR_P 이상, 2·3순위 기준 미만)
+    level = 5; side = micBest.side; stars = 1
     verdict = '5순위 배당 미세 신호'
-    const txt = (m: Mic) => m.recent
-      ? `${m.name} 최근 ${sideTxt(m.side)} 쪽 +${m.pp}%p (${m.n}번 연속${Math.abs(m.net) < MICRO_P ? ', 처음 대비는 거의 그대로' : dirSide(m.net) !== m.side ? `, 처음 대비는 ${sideTxt(dirSide(m.net)!)} 쪽 ${Math.abs(m.net)}%p` : ''})`
-      : `${m.name} ${sideTxt(m.side)} 쪽 +${m.pp}%p`
-    why = `기준점 그대로 · ${mics.map(txt).join(' · ')}`
-    if (micBest.n >= STREAK_N) { stars++; notes.push(`${micBest.name} 최근 ${micBest.n}번 연속 → ★+1`) }
-    if (micBest.recent && micBest.pp >= ML_MIN) { stars++; notes.push(`최근 연속 구간이 ${micBest.pp}%p로 큼 → ★+1`) }
+    why = `기준점 그대로 · ${mics.map(m => `${m.name} 오픈 대비 ${sideTxt(m.side)} 쪽 +${m.pp}%p`).join(' · ')}`
+    if (micBest.streak >= STREAK_N) { stars++; notes.push(`${micBest.name} ${micBest.streak}번 연속 하락 → ★+1`) }
     if (microAgree) { stars++; notes.push('핸디 배당·일반승 둘 다 같은 쪽 → ★+1') }
-    else if (microClash) notes.push(`핸디 배당과 일반승이 반대 — 최근 연속이 더 긴 쪽(${micBest.name})`)
+    else if (microClash) notes.push(`핸디 배당과 일반승이 반대 — 오픈 대비 더 크게 움직인 쪽(${micBest.name})`)
+    recentAgainst(micBest.run, side, micBest.name)
   } else {
-    // 6순위 황금 플핸 구간 (변동 없음)
-    const L = now ?? open
-    const dogSide: 'home' | 'away' | null = L != null && L !== 0 ? (L > 0 ? 'home' : 'away') : null
-    const g = L != null ? GOLD.find(z => Math.abs(L) >= z.lo && Math.abs(L) <= z.hi) : undefined
-    if (dogSide && g && L != null) {
-      level = 6; side = dogSide; stars = g.stars; gold = { tier: g.tier, line: Math.abs(L) }
-      verdict = `6순위 황금 플핸 ${g.tier}구간`
-      why = `배당 변동 없음 · 역배 ${sideTxt(side)} +${Math.abs(L)} — 룰북 플핸 ${g.tier}구간, 플핸 배당 1.90 이상일 때만`
+    // 오픈과 거의 같음 (라인 그대로·배당 NEAR_P 미만) — 이때만 최근 연속 흐름으로 (예: 돈이 몰렸다가 반대로 돌아와 원점)
+    type Rc = { name: string; side: 'home' | 'away'; n: number; sum: number; unit: string }
+    const rcs: Rc[] = []
+    if (lineRun.dir && Math.abs(lineRun.sum) >= 0.5) rcs.push({ name: '라인', side: dirSide(lineRun.dir)!, n: lineRun.n, sum: Math.abs(lineRun.sum), unit: '점' })
+    for (const [name, run] of [['핸디 배당', same?.run], ['일반승', ml?.run]] as const)
+      if (run?.dir && Math.abs(run.sum) >= MICRO_P) rcs.push({ name, side: dirSide(run.dir)!, n: run.n, sum: Math.abs(run.sum), unit: '%p' })
+    const nets = [same ? { name: '핸디 배당', net: same.dHome } : null, ml ? { name: '일반승', net: ml.dHome } : null]
+      .filter((x): x is { name: string; net: number } => !!x && Math.abs(x.net) >= MICRO_P)
+    const odR = rcs.filter(x => x.name !== '라인')
+    const rc = rcs.find(x => x.name === '라인') ?? (odR.length ? odR.reduce((a, b) => (b.n > a.n || (b.n === a.n && b.sum > a.sum) ? b : a)) : null)
+    if (rc) {
+      level = 5; side = rc.side; stars = 1; flipped = true
+      verdict = '오픈과 거의 같음 — 최근 흐름'
+      why = `오픈 대비는 거의 그대로 · ${rc.name} 최근 ${sideTxt(rc.side)} 쪽 ${rc.sum}${rc.unit} (${rc.n}번 연속)`
+      if (rc.n >= STREAK_N) { stars++; notes.push(`최근 ${rc.n}번 연속 → ★+1`) }
+      if (rcs.length >= 2 && rcs.every(x => x.side === side)) { stars++; notes.push('최근 흐름이 라인·배당 같은 쪽 → ★+1') }
+    } else if (nets.length) {
+      const nb = nets.reduce((a, b) => (Math.abs(b.net) > Math.abs(a.net) ? b : a))
+      level = 5; side = dirSide(nb.net)!; stars = 1
+      verdict = '5순위 배당 미세 신호'
+      why = `기준점 그대로 · ${nb.name} 오픈 대비 ${sideTxt(side)} 쪽 +${Math.abs(nb.net)}%p (아주 작음)`
     } else {
-      side = 'home'; stars = 0
-      verdict = '롤링 — 홈'
-      why = `배당 변동 없음${L != null ? ` · 기준점 ${fmt(L)}는 황금 플핸 구간 밖` : ''} — 홈 위주`
+      // 6순위 황금 플핸 구간 (변동 없음)
+      const L = now ?? open
+      const dogSide: 'home' | 'away' | null = L != null && L !== 0 ? (L > 0 ? 'home' : 'away') : null
+      const g = L != null ? GOLD.find(z => Math.abs(L) >= z.lo && Math.abs(L) <= z.hi) : undefined
+      if (dogSide && g && L != null) {
+        level = 6; side = dogSide; stars = g.stars; gold = { tier: g.tier, line: Math.abs(L) }
+        verdict = `6순위 황금 플핸 ${g.tier}구간`
+        why = `배당 변동 없음 · 역배 ${sideTxt(side)} +${Math.abs(L)} — 룰북 플핸 ${g.tier}구간, 플핸 배당 1.90 이상일 때만`
+      } else {
+        side = 'home'; stars = 0
+        verdict = '롤링 — 홈'
+        why = `배당 변동 없음${L != null ? ` · 기준점 ${fmt(L)}는 황금 플핸 구간 밖` : ''} — 홈 위주`
+      }
     }
   }
-  // 최근 흐름 확인 (1~4순위) — 오픈·시작 대비로 정한 쪽과 최근 구간이 반대면 최근 흐름 우선
-  if (level >= 1 && level <= 4 && recent) {
+  // 최근 구간이 반대여도 오픈 대비로 정한 쪽은 그대로 — 참고로만 적음
+  if (level >= 1 && level <= 5 && !flipped && recent) {
     const sg = side === 'home' ? 1 : -1
-    const parts = [{ name: '핸디 배당', w: recHc }, { name: '일반승', w: recMl }].filter(x => x.w)
-    const opp = r1(parts.reduce((a, x) => a - sg * x.w!.d, 0))           // + = 추천 반대로
-    const support = parts.some(x => sg * x.w!.d >= 0.5)
-    const longRun = parts.some(x => x.w!.run.n >= STREAK_N && dirSide(x.w!.run.dir) !== side)
-    const detail = parts.map(x => `${x.name} ${sideTxt(dirSide(-sg) as 'home' | 'away')} 쪽 ${x.w!.d * -sg > 0 ? '+' : ''}${r1(x.w!.d * -sg)}%p${x.w!.run.n >= 2 && dirSide(x.w!.run.dir) !== side ? ` (${x.w!.run.n}번 연속)` : ''}`).join(' · ')
+    const opp = r1([recHc, recMl].reduce((a, w) => a - (w ? sg * w.d : 0), 0))
     const since = changes && Date.parse(seg[0]?.fetched_at ?? '') === fromT ? '마지막 라인 변경 이후' : `최근 ${RECENT_H}시간`
-    if (!support && (opp >= REV_FLIP || (longRun && opp >= 1))) {
-      const old = { side, verdict, stars }
-      flipped = true
-      side = side === 'home' ? 'away' : 'home'
-      stars = 2 + (opp >= 3 ? 1 : 0) + (longRun ? 1 : 0)
-      notes.unshift(`처음 판단: ${sideTxt(old.side)} ${old.verdict} ★${clampS(old.stars)} — 오픈·시작 대비는 참고`)
-      notes.push(`${since} ${detail} → 이 기준점에선 ${sideTxt(side)} 쪽이 들어갈 만하다는 신호`)
-      if (opp >= 3) notes.push(`최근 반대 흐름 합 ${opp}%p로 큼 → ★+1`)
-      if (longRun) notes.push(`최근 ${STREAK_N}번+ 연속 하락 → ★+1`)
-      verdict = `최근 흐름 반전 (${old.verdict.replace(/^\d순위 /, '')} 반대)`
-      why = `${since} ${sideTxt(side)} 쪽 배당이 떨어짐 (합 ${opp}%p) — 최근 흐름 우선`
-      lower.length = 0; watch = false
-    } else if (opp >= REV_WARN) {
-      stars--; watch = true
-      notes.push(`${since} 반대 흐름 ${detail} (합 ${opp}%p) → 최근 흐름 주의 ★−1`)
-    } else if (opp <= -REV_WARN) notes.push(`${since}도 같은 쪽 (+${-opp}%p) — 최근 흐름 일치`)
+    if (opp >= REV_WARN) notes.push(`${since} 반대 쪽으로 ${opp}%p 되돌림 — 오픈 대비 아직 ${sideTxt(side)} 쪽이라 그대로 (참고)`)
+    else if (opp <= -REV_WARN) notes.push(`${since}도 같은 쪽 (+${-opp}%p) — 최근 흐름 일치`)
   }
   // 아래 순위 신호가 반대면 엇갈림
   for (const x of lower) {
