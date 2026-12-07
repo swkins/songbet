@@ -294,13 +294,14 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
       if (best.side === side) {
         const add = best.n >= STREAK_N ? 2 : 1
         stars += add; notes.push(`${txt(best)} → ★+${add}`)
-      } else if (best.n >= STREAK_N) {
+      } else if (best.n >= STREAK_N || (fav && side === fav)) {
+        // 정배 쪽은 더 엄격 (2026-12-07 사용자 요청 — 정배가 떨어진 건 대중이 몰린 것일 수 있다): 최근 2번 연속 반대면 뒤집음, 역배 쪽은 3번+
         const old = { side, verdict, stars }
         flipped = true
         side = best.side
         stars = best.big ? 3 : 2
         notes.unshift(`처음 판단: ${sideTxt(old.side)} ${old.verdict} ★${clampS(old.stars)} (오픈 대비)`)
-        notes.push(`${txt(best)} → 3번+ 연속 반대라 최근 흐름 쪽으로${best.big ? ' · 크게 움직여 ★3' : ''}`)
+        notes.push(`${txt(best)} → ${best.n >= STREAK_N ? '3번+ 연속 반대' : '정배 쪽 흐름인데 2번 연속 반대'}라 최근 흐름 쪽으로${best.big ? ' · 크게 움직여 ★3' : ''}`)
         verdict = `최근 ${best.n}번 연속 반대 → 뒤집기 (${old.verdict.replace(/^\d순위 /, '')} 반대)`
         why = `오픈 대비는 ${sideTxt(old.side)} 쪽이지만 ${txt(best)}`
         lower.length = 0; watch = false
