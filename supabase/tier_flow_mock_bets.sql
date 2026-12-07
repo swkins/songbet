@@ -187,7 +187,7 @@ begin
     profit = case when b.market = 'spread' then case when (f.hs - f.aws) + b.line = 0 then 0 when ((f.hs - f.aws) + b.line > 0) = (b.side = 'home') then round(b.odds - 1, 3) else -1 end
                   else case when f.hs + f.aws = b.line then 0 when (f.hs + f.aws > b.line) = (b.side = 'over') then round(b.odds - 1, 3) else -1 end end
   from fin f
-  where b.timing in ('h5', 'ov') and f.gid = b.game_id and (b.graded_at is null or b.result_home <> f.hs or b.result_away <> f.aws);
+  where b.timing in ('h5', 'ov', 'pick', 'cba') and f.gid = b.game_id and (b.graded_at is null or b.result_home <> f.hs or b.result_away <> f.aws);
   get diagnostics n = row_count;
   return n;
 end $$;

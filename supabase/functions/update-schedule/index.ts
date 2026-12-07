@@ -9,6 +9,7 @@
 //  - WKBL: wkbl.or.kr/game/sch/inc_list_1_new.asp (HTML 목록). 사이트가 첫 팀에 'away' 클래스를 붙이지만
 //          경기장이 첫 팀 홈이라(예: 신한은행 인천도원) 첫 팀 = 홈으로 본다. 점수(txt_score)도 목록에 있다 (v8, 어제 일정도 받음).
 //  - V리그 남·여: user-api.kovo.co.kr/mains/games/schedules?gender=MALE|FEMALE (오늘 앞뒤 며칠)
+//  - CBA (v9, 2026-12-07): 365Scores web/games/?competitions=5911 (한 요청으로 여러 날, 한국 시간), 팀 = CBA_KO 표(리그 관리 등록 이름), 어제 일정도 받음.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36' }
@@ -130,10 +131,39 @@ async function kovo(gender: 'MALE' | 'FEMALE', dates: string[]) {
   return out
 }
 
+// ── CBA (365Scores) ──
+// 365 팀 id → 리그 관리 등록 이름 (못 맞추면 영어 그대로)
+const CBA_KO: Record<number, string> = {
+  14007: '베이징 베이치', 22817: '베이징 콩구', 17562: '산시펀지우', 17572: '랴오닝', 17558: '저장 차우저우 골든 불스', 17564: '상하이 지우시',
+  17566: '절강동양의약', 17559: '푸젠성쉰싱', 17568: '신장 일라이트', 17573: '지우타이 농촌상업은행', 17569: '칭다오', 17565: '장쑤 켄디야',
+  17557: '광둥 서던 타이거즈', 17567: '산둥 고속', 17563: '광저우 룽 라이온스', 28465: '심천 마르코 폴로', 17570: '톈진', 23026: '나진 토우파이수지우',
+  17561: '쓰촨 진창', 72120: '닝보 틴고',
+}
+async function cba(dates: string[]) {
+  const sorted = [...dates].sort()
+  const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
+  const res = await fetch(`https://webws.365scores.com/web/games/?appTypeId=5&langId=1&timezoneName=Asia/Seoul&userCountryId=1&competitions=5911&startDate=${dmy(sorted[0])}&endDate=${dmy(sorted.at(-1)!)}`,
+    { headers: { ...UA, Accept: 'application/json' } })
+  if (!res.ok) throw new Error(`365 ${res.status}`)
+  const json = await res.json()
+  const out: Record<string, Game[]> = Object.fromEntries(dates.map(d => [d, []]))
+  for (const g of json.games ?? []) {
+    const date = kstDate(Date.parse(g.startTime))
+    if (!out[date]) continue
+    const sg = Number(g.statusGroup)   // 2 경기 전 · 3 경기 중 · 4 끝 (연기·취소는 statusText)
+    const live = sg === 3, ended = sg === 4 && /final|ended|aet/i.test(g.statusText ?? '')
+    const team = (c: any): Team => ({ name: CBA_KO[c?.id] ?? c?.name, full: c?.name ?? null, score: (live || ended) && c?.score >= 0 ? Number(c.score) : null })
+    out[date].push({ id: `cba-${g.id}`, start: new Date(g.startTime).toISOString(), home: team(g.homeCompetitor), away: team(g.awayCompetitor),
+      venue: g.venue?.name ?? null, status: ended ? '종료' : live ? (g.statusText || '진행 중') : sg === 4 ? (g.statusText ?? null) : null })
+  }
+  return out
+}
+
 const SOURCES: { sport: string; league: string; run: (dates: string[]) => Promise<Record<string, Game[]>> }[] = [
   { sport: 'basketball', league: 'NBA', run: nba },
   { sport: 'basketball', league: 'KBL', run: kbl },
   { sport: 'basketball', league: 'WKBL', run: wkbl },
+  { sport: 'basketball', league: 'CBA', run: cba },
   { sport: 'volleyball', league: 'V리그 남자', run: d => kovo('MALE', d) },
   { sport: 'volleyball', league: 'V리그 여자', run: d => kovo('FEMALE', d) },
 ]
@@ -145,8 +175,8 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
   const out = await Promise.all(SOURCES.map(async s => {
     try {
-      // WKBL은 어제 일정도 (밤늦게 끝난 경기 점수 — 자정이 지나면 오늘·내일만 받아서)
-      const ds = s.league === 'WKBL' && !body?.dates ? [kstDate(Date.now() - 86400000), ...dates] : dates
+      // WKBL·CBA는 어제 일정도 (밤늦게 끝난 경기 점수 — 자정이 지나면 오늘·내일만 받아서)
+      const ds = (s.league === 'WKBL' || s.league === 'CBA') && !body?.dates ? [kstDate(Date.now() - 86400000), ...dates] : dates
       const byDate = await s.run(ds)
       const rows = Object.entries(byDate).map(([game_date, games]) => ({
         sport: s.sport, league: s.league, game_date, games: games.sort((a, b) => a.start.localeCompare(b.start)), fetched_at: new Date().toISOString(),

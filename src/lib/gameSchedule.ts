@@ -45,6 +45,7 @@ const LEAGUE_COUNTRY: Record<string, [string, string?]> = {
   '아시아 챔피언스리그': ['아시아', 'AFC 챔피언스리그 엘리트'],
   'K리그1': ['대한민국'], 'K리그2': ['대한민국'], 'J리그1': ['일본'], 'J리그2': ['일본'],
   '사우디': ['사우디아라비아', '프로리그'],
+  'CBA': ['중국'],
 }
 /** "잉글랜드: 프리미어리그" — 나라가 정해진 리그만, 나머지는 그대로 */
 export const leagueLabel = (lg: string) => { const c = LEAGUE_COUNTRY[lg]; return c ? `${c[0]}: ${c[1] ?? lg}` : lg }

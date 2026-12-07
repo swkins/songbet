@@ -20,7 +20,8 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
   const flowOnly = g.sport === 'soccer'
   const isNba = g.league === 'NBA'
   // NBA·KBL·WKBL = 배당 흐름 추천 + 오버롤(체급) 그대로, 예상 스코어 숨김 (2026-12-03 사용자 요청 — 국내 농구도 NBA와 같이)
-  const isFlowBasket = isNba || g.league === 'KBL' || g.league === 'WKBL'
+  // CBA도 같음 (2026-12-07 사용자 요청 — 일정·결과 365Scores, 배당 피나클)
+  const isFlowBasket = isNba || g.league === 'KBL' || g.league === 'WKBL' || g.league === 'CBA'
   // 배구(V리그): 피나클 기록이 있으면 피나클만, 없으면 예전 출처 기록 (2026-12-02 사용자 요청 — 피나클 = 기준, 샤프머니 추적)
   // NBA·KBL·WKBL은 늘 피나클만 — 다른 출처로 채우지 않음 (2026-12-03 사용자 요청: 같은 곳 배당이어야 흐름이 진짜)
   const pinOnly = <T extends { source: string | null }>(xs?: T[]) => (isFlowBasket ? xs?.filter(x => x.source === 'pinnacle')

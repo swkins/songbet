@@ -13,4 +13,4 @@ returns bigint language sql security definer set search_path to 'public', 'net' 
 
 select cron.schedule('flow-pick-mock', '*/10 * * * *', $$select public.run_flow_pick_mock()$$);
 -- 채점: grade_flow_mock_bets()의 timing 목록에 'pick' 추가
--- (grade_flow_mock_bets: where b.timing in ('h5', 'ov', 'pick') — 2026-12-07 배포)
+-- (grade_flow_mock_bets: where b.timing in ('h5', 'ov', 'pick', 'cba') — 2026-12-07 배포, tier_flow_mock_bets.sql)

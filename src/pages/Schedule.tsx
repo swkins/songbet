@@ -33,7 +33,7 @@ const SPORT_LIST: { id: string; label: string; leagues: string[] }[] = [
     '컨퍼런스리그', '아시아 챔피언스리그', '라리가2', '세리에B', '분데스리가2', '리그2', '잉글랜드 리그1',
     '덴마크', '스위스', '폴란드', '오스트리아', '그리스', '체코', '스코틀랜드', '호주', '멕시코', '사우디']) },
   { id: 'baseball', label: '⚾ 야구', leagues: [] },
-  { id: 'basketball', label: '🏀 농구', leagues: sortLeagues('basketball', ['KBL', 'WKBL', 'NBA']) },
+  { id: 'basketball', label: '🏀 농구', leagues: sortLeagues('basketball', ['KBL', 'WKBL', 'NBA', 'CBA']) },
   { id: 'volleyball', label: '🏐 배구', leagues: ['V리그 남자', 'V리그 여자'] },
   { id: 'esports', label: '🎮 LOL', leagues: [] },
 ]

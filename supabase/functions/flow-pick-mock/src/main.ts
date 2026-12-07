@@ -1,12 +1,12 @@
 // 농구(NBA·KBL·WKBL) 배당 흐름 추천(화면 '배당 흐름 추천'과 같은 계산 nbaFlow)을 모의베팅에 자동 기록 (2026-12-07 사용자 요청 —
 // 지금 추천이 실제로 몇 % 맞는지 매일 쌓기). mock_bets timing 'pick' · strategy 'flow_pick', 채점은 grade_flow_mock_bets.
-// 베팅 시점 = NBA 시작 12시간 전 · KBL·WKBL 4시간 전 (사용자 베팅 시각 근처, scripts/flow_backtest.ts와 같음), 그때까지 받은 피나클 기록만.
+// 베팅 시점 = NBA 시작 12시간 전 · KBL·WKBL·CBA 4시간 전 (사용자 베팅 시각 근처, scripts/flow_backtest.ts와 같음), 그때까지 받은 피나클 기록만.
 // body: { from?: 'YYYY-MM-DD' } — 주면 그 날짜(KST) 이후 이미 시작한 경기도 그 시점 기록으로 소급. pg_cron 'flow-pick-mock' 10분마다.
 // 묶기: node supabase/functions/flow-pick-mock/build.mjs → index.ts
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
 import { nbaFlow } from '../../../../src/lib/flowPick'
 
-const LEAD_H: Record<string, number> = { NBA: 12, KBL: 4, WKBL: 4 }
+const LEAD_H: Record<string, number> = { NBA: 12, KBL: 4, WKBL: 4, CBA: 4 }
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const kst = (ms: number) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10)
 

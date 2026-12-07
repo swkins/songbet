@@ -31,13 +31,13 @@ export default function FlowMockStats() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    supabase.from('v_mock_bet_stats').select('*').in('timing', ['h5', 'ov', 'pick']).then(({ data }) => { setStats((data ?? []) as Stat[]); setLoading(false) })
+    supabase.from('v_mock_bet_stats').select('*').in('timing', ['h5', 'ov', 'pick', 'cba']).then(({ data }) => { setStats((data ?? []) as Stat[]); setLoading(false) })
   }, [])
   useEffect(() => {
     setBets([])
     if (!open) return
     supabase.from('mock_bets').select('id,league,game_date,home,away,side,line,odds,hit,push,result_home,result_away')
-      .in('timing', ['h5', 'ov', 'pick']).eq('strategy', open).eq('sport', sport).order('start_at', { ascending: false }).limit(50).then(({ data }) => setBets((data ?? []) as Bet[]))
+      .in('timing', ['h5', 'ov', 'pick', 'cba']).eq('strategy', open).eq('sport', sport).order('start_at', { ascending: false }).limit(50).then(({ data }) => setBets((data ?? []) as Bet[]))
   }, [open, sport])
 
   const rows = useMemo(() => {

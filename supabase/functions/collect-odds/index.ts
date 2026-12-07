@@ -1,11 +1,12 @@
 // 배당 수집 → odds_snapshots(승패) · odds_lines(핸디·언오버) — 바뀌었을 때만 한 줄 + odds_fetch_log (매 요청 결과).
-// body: { league: 'NBA' | 'KBL' | 'WKBL' | 'V리그 남자' | 'V리그 여자' }
+// body: { league: 'NBA' | 'KBL' | 'WKBL' | 'CBA' | 'V리그 남자' | 'V리그 여자' }
 // **피나클만** (2026-12-03 사용자 요청 — 백업 출처가 섞이면 헷갈림: Action Network·365Scores·Oddsportal·BetExplorer 안 받음).
 //  guest.api.arcadia.pinnacle.com 리그 matchups + markets/straight (요청 2번), 주력 라인(isAlternate false)의 승패·핸디·언오버 + 배팅 한도(maxRiskStake → max_stake).
 //  리그 id: NBA 487 · KBL 482 · WKBL 481 · V리그 남 4147 · 여 4146. 시작 전 경기만 (라이브 저장 안 함).
 //  NBA 팀 = 홈팀 이름 마지막 단어, 국내 팀 = ALIAS (한쪽만 맞으면 같은 시각 그 팀 경기가 하나일 때 연결, 로그 pn~). 소노 = 'Goyang Skygunners'.
 //  배구 = 'Regular' 묶음(승패·세트 핸디 = spread·세트 수 = total) + 'Points' 묶음 총득점(market 'pts_total').
 //  v13 (2026-12-06): 경기 시작 24시간 전부터만 받음 (오픈 = 24시간 전, 사용자 결정).
+//  v14 (2026-12-07): CBA (피나클 303 'China - CBA', 'China - NBL'은 2부라 안 씀).
 //  odds_lines open_line = 그 경기 처음 받은 피나클 기준점 (모의베팅 '이동' 계산용).
 //  부르는 주기: public.run_collect_odds — 시작 24시간 안 경기 있으면 20~40분 랜덤 (supabase/cron_20_40.sql).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
@@ -22,11 +23,18 @@ const ALIAS: Record<string, [RegExp, string][]> = {
                 [/\bkb\b|insurance/i, 'KB'], [/\bok\b|savings|financial/i, 'OK'], [/kepco|vixtorm/i, '한국전력']],
   'V리그 여자': [[/soop/i, 'SOOP'], [/hillstate|hyundai/i, '현대건설'], [/ibk|altos/i, 'IBK'], [/red sparks|jung ?kwan ?jang|jkj|daejeon/i, '정관장'],
                 [/pink spiders|he?ungkuk/i, '흥국'], [/gs caltex|kixx/i, 'GS'], [/expressway|hi-?pass/i, '도로공사'], [/pepper/i, '페퍼']],
+  // CBA: 일정 full = 365Scores 영어 이름이라 그 이름 조각으로 맞춤 (순서 중요 — 먼저 맞는 것)
+  CBA: [[/liaoning|flying leopards/i, 'Liaoning'], [/golden bulls|chouzhou|jinhua/i, 'Golden Bulls'], [/guangsha|zhejiang lions|dongyang/i, 'Zhejiang Lions'],
+        [/guangzhou|loong/i, 'Guangzhou'], [/guangdong|southern tigers/i, 'Guangdong'], [/royal|fighters|beikong|fly dragons/i, 'Royal Fighters'],
+        [/beijing|ducks|shougang/i, 'Ducks'], [/shanghai|sharks/i, 'Shanghai'], [/shenzhen|marco/i, 'Shenzhen'], [/shanxi|brave dragons/i, 'Shanxi'],
+        [/jiangsu|kentier/i, 'Jiangsu'], [/shandong|kirin|golden stars/i, 'Shandong'], [/qingdao|eagles/i, 'Qingdao'], [/fujian|sturgeons|xunxing/i, 'Fujian'],
+        [/jilin|northeast tigers|jiutai/i, 'Jilin'], [/xinjiang|flying tigers/i, 'Xinjiang'], [/nanjing|monkey|tongxi/i, 'Nanjing'], [/tianjin/i, 'Tianjin'],
+        [/sichuan|blue whales|jinqiang/i, 'Sichuan'], [/ningbo|rockets|tinko/i, 'Ningbo']],
 }
 const dec = (am: number) => +(am > 0 ? 1 + am / 100 : 1 + 100 / Math.abs(am)).toFixed(2)
 const PIN_KEY = 'CmX2KcMrXuFmNg6YFbmTxE0y9CIrOi0R'   // collect-soccer와 같은 사이트 공개 키
 const PIN_URL = 'https://guest.api.arcadia.pinnacle.com/0.1'
-const PIN_LG: Record<string, number> = { NBA: 487, KBL: 482, WKBL: 481, 'V리그 남자': 4147, 'V리그 여자': 4146 }
+const PIN_LG: Record<string, number> = { NBA: 487, KBL: 482, WKBL: 481, 'V리그 남자': 4147, 'V리그 여자': 4146, CBA: 303 }
 const PIN_H = { 'User-Agent': UA['User-Agent'], Accept: 'application/json', 'x-api-key': PIN_KEY, Referer: 'https://www.pinnacle.com/', Origin: 'https://www.pinnacle.com' }
 const OPEN_MS = 24 * 3600000   // 배당은 경기 시작 24시간 전부터만 저장
 const lastWord = (s: string) => (s ?? '').trim().split(/\s+/).pop()?.toLowerCase() ?? ''

@@ -339,7 +339,7 @@ function nbaFlow(lines, odds, startAt) {
 var fmt = (l) => l > 0 ? `+${l}` : `${l}`;
 
 // supabase/functions/flow-pick-mock/src/main.ts
-var LEAD_H = { NBA: 12, KBL: 4, WKBL: 4 };
+var LEAD_H = { NBA: 12, KBL: 4, WKBL: 4, CBA: 4 };
 var sb = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
 var kst = (ms) => new Date(ms + 9 * 36e5).toISOString().slice(0, 10);
 Deno.serve(async (req) => {
