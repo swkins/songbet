@@ -1,0 +1,407 @@
+// @ts-nocheck
+// 자동 생성 (build.mjs) — 직접 고치지 말고 src/main.ts·src/lib/flowPick.ts를 고친 뒤 다시 묶는다
+
+// supabase/functions/flow-pick-mock/src/main.ts
+import { createClient } from "npm:@supabase/supabase-js@2.45.0";
+
+// src/lib/flowPick.ts
+var LINE_MIN = 1;
+var SAME_MIN = 1.5;
+var ML_MIN = 2;
+var ML_STRONG = 4.5;
+var STREAK_N = 3;
+var MICRO_P = 0.25;
+var NEAR_P = 1;
+var CLASH_P = 2;
+var GOLD = [
+  { tier: "S", lo: 6.5, hi: 9.5, stars: 3 },
+  { tier: "A", lo: 10.5, hi: 12.5, stars: 2 },
+  { tier: "B", lo: 5.5, hi: 5.5, stars: 2 },
+  { tier: "B", lo: 13.5, hi: 14.5, stars: 2 }
+];
+var SMALL_PLUS = 4.5;
+var RECENT_H = 6;
+var REV_WARN = 0.75;
+var halfLine = (x) => Number.isInteger(x) ? x + 0.5 : x;
+var prob = (h, a) => 1 / h / (1 / h + 1 / a);
+var clampS = (n) => Math.max(0, Math.min(5, n));
+var r1 = (x) => Math.round(x * 10) / 10;
+function pathOf(steps, side) {
+  const d = steps.filter((x) => x !== 0);
+  let streak = 0;
+  for (let i = d.length - 1; i >= 0; i--) {
+    if (Math.sign(d[i]) === side) streak++;
+    else break;
+  }
+  let flips = 0;
+  for (let i = 1; i < d.length; i++) if (Math.sign(d[i]) !== Math.sign(d[i - 1])) flips++;
+  const last4 = d.slice(-4);
+  let f4 = 0;
+  for (let i = 1; i < last4.length; i++) if (Math.sign(last4[i]) !== Math.sign(last4[i - 1])) f4++;
+  return { streak, flips, choppy: flips >= 2 && (streak === 0 || f4 >= 2) };
+}
+function lastRun(steps, scale = 1) {
+  const d = steps.filter((x) => x !== 0);
+  if (!d.length) return { dir: 0, n: 0, sum: 0 };
+  const dir = Math.sign(d[d.length - 1]);
+  let n = 0, sum = 0;
+  for (let i = d.length - 1; i >= 0 && Math.sign(d[i]) === dir; i--) {
+    n++;
+    sum += d[i];
+  }
+  return { dir, n, sum: r1(sum * scale) };
+}
+function mlFlow(odds, start) {
+  const cut = start ? Date.parse(start) : Infinity;
+  const rows0 = (odds ?? []).filter((r) => r.home_odds && r.away_odds && Date.parse(r.fetched_at) < cut);
+  if (!rows0.length) return null;
+  const source = rows0[rows0.length - 1].source;
+  const rows = rows0.filter((r) => r.source === source);
+  const first = rows[0], last = rows[rows.length - 1];
+  const pin = source === "pinnacle";
+  const openH = Number(pin ? first.home_odds : last.open_home ?? first.open_home ?? first.home_odds), openA = Number(pin ? first.away_odds : last.open_away ?? first.open_away ?? first.away_odds);
+  const nowH = Number(last.home_odds), nowA = Number(last.away_odds);
+  if (!openH || !openA) return null;
+  const ps = [prob(openH, openA), ...rows.map((r) => prob(Number(r.home_odds), Number(r.away_odds)))];
+  const dHome = r1((ps[ps.length - 1] - ps[0]) * 100);
+  const side = dHome > 0 ? "home" : dHome < 0 ? "away" : null;
+  const steps = ps.slice(1).map((p, i) => Math.abs(p - ps[i]) < 2e-3 ? 0 : p - ps[i]);
+  const pa = side ? pathOf(steps, side === "home" ? 1 : -1) : { streak: 0, choppy: false };
+  return { source, openH, openA, nowH, nowA, dHome, side, pp: Math.abs(dHome), streak: pa.streak, choppy: pa.choppy, run: lastRun(steps, 100) };
+}
+function nbaFlow(lines, odds, startAt) {
+  const cut = startAt ? Date.parse(startAt) : Infinity;
+  const sp = (lines ?? []).filter((l) => l.market === "spread" && Date.parse(l.fetched_at) < cut);
+  const ml = mlFlow(odds, startAt);
+  if (!sp.length && !ml) return null;
+  const first = sp[0], last = sp[sp.length - 1];
+  const pin = first?.source === "pinnacle";
+  const open = sp.length ? pin ? first.line : first.open_line ?? last.open_line ?? first.line : null;
+  const start = sp.length ? first.line : null;
+  const now = sp.length ? last.line : null;
+  const move = start != null && now != null ? r1(now - start) : 0;
+  const openMove = open != null && now != null ? r1(now - open) : 0;
+  const changes = sp.reduce((n, r, i) => n + (i && r.line !== sp[i - 1].line ? 1 : 0), 0);
+  const notes = [];
+  if (open != null && start != null && open !== start) notes.push(`오픈 ${fmt(open)} → 실제 시작 ${fmt(start)} (오픈은 미리 잡은 값으로 보고 실제 시작 기준)`);
+  const useOpen = Math.abs(move) < LINE_MIN && Math.abs(openMove) >= 1.5;
+  const lm = useOpen ? openMove : move;
+  const lineSide = lm < 0 ? "home" : lm > 0 ? "away" : null;
+  const fav = open != null && open !== 0 ? open < 0 ? "home" : "away" : ml ? ml.openH < ml.openA ? "home" : ml.openH > ml.openA ? "away" : null : null;
+  const lv = [];
+  sp.forEach((r, i) => {
+    const prev = lv[lv.length - 1], next = sp[i + 1]?.line;
+    if (prev != null && r.line === prev) return;
+    if (prev != null && next != null && next === prev && sp.slice(i + 1).length > 0 && sp.filter((x) => x.line === r.line).length === 1) return;
+    lv.push(r.line);
+  });
+  const lsteps = lv.slice(1).map((v, i) => -(v - lv[i]));
+  let same = null;
+  if (now != null) {
+    let k = sp.length - 1;
+    while (k > 0 && sp[k - 1].line === now) k--;
+    const seg2 = sp.slice(k).filter((r) => r.home_odds && r.away_odds);
+    if (seg2.length >= 2) {
+      const ps = seg2.map((r) => prob(Number(r.home_odds), Number(r.away_odds)));
+      const dHome = r1((ps[ps.length - 1] - ps[0]) * 100);
+      const steps = ps.slice(1).map((p, i) => Math.abs(p - ps[i]) < 2e-3 ? 0 : p - ps[i]);
+      const pa = dHome ? pathOf(steps, dHome > 0 ? 1 : -1) : { streak: 0, choppy: false };
+      same = { line: now, dHome, streak: pa.streak, choppy: pa.choppy, run: lastRun(steps, 100) };
+    }
+  }
+  const sameSide = same && Math.abs(same.dHome) >= SAME_MIN ? same.dHome > 0 ? "home" : "away" : null;
+  const mlSide = ml?.side && ml.pp >= ML_MIN ? ml.side : null;
+  const sideTxt = (s) => s === "home" ? "홈" : "원정";
+  const dirSide = (d) => d > 0 ? "home" : d < 0 ? "away" : null;
+  const micOf = (name, net, streak, run) => Math.abs(net) >= NEAR_P ? { name, side: dirSide(net), pp: Math.abs(net), streak, run, net } : null;
+  const mics = [same ? micOf("핸디 배당", same.dHome, same.streak, same.run) : null, ml ? micOf("일반승", ml.dHome, ml.streak, ml.run) : null].filter((x) => !!x);
+  const micBest = mics.length ? mics.reduce((a, b) => b.pp > a.pp ? b : a) : null;
+  const microAgree = mics.length === 2 && mics[0].side === mics[1].side;
+  const microClash = mics.length === 2 && !microAgree;
+  const lineRun = lastRun(lsteps);
+  const mlRows = ml ? (odds ?? []).filter((r) => r.home_odds && r.away_odds && r.source === ml.source && Date.parse(r.fetched_at) < cut) : [];
+  const lastT = Math.max(...[...sp, ...mlRows].map((r) => Date.parse(r.fetched_at)));
+  let seg = [];
+  if (now != null) {
+    let k = sp.length - 1;
+    while (k > 0 && sp[k - 1].line === now) k--;
+    seg = sp.slice(k);
+  }
+  const changeT = changes && seg.length ? Date.parse(seg[0].fetched_at) : -Infinity;
+  const fromT = Math.max(changeT, lastT - RECENT_H * 36e5);
+  const winOf = (rows) => {
+    const v = rows.filter((r) => r.home_odds && r.away_odds);
+    if (!v.length) return null;
+    let base = v[0];
+    for (const r of v) {
+      if (Date.parse(r.fetched_at) <= fromT) base = r;
+      else break;
+    }
+    const inW = v.filter((r) => Date.parse(r.fetched_at) > fromT);
+    if (!inW.length) return null;
+    const ps = [base, ...inW].map((r) => prob(Number(r.home_odds), Number(r.away_odds)));
+    const steps = ps.slice(1).map((p, i) => Math.abs(p - ps[i]) < 2e-3 ? 0 : p - ps[i]);
+    return { d: r1((ps[ps.length - 1] - ps[0]) * 100), run: lastRun(steps, 100) };
+  };
+  const recHc = winOf(seg), recMl = winOf(mlRows);
+  const recent = recHc || recMl ? { from: new Date(fromT).toISOString(), hc: recHc?.d ?? null, ml: recMl?.d ?? null } : null;
+  let flipped = false;
+  let side = "home", level = 0, stars = 0, verdict = "", why = "";
+  let clash = false, watch = false;
+  let gold = null;
+  const lower = [];
+  if (lineSide && Math.abs(lm) >= LINE_MIN) {
+    level = 1;
+    side = lineSide;
+    const m = Math.abs(lm);
+    stars = m >= 2 ? 4 : 3;
+    const pa = pathOf(lsteps, side === "home" ? 1 : -1);
+    verdict = `1순위 라인 변경 ${m}점`;
+    why = `기준점 ${sideTxt(side)} 쪽으로 ${m}점${useOpen ? " (오픈 기준)" : ""}`;
+    if (useOpen) {
+      stars--;
+      notes.push("실제 시작 이후엔 거의 안 움직임 — 오픈 기준이라 ★−1");
+    }
+    if (pa.choppy) {
+      stars--;
+      watch = true;
+      notes.push(`라인이 왔다갔다 (방향 ${pa.flips}번 바뀜) → 지켜보기 ★−1`);
+    }
+    const toward2 = fav ? fav === side ? "fav" : "dog" : null;
+    if (toward2 === "dog" && m >= 2.5) notes.push("역배 쪽 2.5점+ — 과거 두 기간 모두 55~57%");
+    lower.push({ name: "같은 라인 배당", side: sameSide, pp: Math.abs(same?.dHome ?? 0) }, { name: "일반승", side: mlSide, pp: ml?.pp ?? 0 });
+  } else if (sameSide && same) {
+    level = 2;
+    side = sameSide;
+    stars = Math.abs(same.dHome) >= 3 ? 3 : 2;
+    verdict = "2순위 같은 라인 배당 하락";
+    why = `기준점 ${fmt(same.line)} 그대로인데 ${sideTxt(side)} 쪽 배당 하락 (확률 +${Math.abs(same.dHome)}%p)`;
+    if (same.choppy) {
+      stars--;
+      watch = true;
+      notes.push("배당이 왔다갔다 → 지켜보기 ★−1");
+    }
+    lower.push({ name: "일반승", side: mlSide, pp: ml?.pp ?? 0 });
+  } else if (mlSide && ml) {
+    level = 3;
+    side = mlSide;
+    stars = ml.pp >= ML_STRONG ? 2 : 1;
+    verdict = "3순위 일반승 배당 하락";
+    why = `기준점·핸디 배당 그대로인데 일반승 ${sideTxt(side)} 쪽 확률 +${ml.pp}%p`;
+    if (ml.choppy) {
+      stars--;
+      watch = true;
+      notes.push("일반승이 왔다갔다 → 지켜보기 ★−1");
+    }
+  } else if (lineSide) {
+    level = 4;
+    side = lineSide;
+    stars = 1;
+    verdict = "4순위 라인 미세 신호";
+    why = `기준점 오픈 대비 ${sideTxt(side)} 쪽으로 ${Math.abs(lm)}점 (1점 미만 — 미세)`;
+    if (mics.length && mics.every((m) => m.side === side)) {
+      stars++;
+      notes.push("배당도 오픈 대비 같은 쪽 → ★+1");
+    } else if (mics.some((m) => m.side !== side)) notes.push("배당은 오픈 대비 반대로 조금 — 라인 우선");
+  } else if (micBest) {
+    level = 5;
+    side = micBest.side;
+    stars = 1;
+    verdict = "5순위 배당 미세 신호";
+    why = `기준점 그대로 · ${mics.map((m) => `${m.name} 오픈 대비 ${sideTxt(m.side)} 쪽 +${m.pp}%p`).join(" · ")}`;
+    if (microAgree) {
+      stars++;
+      notes.push("핸디 배당·일반승 둘 다 같은 쪽 → ★+1");
+    } else if (microClash) notes.push(`핸디 배당과 일반승이 반대 — 오픈 대비 더 크게 움직인 쪽(${micBest.name})`);
+  } else {
+    const rcs = [];
+    if (lineRun.dir && Math.abs(lineRun.sum) >= 0.5) rcs.push({ name: "라인", side: dirSide(lineRun.dir), n: lineRun.n, sum: Math.abs(lineRun.sum), unit: "점" });
+    for (const [name, run] of [["핸디 배당", same?.run], ["일반승", ml?.run]])
+      if (run?.dir && Math.abs(run.sum) >= MICRO_P) rcs.push({ name, side: dirSide(run.dir), n: run.n, sum: Math.abs(run.sum), unit: "%p" });
+    const nets = [same ? { name: "핸디 배당", net: same.dHome } : null, ml ? { name: "일반승", net: ml.dHome } : null].filter((x) => !!x && Math.abs(x.net) >= MICRO_P);
+    const odR = rcs.filter((x) => x.name !== "라인");
+    const rc = rcs.find((x) => x.name === "라인") ?? (odR.length ? odR.reduce((a, b) => b.n > a.n || b.n === a.n && b.sum > a.sum ? b : a) : null);
+    if (rc) {
+      level = 5;
+      side = rc.side;
+      stars = 1;
+      flipped = true;
+      verdict = "오픈과 거의 같음 — 최근 흐름";
+      why = `오픈 대비는 거의 그대로 · ${rc.name} 최근 ${sideTxt(rc.side)} 쪽 ${rc.sum}${rc.unit} (${rc.n}번 연속)`;
+      if (rc.n >= STREAK_N) {
+        stars += 2;
+        notes.push(`최근 ${rc.n}번 연속 → ★+2`);
+      } else if (rc.n >= 2) {
+        stars++;
+        notes.push(`최근 ${rc.n}번 연속 → ★+1`);
+      }
+      if (rcs.length >= 2 && rcs.every((x) => x.side === side)) {
+        stars++;
+        notes.push("최근 흐름이 라인·배당 같은 쪽 → ★+1");
+      }
+    } else if (nets.length) {
+      const nb = nets.reduce((a, b) => Math.abs(b.net) > Math.abs(a.net) ? b : a);
+      level = 5;
+      side = dirSide(nb.net);
+      stars = 1;
+      verdict = "5순위 배당 미세 신호";
+      why = `기준점 그대로 · ${nb.name} 오픈 대비 ${sideTxt(side)} 쪽 +${Math.abs(nb.net)}%p (아주 작음)`;
+    } else {
+      const L = now ?? open;
+      const dogSide = L != null && L !== 0 ? L > 0 ? "home" : "away" : null;
+      const g = L != null ? GOLD.find((z) => Math.abs(L) >= z.lo && Math.abs(L) <= z.hi) : void 0;
+      if (dogSide && g && L != null) {
+        level = 6;
+        side = dogSide;
+        stars = g.stars;
+        gold = { tier: g.tier, line: Math.abs(L) };
+        verdict = `6순위 황금 플핸 ${g.tier}구간`;
+        why = `배당 변동 없음 · 역배 ${sideTxt(side)} +${Math.abs(L)} — 룰북 플핸 ${g.tier}구간, 플핸 배당 1.90 이상일 때만`;
+      } else {
+        side = "home";
+        stars = 0;
+        verdict = "롤링 — 홈";
+        why = `배당 변동 없음${L != null ? ` · 기준점 ${fmt(L)}는 황금 플핸 구간 밖` : ""} — 홈 위주`;
+      }
+    }
+  }
+  if (level >= 1 && level <= 5 && !flipped) {
+    const rns = [];
+    if (lineRun.dir && Math.abs(lineRun.sum) >= 0.5) rns.push({ name: "라인", side: dirSide(lineRun.dir), n: lineRun.n, sum: Math.abs(lineRun.sum), unit: "점", big: Math.abs(lineRun.sum) >= 1 });
+    for (const [name, run] of [["핸디 배당", same?.run], ["일반승", ml?.run]])
+      if (run?.dir && Math.abs(run.sum) >= 0.5) rns.push({ name, side: dirSide(run.dir), n: run.n, sum: Math.abs(run.sum), unit: "%p", big: Math.abs(run.sum) >= 2 });
+    const best = rns.length ? rns.reduce((x, y) => y.n > x.n || y.n === x.n && y.name === "라인" && x.name !== "라인" || y.n === x.n && y.unit === x.unit && y.sum > x.sum ? y : x) : null;
+    const txt = (r) => `${r.name} 최근 ${sideTxt(r.side)} 쪽 ${r.n}번 연속 (${r.sum}${r.unit})`;
+    if (best && best.n >= 2) {
+      if (best.side === side) {
+        const add = best.n >= STREAK_N ? 2 : 1;
+        stars += add;
+        notes.push(`${txt(best)} → ★+${add}`);
+      } else if (best.n >= STREAK_N || fav && side === fav) {
+        const old = { side, verdict, stars };
+        flipped = true;
+        side = best.side;
+        stars = best.big ? 3 : 2;
+        notes.unshift(`처음 판단: ${sideTxt(old.side)} ${old.verdict} ★${clampS(old.stars)} (오픈 대비)`);
+        notes.push(`${txt(best)} → ${best.n >= STREAK_N ? "3번+ 연속 반대" : "정배 쪽 흐름인데 2번 연속 반대"}라 최근 흐름 쪽으로${best.big ? " · 크게 움직여 ★3" : ""}`);
+        verdict = `최근 ${best.n}번 연속 반대 → 뒤집기 (${old.verdict.replace(/^\d순위 /, "")} 반대)`;
+        why = `오픈 대비는 ${sideTxt(old.side)} 쪽이지만 ${txt(best)}`;
+        lower.length = 0;
+        watch = false;
+      } else {
+        stars--;
+        watch = true;
+        notes.push(`${txt(best)} — 오픈 대비와 반대 → ★−1 지켜보기`);
+      }
+    }
+  }
+  if (level >= 1 && level <= 5 && recent) {
+    const sg = side === "home" ? 1 : -1;
+    const opp = r1([recHc, recMl].reduce((a, w) => a - (w ? sg * w.d : 0), 0));
+    const since = changes && Date.parse(seg[0]?.fetched_at ?? "") === fromT ? "마지막 라인 변경 이후" : `최근 ${RECENT_H}시간`;
+    if (opp >= REV_WARN) notes.push(`${since} 반대 쪽으로 ${opp}%p (참고)`);
+    else if (opp <= -REV_WARN) notes.push(`${since}도 같은 쪽 (+${-opp}%p) — 최근 흐름 일치`);
+  }
+  for (const x of lower) {
+    if (x.side && x.side !== side && x.pp >= CLASH_P) {
+      clash = true;
+      stars--;
+      notes.push(`${x.name}은 반대(${sideTxt(x.side)} 쪽 +${x.pp}%p) → 엇갈림 ★−1`);
+    } else if (x.side === side) notes.push(`${x.name}도 같은 쪽 (+${x.pp}%p)`);
+  }
+  const toward = fav ? fav === side ? "fav" : "dog" : null;
+  if (level >= 1 && level <= 5 && toward === "fav") {
+    stars--;
+    notes.push("정배 쪽 흐름 — 역배 쪽보다 약함 (모의베팅 52% vs 66%) → ★−1");
+  }
+  const sideLineOpen = (start ?? open) == null ? null : side === "home" ? start ?? open : -(start ?? open);
+  const sideLineNow = now == null ? null : side === "home" ? now : -now;
+  const betLine = sideLineNow == null ? null : halfLine(sideLineNow);
+  if (betLine != null && sideLineNow != null && betLine !== sideLineNow) notes.push(`기준점 ${fmt(sideLineNow)}는 정수(적특 가능) → ${fmt(betLine)}로 추천`);
+  if (level && level < 6 && betLine != null && betLine > 0) {
+    const g = GOLD.find((z) => betLine >= z.lo && betLine <= z.hi);
+    if (g) {
+      stars++;
+      gold = { tier: g.tier, line: betLine };
+      notes.push(`플핸 +${betLine}는 황금 ${g.tier}구간 → ★+1`);
+    } else if (betLine <= SMALL_PLUS) {
+      stars--;
+      notes.push(`작은 플핸 +${betLine}는 약함 (황금 구간 밖) → ★−1`);
+    }
+  }
+  if (level && level < 6) stars = Math.max(1, stars);
+  if (watch) verdict += " · 지켜보기";
+  if (clash) verdict += " · 엇갈림 주의";
+  const st = sp.filter((r) => r.max_stake != null);
+  const stake = st.length ? { first: Number(st[0].max_stake), now: Number(st[st.length - 1].max_stake) } : null;
+  return { stake, open, start, now, move, openMove, side, level, toward, stars: clampS(stars), verdict, why, notes, sideLineOpen, sideLineNow, betLine, recent, flipped, changes, same, ml, clash, watch, gold };
+}
+var fmt = (l) => l > 0 ? `+${l}` : `${l}`;
+
+// supabase/functions/flow-pick-mock/src/main.ts
+var LEAD_H = { NBA: 12, KBL: 4, WKBL: 4 };
+var sb = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+var kst = (ms) => new Date(ms + 9 * 36e5).toISOString().slice(0, 10);
+Deno.serve(async (req) => {
+  let body = {};
+  try {
+    body = await req.json();
+  } catch {
+  }
+  const now = Date.now();
+  const from = body.from ?? kst(now - 864e5);
+  const { data: sch } = await sb.from("game_schedules").select("league, game_date, games").eq("sport", "basketball").in("league", Object.keys(LEAD_H)).gte("game_date", from);
+  const games = [];
+  for (const s of sch ?? []) for (const g of s.games ?? []) {
+    const st = Date.parse(g.start);
+    if (!st) continue;
+    const betT = st - LEAD_H[s.league] * 36e5;
+    if (betT > now) continue;
+    if (!body.from && st <= now) continue;
+    games.push({ league: s.league, id: g.id, st, betT, start: g.start, home: g.home?.name, away: g.away?.name, date: kst(st) });
+  }
+  if (!games.length) return Response.json({ placed: 0 });
+  const ids = games.map((g) => g.id);
+  const { data: done } = await sb.from("mock_bets").select("game_id").eq("strategy", "flow_pick").in("game_id", ids);
+  const have = new Set((done ?? []).map((r) => r.game_id));
+  const todo = games.filter((g) => !have.has(g.id));
+  if (!todo.length) return Response.json({ placed: 0 });
+  const tids = todo.map((g) => g.id);
+  const { data: L } = await sb.from("odds_lines").select("*").eq("source", "pinnacle").eq("market", "spread").in("game_id", tids).order("fetched_at");
+  const { data: M } = await sb.from("odds_snapshots").select("*").eq("source", "pinnacle").in("game_id", tids).order("fetched_at");
+  const rows = [], skipped = [];
+  for (const g of todo) {
+    const iso = new Date(g.betT).toISOString();
+    const lines = (L ?? []).filter((r) => r.game_id === g.id && r.fetched_at <= iso).map((r) => ({ ...r, line: Number(r.line), home_odds: r.home_odds == null ? null : Number(r.home_odds), away_odds: r.away_odds == null ? null : Number(r.away_odds) }));
+    const odds = (M ?? []).filter((r) => r.game_id === g.id && r.fetched_at <= iso).map((r) => ({ ...r, home_odds: r.home_odds == null ? null : Number(r.home_odds), away_odds: r.away_odds == null ? null : Number(r.away_odds) }));
+    const f = nbaFlow(lines, odds, g.start);
+    if (!f || f.betLine == null) {
+      skipped.push(g.id);
+      continue;
+    }
+    const last = lines[lines.length - 1];
+    rows.push({
+      sport: "basketball",
+      league: g.league,
+      game_id: g.id,
+      game_date: g.date,
+      start_at: g.start,
+      home: g.home,
+      away: g.away,
+      timing: "pick",
+      strategy: "flow_pick",
+      market: "spread",
+      side: f.side,
+      line: f.side === "home" ? f.betLine : -f.betLine,
+      // 홈 기준 (채점: 점수차 + line > 0 = 홈)
+      odds: f.side === "home" ? last?.home_odds : last?.away_odds,
+      placed_at: body.from ? iso : new Date(now).toISOString(),
+      ctx: { stars: f.stars, level: f.level, verdict: f.verdict, why: f.why, toward: f.toward, flipped: f.flipped, open: f.open, start: f.start, now: f.now, line_at: last?.fetched_at, notes: f.notes }
+    });
+  }
+  if (rows.length) {
+    const { error } = await sb.from("mock_bets").upsert(rows, { onConflict: "game_id,timing,strategy", ignoreDuplicates: true });
+    if (error) return Response.json({ error: error.message }, { status: 500 });
+  }
+  return Response.json({ placed: rows.length, skipped: skipped.length });
+});
