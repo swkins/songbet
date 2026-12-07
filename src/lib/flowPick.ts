@@ -210,7 +210,6 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
     if (useOpen) { stars--; notes.push('실제 시작 이후엔 거의 안 움직임 — 오픈 기준이라 ★−1') }
     if (pa.choppy) { stars--; watch = true; notes.push(`라인이 왔다갔다 (방향 ${pa.flips}번 바뀜) → 지켜보기 ★−1`) }
     const toward = fav ? (fav === side ? 'fav' : 'dog') : null
-    if (toward === 'fav' && m >= 2.5) { stars--; notes.push('정배 쪽 2.5점+는 과거 49~51% (이미 다 반영) → ★−1') }
     if (toward === 'dog' && m >= 2.5) notes.push('역배 쪽 2.5점+ — 과거 두 기간 모두 55~57%')
     lower.push({ name: '같은 라인 배당', side: sameSide, pp: Math.abs(same?.dHome ?? 0) }, { name: '일반승', side: mlSide, pp: ml?.pp ?? 0 })
   } else if (sameSide && same) {
@@ -323,6 +322,8 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
     else if (x.side === side) notes.push(`${x.name}도 같은 쪽 (+${x.pp}%p)`)
   }
   const toward: 'fav' | 'dog' | null = fav ? (fav === side ? 'fav' : 'dog') : null
+  // 정배 쪽 흐름은 약함 (2026-12-07 사용자 요청 — 모의베팅 라인 1점+ 따라가기: 역배 쪽 66% vs 정배 쪽 52%, 과거 정배 쪽 2.5점+ 49~51%)
+  if (level >= 1 && level <= 5 && toward === 'fav') { stars--; notes.push('정배 쪽 흐름 — 역배 쪽보다 약함 (모의베팅 52% vs 66%) → ★−1') }
   const sideLineOpen = (start ?? open) == null ? null : side === 'home' ? (start ?? open)! : -(start ?? open)!
   const sideLineNow = now == null ? null : side === 'home' ? now : -now
   const betLine = sideLineNow == null ? null : halfLine(sideLineNow)
