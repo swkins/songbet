@@ -7,7 +7,7 @@
 //  - NBA: ESPN scoreboard (브라우저 UA 필수, 미국 날짜 하루씩 — KST 하루 = 미국 전날·당일), 막히면 NBA 공식 CDN
 //  - KBL: api.kbl.or.kr/match/list (헤더 Channel: WEB, TeamCode: XX 필수), EASL·D리그·컵대회 등 다른 대회도 같이 옴 → 정규·PO만
 //  - WKBL: wkbl.or.kr/game/sch/inc_list_1_new.asp (HTML 목록). 사이트가 첫 팀에 'away' 클래스를 붙이지만
-//          경기장이 첫 팀 홈이라(예: 신한은행 인천도원) 첫 팀 = 홈으로 본다.
+//          경기장이 첫 팀 홈이라(예: 신한은행 인천도원) 첫 팀 = 홈으로 본다. 점수(txt_score)도 목록에 있다 (v8, 어제 일정도 받음).
 //  - V리그 남·여: user-api.kovo.co.kr/mains/games/schedules?gender=MALE|FEMALE (오늘 앞뒤 며칠)
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
 
@@ -91,7 +91,7 @@ async function wkbl(dates: string[]) {
     const res = await fetch(`https://www.wkbl.or.kr/game/sch/inc_list_1_new.asp?season_gu=${season}&ym=${ym}&viewType=1&gun=1`, { headers: UA })
     if (!res.ok) throw new Error(`wkbl ${res.status}`)
     const html = await res.text()
-    let n = 0
+    const n: Record<string, number> = {}  // 날짜마다 0부터 (어제 일정을 같이 받아도 오늘 경기 id가 밀리지 않게)
     for (const m of html.matchAll(/<tr id="(\d{8})"[^>]*>([\s\S]*?)<\/tr>/g)) {
       const date = `${m[1].slice(0, 4)}-${m[1].slice(4, 6)}-${m[1].slice(6, 8)}`
       if (!out[date]) continue
@@ -99,7 +99,12 @@ async function wkbl(dates: string[]) {
       if (teams.length < 2) continue
       const time = m[2].match(/<td>\s*(\d{1,2}:\d{2})\s*<\/td>/)?.[1] ?? '19:00'
       const venue = m[2].match(/<td class="language" data-kr="([^"]+)"/)?.[1] ?? null
-      out[date].push({ id: `wkbl-${m[1]}-${n++}`, start: kstIso(date, time.padStart(5, '0')), home: { name: teams[0] }, away: { name: teams[1] }, venue })
+      // 점수: 목록의 txt_score (첫 팀 = 홈 순서 그대로). 끝났다는 표시가 따로 없어 시작 2시간 30분 지나면 '종료' (2026-12-07 사용자 요청 — 예전엔 다음 날 새벽 선수 기록 점수로만 판정)
+      const sc = [...m[2].matchAll(/txt_score[^>]*>\s*(\d+)\s*</g)].map(x => +x[1])
+      const start = kstIso(date, time.padStart(5, '0'))
+      const has = sc.length >= 2
+      const status = has ? (Date.now() - Date.parse(start) > 150 * 60000 ? '종료' : '진행 중') : null
+      out[date].push({ id: `wkbl-${m[1]}-${(n[date] = (n[date] ?? -1) + 1)}`, start, home: { name: teams[0], score: has ? sc[0] : null }, away: { name: teams[1], score: has ? sc[1] : null }, venue, status })
     }
   }
   return out
@@ -140,7 +145,9 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
   const out = await Promise.all(SOURCES.map(async s => {
     try {
-      const byDate = await s.run(dates)
+      // WKBL은 어제 일정도 (밤늦게 끝난 경기 점수 — 자정이 지나면 오늘·내일만 받아서)
+      const ds = s.league === 'WKBL' && !body?.dates ? [kstDate(Date.now() - 86400000), ...dates] : dates
+      const byDate = await s.run(ds)
       const rows = Object.entries(byDate).map(([game_date, games]) => ({
         sport: s.sport, league: s.league, game_date, games: games.sort((a, b) => a.start.localeCompare(b.start)), fetched_at: new Date().toISOString(),
       }))
