@@ -337,6 +337,31 @@ function nbaFlow(lines, odds, startAt) {
   return { stake, open, start, now, move, openMove, side, level, toward, stars: clampS(stars), verdict, why, notes, sideLineOpen, sideLineNow, betLine, recent, flipped, changes, same, ml, clash, watch, gold };
 }
 var fmt = (l) => l > 0 ? `+${l}` : `${l}`;
+var OU_FLOW_LEAGUES = ["NBA", "KBL", "WKBL", "CBA"];
+function ouFlow(lines, startAt) {
+  const cut = startAt ? Date.parse(startAt) : Infinity;
+  const tl = (lines ?? []).filter((l) => l.market === "total" && Date.parse(l.fetched_at) < cut && l.line != null);
+  if (tl.length < 2) return null;
+  const first = tl[0], last = tl[tl.length - 1];
+  const p = (l) => l.home_odds && l.away_odds ? 1 / l.home_odds / (1 / l.home_odds + 1 / l.away_odds) : null;
+  const move = Math.round((last.line - first.line) * 10) / 10;
+  const sameFirst = tl.find((l) => l.line === last.line);
+  const p0 = p(sameFirst), p1 = p(last);
+  const dSame = p0 != null && p1 != null ? Math.round((p1 - p0) * 1e3) / 10 : 0;
+  const dt = Math.round((move * 2 + dSame) * 10) / 10;
+  if (Math.abs(dt) < 0.5) return null;
+  const side = dt > 0 ? "over" : "under";
+  const am = Math.abs(move);
+  const stars = am >= 5.5 ? 1 : am >= 2.5 ? 3 : am >= 1 ? 2 : Math.abs(dSame) >= 2 ? 2 : 1;
+  const betLine = Number.isInteger(last.line) ? side === "over" ? last.line - 0.5 : last.line + 0.5 : last.line;
+  const changes = tl.reduce((n, r, i) => n + (i && r.line !== tl[i - 1].line ? 1 : 0), 0);
+  const why = [
+    move ? `총점 ${first.line} → ${last.line} (${move > 0 ? "+" : ""}${move}점, ${changes}번 바뀜)` : `총점 ${last.line} 그대로`,
+    dSame ? `${last.line}에서 오버 확률 ${dSame > 0 ? "+" : ""}${dSame}%p` : "",
+    am >= 5.5 ? "5.5점 이상 — 이미 과하게 반영" : ""
+  ].filter(Boolean).join(" · ");
+  return { side, stars, betLine, now: last.line, start: first.line, move, dSame, dt, changes, overOdds: last.home_odds ?? null, underOdds: last.away_odds ?? null, why };
+}
 
 // supabase/functions/flow-pick-mock/src/main.ts
 var LEAD_H = { NBA: 12, KBL: 4, WKBL: 4, CBA: 4 };
@@ -362,18 +387,50 @@ Deno.serve(async (req) => {
   }
   if (!games.length) return Response.json({ placed: 0 });
   const ids = games.map((g) => g.id);
-  const { data: done } = await sb.from("mock_bets").select("game_id").eq("strategy", "flow_pick").in("game_id", ids);
-  const have = new Set((done ?? []).map((r) => r.game_id));
-  const todo = games.filter((g) => !have.has(g.id));
+  const { data: done } = await sb.from("mock_bets").select("game_id, strategy").in("strategy", ["flow_pick", "flow_pick_ou"]).in("game_id", ids);
+  const have = new Set((done ?? []).filter((r) => r.strategy === "flow_pick").map((r) => r.game_id));
+  const haveOu = new Set((done ?? []).filter((r) => r.strategy === "flow_pick_ou").map((r) => r.game_id));
+  const todo = games.filter((g) => !have.has(g.id) || OU_FLOW_LEAGUES.includes(g.league) && !haveOu.has(g.id));
   if (!todo.length) return Response.json({ placed: 0 });
   const tids = todo.map((g) => g.id);
-  const { data: L } = await sb.from("odds_lines").select("*").eq("source", "pinnacle").eq("market", "spread").in("game_id", tids).order("fetched_at");
-  const { data: M } = await sb.from("odds_snapshots").select("*").eq("source", "pinnacle").in("game_id", tids).order("fetched_at");
+  const all = async (q) => {
+    const out = [];
+    for (let f = 0; ; f += 1e3) {
+      const { data } = await q().range(f, f + 999);
+      out.push(...data ?? []);
+      if (!data || data.length < 1e3) return out;
+    }
+  };
+  const L = await all(() => sb.from("odds_lines").select("*").eq("source", "pinnacle").eq("market", "spread").in("game_id", tids).order("fetched_at").order("id"));
+  const T = await all(() => sb.from("odds_lines").select("*").eq("source", "pinnacle").eq("market", "total").in("game_id", tids).order("fetched_at").order("id"));
+  const M = await all(() => sb.from("odds_snapshots").select("*").eq("source", "pinnacle").in("game_id", tids).order("fetched_at").order("id"));
   const rows = [], skipped = [];
   for (const g of todo) {
     const iso = new Date(g.betT).toISOString();
     const lines = (L ?? []).filter((r) => r.game_id === g.id && r.fetched_at <= iso).map((r) => ({ ...r, line: Number(r.line), home_odds: r.home_odds == null ? null : Number(r.home_odds), away_odds: r.away_odds == null ? null : Number(r.away_odds) }));
     const odds = (M ?? []).filter((r) => r.game_id === g.id && r.fetched_at <= iso).map((r) => ({ ...r, home_odds: r.home_odds == null ? null : Number(r.home_odds), away_odds: r.away_odds == null ? null : Number(r.away_odds) }));
+    if (OU_FLOW_LEAGUES.includes(g.league) && !haveOu.has(g.id)) {
+      const tl = (T ?? []).filter((r) => r.game_id === g.id && r.fetched_at <= iso).map((r) => ({ ...r, line: Number(r.line), home_odds: r.home_odds == null ? null : Number(r.home_odds), away_odds: r.away_odds == null ? null : Number(r.away_odds) }));
+      const o = ouFlow(tl, g.start);
+      if (o) rows.push({
+        sport: "basketball",
+        league: g.league,
+        game_id: g.id,
+        game_date: g.date,
+        start_at: g.start,
+        home: g.home,
+        away: g.away,
+        timing: "pick",
+        strategy: "flow_pick_ou",
+        market: "total",
+        side: o.side,
+        line: o.betLine,
+        odds: o.side === "over" ? o.overOdds : o.underOdds,
+        placed_at: body.from ? iso : new Date(now).toISOString(),
+        ctx: { stars: o.stars, why: o.why, start: o.start, now: o.now, move: o.move, d_same: o.dSame, dt: o.dt, line_at: tl[tl.length - 1]?.fetched_at }
+      });
+    }
+    if (have.has(g.id)) continue;
     const f = nbaFlow(lines, odds, g.start);
     if (!f || f.betLine == null) {
       skipped.push(g.id);

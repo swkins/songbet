@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { nbaFlow, volleyFlow, halfLine, type Stars } from '../lib/flowPick'
+import { nbaFlow, volleyFlow, halfLine, ouFlow, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, plusPick, o25Pick, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
@@ -18,9 +18,27 @@ const Title = ({ sub }: { sub: string }) => (
   </div>
 )
 
-export function NbaFlowBox({ lines, odds, hName, aName, start }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
+// 언오버 흐름 따라가기 한 줄 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA). 계산 src/lib/flowPick.ts ouFlow
+export function OuFlowLine({ lines, start }: { lines?: OddsLine[]; start?: string }) {
+  const o = ouFlow(lines, start)
+  const has = (lines ?? []).some(l => l.market === 'total')
+  return (
+    <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px dashed var(--border)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 12, fontWeight: 800 }}>언오버</span>
+        {o ? <>
+          <StarTag s={o.stars} />
+          <span style={{ fontSize: 15, fontWeight: 800 }}>{o.side === 'over' ? '오버' : '언더'} {o.betLine}</span>
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>흐름 따라가기 · {o.why}</span>
+        </> : <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{has ? '총점 흐름 없음 — 추천 없음' : '피나클 총점 기록 없음'}</span>}
+      </div>
+    </div>
+  )
+}
+
+export function NbaFlowBox({ lines, odds, hName, aName, start, ou }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean }) {
   const r = nbaFlow(lines, odds, start)
-  if (!r) return <div style={box}><Title sub="라인 변경 → 같은 라인 배당 → 일반승 배당 → 라인 미세 → 배당 미세 → 황금 플핸" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div></div>
+  if (!r) return <div style={box}><Title sub="라인 변경 → 같은 라인 배당 → 일반승 배당 → 라인 미세 → 배당 미세 → 황금 플핸" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div>{ou && <OuFlowLine lines={lines} start={start} />}</div>
   const nm = (s: 'home' | 'away') => (s === 'home' ? hName : aName)
   const sideTxt = `${nm(r.side)}${r.betLine != null ? ` ${fmtLine(r.betLine)}` : ''}`
   const ml = r.ml
@@ -67,6 +85,7 @@ export function NbaFlowBox({ lines, odds, hName, aName, start }: { lines?: OddsL
           사이트가 아직 시작 근처(<b>{nm(r.side)} {fmtLine(halfLine(r.sideLineOpen))}</b>)를 주면 더 유리. 지금 기준점({fmtLine(r.betLine)})보다 나쁜 기준점이면 패스.
         </div>
       )}
+      {ou && <OuFlowLine lines={lines} start={start} />}
     </div>
   )
 }

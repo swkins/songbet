@@ -102,6 +102,19 @@ export async function loadGameLines(gameId: string): Promise<OddsLine[]> {
   const { data } = await supabase.from('odds_lines').select('*').eq('game_id', gameId).order('fetched_at')
   return ((data ?? []) as OddsLine[]).map(lineRow)
 }
+/** 경기들의 피나클 총점 기준점 기록 (언오버 흐름 — 일정 뱃지용, 1,000줄씩 나눠 받음) */
+export async function loadPinTotals(gameIds: string[]): Promise<Record<string, OddsLine[]>> {
+  const out: Record<string, OddsLine[]> = {}
+  for (let i = 0; i < gameIds.length; i += 200) {
+    for (let from = 0; ; from += 1000) {
+      const { data } = await supabase.from('odds_lines').select('*').eq('source', 'pinnacle').eq('market', 'total')
+        .in('game_id', gameIds.slice(i, i + 200)).order('fetched_at').range(from, from + 999)
+      for (const r of (data ?? []) as OddsLine[]) (out[r.game_id] ??= []).push(lineRow(r))
+      if (!data || data.length < 1000) break
+    }
+  }
+  return out
+}
 export const lastLine = (list: OddsLine[] | undefined, market: 'spread' | 'total') => [...(list ?? [])].reverse().find(l => l.market === market) ?? null
 
 // 정규분포 누적 근사 (DB 트리거 phi_approx와 같은 식)
