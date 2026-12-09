@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import PlayerOverall from './PlayerOverall'
 import PinFairBox from './PinFairBox'
-import { NbaFlowBox, SoccerFlowSignal, SoccerPlusBox, VolleyFlowBox } from './FlowPickBox'
+import { NbaFlowBox, SoccerFlowSignal, SoccerOverBox, SoccerPlusBox, VolleyFlowBox } from './FlowPickBox'
 import { MockBetsForGame } from './MockBetStats'
 import OddsHistory, { LineHistory } from './OddsHistory'
 import OverallAnalysisView, { type OverallAnalysis } from './OverallAnalysisView'
@@ -63,6 +63,7 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
       {g.sport === 'volleyball' && <VolleyFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {flowOnly ? <>
         {g.sport === 'soccer' && <SoccerPlusBox gameId={g.id} H={koName(g.home.name)} A={koName(g.away.name)} />}
+        {g.sport === 'soccer' && <SoccerOverBox gameId={g.id} />}
         {g.sport === 'soccer' && <SoccerFlowSignal gameId={g.id} league={g.league} odds={odds} H={koName(g.home.name)} A={koName(g.away.name)} />}
         {g.sport === 'soccer' && <PinFairBox gameId={g.id} home={g.home} away={g.away} />}
         {/* 축구 배당 흐름은 피나클만 (PinFairBox 좌우 칸) — DraftKings 등 다른 출처 변동표는 뺌 (2026-12-03 사용자 요청) */}

@@ -148,3 +148,39 @@ export function fairFor(f: PinFair | undefined, side: 'home' | 'away' | 'game', 
 export const evOf = (p: number, odds: number) => p * odds - 1
 /** 기대 손실이 lossPct(예 0.03 = 3%) 이내가 되는 최소 배당 */
 export const minOddsFor = (p: number, lossPct: number) => (1 - lossPct) / p
+
+/** 경기별 피나클 2.5 언오버 오픈(시작 72시간 전 기준, cutRows) → 지금 — 일정 카드 2.5 오버 흐름 표시용 (2026-12-09 사용자 요청). 가벼운 버전: total 2.5 줄만. */
+export async function loadO25(gameIds: string[]): Promise<Record<string, { open: { o: number; u: number }; now: { o: number; u: number } }>> {
+  if (!gameIds.length) return {}
+  const mus: { matchup_id: number; game_id: string; start_at: string }[] = []
+  for (let i = 0; i < gameIds.length; i += 200) {
+    const { data } = await supabase.from('pin_matchups').select('matchup_id,game_id,start_at').in('game_id', gameIds.slice(i, i + 200))
+    mus.push(...((data ?? []) as typeof mus))
+  }
+  const byMu = new Map(mus.map(m => [m.matchup_id, m]))
+  if (!byMu.size) return {}
+  const ids = [...byMu.keys()], rows: PinRow[] = []
+  for (let i = 0; i < ids.length; i += 200) {
+    for (let from = 0; ; from += 1000) {
+      const { data } = await supabase.from('pin_odds').select('matchup_id,market,line,p1,p2,p3,fetched_at')
+        .in('matchup_id', ids.slice(i, i + 200)).eq('market', 'total').eq('line', 2.5)
+        .order('fetched_at', { ascending: true }).range(from, from + 999)
+      rows.push(...((data ?? []) as PinRow[]))
+      if (!data || data.length < 1000) break
+    }
+  }
+  const grouped = new Map<string, PinRow[]>()
+  for (const r of rows) {
+    const m = byMu.get(r.matchup_id); if (!m || r.fetched_at > m.start_at || !(Number(r.p1) > 1 && Number(r.p3) > 1)) continue
+    const g = grouped.get(m.game_id) ?? []; g.push(r); grouped.set(m.game_id, g)
+  }
+  const out: Record<string, { open: { o: number; u: number }; now: { o: number; u: number } }> = {}
+  const startOf = new Map(mus.map(m => [m.game_id, m.start_at]))
+  for (const [g, rs0] of grouped) {
+    const rs = cutRows(rs0, () => 'total|2.5', startOf.get(g)!)
+    if (!rs.length) continue
+    const a = rs[0], b = rs[rs.length - 1]
+    out[g] = { open: { o: Number(a.p1), u: Number(a.p3) }, now: { o: Number(b.p1), u: Number(b.p3) } }
+  }
+  return out
+}

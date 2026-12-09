@@ -4,7 +4,8 @@ import UpdateStatus from '../components/UpdateStatus'
 import LolRanking from '../components/LolRanking'
 import SoccerRulebook from '../components/SoccerRulebook'
 import SoccerPlusList from '../components/SoccerPlusList'
-import { detectLine } from '../lib/flowSignal'
+import { detectLine, o25Pick } from '../lib/flowSignal'
+import { loadO25 } from '../lib/fairOdds'
 import type { BetPreset } from '../components/BetModePanel'
 import GameAnalysis from '../components/GameAnalysis'
 import { Activity, ClipboardCheck } from 'lucide-react'
@@ -65,6 +66,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
   const [showPlus, setShowPlus] = useState(false)   // 축구 역배 플핸 추천 (2026-12-05 사용자 룰)
   const [showPast, setShowPast] = useState(false)       // 지난 경기(시작했거나 끝난 경기, 지난 하루) — 맨 위에 접어 둠
   const [now, setNow] = useState(() => Date.now())
+  const [o25, setO25] = useState<Awaited<ReturnType<typeof loadO25>>>({})   // 축구 2.5 오버 흐름 (2026-12-09 사용자 요청)
   const [detect, setDetect] = useState(false)   // 일정 전체/필터 (2026-12-06 사용자 요청 — 필터 = 축구, 정배 안 떨어짐 & 역배 안 오름, 역배 플핸 룰 구간)
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t) }, [])   // 시작한 경기가 1분 안에 지난 경기로 넘어가게
 
@@ -91,6 +93,14 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start)
       || sportDef.leagues.indexOf(a.league) - sportDef.leagues.indexOf(b.league)), [rows, sportDef])
   const sel = items.find(i => i.id === selId) ?? null
+  // 축구 경기 전 2.5 오버 흐름 (피나클 total 2.5만) — 일정이 바뀌면 다시
+  const soccerIds = useMemo(() => items.filter(g => g.sport === 'soccer' && gameState(g) === 'pre').map(g => g.id).join(','), [items])
+  useEffect(() => {
+    let off = false
+    if (!soccerIds) { setO25({}); return }
+    loadO25(soccerIds.split(',')).then(m => { if (!off) setO25(m) }).catch(() => {})
+    return () => { off = true }
+  }, [soccerIds])
   const lastFetch = rows.reduce<string | null>((m, r) => (!m || r.fetched_at > m ? r.fetched_at : m), null)
 
   const btn = (active: boolean): React.CSSProperties => ({
@@ -109,7 +119,13 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     if (!tr || tr.last.home_odds == null || tr.last.away_odds == null || tr.baseH == null || tr.baseA == null) return null
     return detectLine({ h: tr.baseH, a: tr.baseA }, { h: tr.last.home_odds, a: tr.last.away_odds })
   }
-  const upcoming = items.filter(g => gameState(g, now) === 'pre' && (!detect || detectOf(g) != null))
+  const overOf = (g: Item) => {
+    if (g.sport !== 'soccer') return null
+    const x = o25[g.id]; if (!x) return null
+    const r = o25Pick(x.open, x.now)
+    return r.ok ? r : null
+  }
+  const upcoming = items.filter(g => gameState(g, now) === 'pre' && (!detect || detectOf(g) != null || overOf(g) != null))
   const past = items.filter(g => gameState(g, now) !== 'pre' && Date.parse(g.start) >= now - 24 * 3600000)
   let prevDate = ''
   const card = (g: Item) => {
@@ -148,6 +164,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
               <span style={{ color: 'var(--text-muted)' }}>{g.league}</span>
               {tr?.last.draw_odds != null && <span style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-num)' }}>무 {tr.last.draw_odds.toFixed(2)}</span>}
               {detect && st === 'pre' && detectOf(g) != null && <span style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700 }}>역배 +{detectOf(g)}</span>}
+              {st === 'pre' && (() => { const o = overOf(g); return o && <span title={o.why} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>2.5 오버 {'★'.repeat(o.stars)}</span> })()}
               {st === 'ended' && <span style={{ marginLeft: 'auto', padding: '0 6px', borderRadius: 8, border: '1px solid var(--border)', color: 'var(--text-muted)' }}>종료</span>}
               {st === 'live' && <span style={{ marginLeft: 'auto', padding: '0 6px', borderRadius: 8, background: 'var(--gold-bg)', color: 'var(--gold)', fontWeight: 700 }}>● {g.status}</span>}
             </div>
@@ -187,7 +204,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     : <>
       <div style={{ display: 'flex', gap: 4, marginBottom: 6 }}>
         <button type="button" style={{ ...btn(!detect), flex: 1, padding: '5px 0' }} onClick={() => setDetect(false)}>전체</button>
-        <button type="button" style={{ ...btn(detect), flex: 1, padding: '5px 0' }} onClick={() => setDetect(true)} title="축구: 오픈 대비 정배 배당 그대로·오름 & 역배 배당 그대로·떨어짐 (둘 다 그대로는 제외) · 정배 1.80↑ / 1.40~1.79 / 1.10~1.39">필터</button>
+        <button type="button" style={{ ...btn(detect), flex: 1, padding: '5px 0' }} onClick={() => setDetect(true)} title="축구: 역배 플핸 — 오픈 대비 정배 배당 그대로·오름 & 역배 배당 그대로·떨어짐 (둘 다 그대로는 제외) · 정배 1.80↑ / 1.40~1.79 / 1.10~1.39 · 2.5 오버 — 오버 1.30~1.64 & 오버 확률 4%p↑">필터</button>
       </div>
       {!detect && pastBox}
       {(prevDate = '', upcoming.length ? upcoming.map(card) : <div style={{ ...muted, padding: 6 }}>{detect ? '필터에 맞는 경기가 없습니다.' : '남은 경기가 없습니다.'}</div>)}

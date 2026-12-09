@@ -111,3 +111,22 @@ export function detectLine(open: { h: number; a: number }, now: { h: number; a: 
   if (favNow === favOpen && dogNow === dogOpen) return null
   return plusLineFor(favNow, dogNow)
 }
+
+// ─── 2.5 오버 배당 흐름 (2026-12-09 사용자 요청) — 지금 피나클 2.5 오버 1.30~1.64 & 오픈 대비 오버 확률(마진 뺀 값) 4%p 이상 상승 → 2.5 오버
+// 4~5%p ★★★ · 5%p 이상 ★ (롤링용 — 시장이 이미 다 반영). 3%p는 3~4%p 구간이 본전이라 안 씀.
+// 근거 football-data 17개 리그 5시즌 (피나클 1~3일 전 → 마감): 1.30~1.64 & 4%p+ 813경기 70.0% +4.1% (5시즌 모두 +) · 4~5%p 317경기 73.8% +9.5% · 5%p+ +0.6%.
+// 모의베팅 fl_s_o25_up4·fl_s_o25_up45 (supabase/o25_flow_mock_bets.sql). 확률은 백테스트와 같은 비례 방식.
+export const O25_MIN = 1.30, O25_MAX = 1.64, O25_UP = 0.04, O25_TOP = 0.05
+export interface O25Pick { ok: boolean; stars: 0 | 1 | 3; dp: number; overOpen: number; overNow: number; why: string }
+export function o25Pick(open: { o: number; u: number }, now: { o: number; u: number }): O25Pick {
+  const pr = (o: number, u: number) => (1 / o) / (1 / o + 1 / u)
+  const dp = pr(now.o, now.u) - pr(open.o, open.u)
+  const inBand = now.o >= O25_MIN && now.o <= O25_MAX
+  const ok = inBand && dp >= O25_UP
+  const stars = !ok ? 0 : dp < O25_TOP ? 3 : 1
+  const mv = `오버 ${open.o.toFixed(2)} → ${now.o.toFixed(2)} (확률 ${dp >= 0 ? '+' : ''}${(dp * 100).toFixed(1)}%p)`
+  const why = !inBand ? `${mv} · 오버 ${now.o.toFixed(2)} — 구간(1.30~1.64) 밖`
+    : !ok ? `${mv} · 4%p 미만`
+    : `${mv}${stars === 1 ? ' · 5%p 이상 — 이미 많이 반영(롤링용)' : ''}`
+  return { ok, stars, dp, overOpen: open.o, overNow: now.o, why }
+}
