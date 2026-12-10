@@ -337,6 +337,7 @@ function nbaFlow(lines, odds, startAt) {
   return { stake, open, start, now, move, openMove, side, level, toward, stars: clampS(stars), verdict, why, notes, sideLineOpen, sideLineNow, betLine, recent, flipped, changes, same, ml, clash, watch, gold };
 }
 var fmt = (l) => l > 0 ? `+${l}` : `${l}`;
+var OU_MOVE = [2.5, 4];
 var OU_FLOW_LEAGUES = ["NBA", "KBL", "WKBL", "CBA"];
 function ouFlow(lines, startAt) {
   const cut = startAt ? Date.parse(startAt) : Infinity;
@@ -349,16 +350,15 @@ function ouFlow(lines, startAt) {
   const p0 = p(sameFirst), p1 = p(last);
   const dSame = p0 != null && p1 != null ? Math.round((p1 - p0) * 1e3) / 10 : 0;
   const dt = Math.round((move * 2 + dSame) * 10) / 10;
-  if (Math.abs(dt) < 0.5) return null;
-  const side = dt > 0 ? "over" : "under";
   const am = Math.abs(move);
-  const stars = am >= 5.5 ? 1 : am >= 2.5 ? 3 : am >= 1 ? 2 : Math.abs(dSame) >= 2 ? 2 : 1;
+  if (am < OU_MOVE[0] || am > OU_MOVE[1]) return null;
+  const side = move > 0 ? "over" : "under";
+  const stars = 3;
   const betLine = Number.isInteger(last.line) ? side === "over" ? last.line - 0.5 : last.line + 0.5 : last.line;
   const changes = tl.reduce((n, r, i) => n + (i && r.line !== tl[i - 1].line ? 1 : 0), 0);
   const why = [
     move ? `총점 ${first.line} → ${last.line} (${move > 0 ? "+" : ""}${move}점, ${changes}번 바뀜)` : `총점 ${last.line} 그대로`,
-    dSame ? `${last.line}에서 오버 확률 ${dSame > 0 ? "+" : ""}${dSame}%p` : "",
-    am >= 5.5 ? "5.5점 이상 — 이미 과하게 반영" : ""
+    dSame ? `${last.line}에서 오버 확률 ${dSame > 0 ? "+" : ""}${dSame}%p` : ""
   ].filter(Boolean).join(" · ");
   return { side, stars, betLine, now: last.line, start: first.line, move, dSame, dt, changes, overOdds: last.home_odds ?? null, underOdds: last.away_odds ?? null, why };
 }

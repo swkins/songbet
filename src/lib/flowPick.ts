@@ -467,16 +467,29 @@ export function volleyFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], sta
 }
 
 // ─── 농구 언오버 흐름 따라가기 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA, CBA는 소액 테스트) ─────────────────────────
-// 피나클 총점 기준점: 처음 받은 기록 → 지금 (시작 전 기록만). 흐름 = 기준점 이동(점) × 2%p + 지금 기준점에서 같은 기준점 배당 변화(오버 확률 %p).
-// 흐름 쪽(오버/언더)을 지금 기준점으로 — 정수 기준점은 적특이 없게 유리한 .5로 (오버 220 → 219.5, 언더 220 → 220.5). 흐름 0.5%p 미만 = 추천 없음.
-// ★: 이동 2.5~5점 ★★★ · 1~2점 ★★ · 기준점 그대로 배당 2%p+ ★★ · 그 밖 ★ · 5.5점+ ★ (이미 과하게 반영).
-// 근거: NBA 2011-22 오픈→마감 총점 이동 따라 마감 기준점 2.5~3점 53.0%(2,152) · 3.5~5점 52.6%(1,960) · 0.5~2점 50% · 5.5점+ 49.3%.
-//       이번 시즌 NBA 경기 12시간 전 기준점으로 따라가기 46-34(57.5%), 국내 4시간 전 10-7 (표본 적음). 반대로 가기는 일관되게 나쁨.
+// 2026-12-10 다시 백테스트 (사용자 요청 — 좋았던 구간만, 나머지는 노이즈): 피나클 총점 기준점이 처음 받은 기록 → 지금
+// **2.5~4점 움직였을 때만** 그쪽(오버/언더)을 지금 기준점으로 추천 (정수 기준점은 적특 없게 오버 −0.5 · 언더 +0.5), 그 밖은 추천 없음.
+// 근거: NBA 2011-22 오픈→마감 총점 이동 따라 마감 기준점 (−110 기준 수익률)
+//   0.5~1점 50.0% −4.5% (3,904) · 1.5~2점 50.5% −3.5% (3,117) · **2.5~3점 53.0% +1.2% (2,152) · 3.5~4점 53.7% +2.5% (1,294)**
+//   · 4.5~5점 50.5% −3.7% (666, 앞 시즌 44.4% · 뒤 55.3%로 엇갈림) · 5.5~7점 51.0% −2.6% · 7.5점+ 44.5%.
+//   2.5~4점: 2011-16 52.7% · 2017-21 53.9% (두 기간 모두 +), 11시즌 중 8시즌 +, 오버 쪽 52.7% · 언더 쪽 53.9%.
+//   이번 시즌 NBA 모의베팅(경기 직전·전날 22시 총점 이동): 2.5~4점 18-9 · 9-4, 0.5~2점 23-26 · 32-24, 5.5점+ 9-8 · 3-2.
+//   기준점은 그대로고 배당만 움직인 경기는 근거 없음 → 추천 안 함. KBL·WKBL·CBA는 표본이 거의 없어 NBA 기준을 그대로 씀.
+// 예전(12/9~12/10) 기준 = 흐름(이동×2 + 배당 %p) 0.5 이상이면 늘 추천 — 비교는 모의베팅 tmove_follow2·fl_t_follow로.
 // 사용자는 1.91~1.94 배당으로 지금 기준점에서 건다 (손익분기 51.5~52.1%). 모의베팅 flow_pick_ou (flow-pick-mock).
+export const OU_MOVE = [2.5, 4]   // 추천 구간 (점, 양 끝 포함)
 export const OU_FLOW_LEAGUES = ['NBA', 'KBL', 'WKBL', 'CBA']
 export interface OuFlow {
   side: 'over' | 'under'; stars: Stars; betLine: number; now: number; start: number; move: number; dSame: number; dt: number
   changes: number; overOdds: number | null; underOdds: number | null; why: string
+}
+/** 총점 기준점 처음 → 지금 (추천 없을 때 화면 설명용) */
+export function ouMove(lines: OddsLine[] | undefined, startAt?: string): { start: number; now: number; move: number } | null {
+  const cut = startAt ? Date.parse(startAt) : Infinity
+  const tl = (lines ?? []).filter(l => l.market === 'total' && Date.parse(l.fetched_at) < cut && l.line != null)
+  if (!tl.length) return null
+  const start = tl[0].line, now = tl[tl.length - 1].line
+  return { start, now, move: Math.round((now - start) * 10) / 10 }
 }
 export function ouFlow(lines: OddsLine[] | undefined, startAt?: string): OuFlow | null {
   const cut = startAt ? Date.parse(startAt) : Infinity
@@ -489,16 +502,15 @@ export function ouFlow(lines: OddsLine[] | undefined, startAt?: string): OuFlow 
   const p0 = p(sameFirst), p1 = p(last)
   const dSame = p0 != null && p1 != null ? Math.round((p1 - p0) * 1000) / 10 : 0
   const dt = Math.round((move * 2 + dSame) * 10) / 10
-  if (Math.abs(dt) < 0.5) return null
-  const side: 'over' | 'under' = dt > 0 ? 'over' : 'under'
   const am = Math.abs(move)
-  const stars: Stars = am >= 5.5 ? 1 : am >= 2.5 ? 3 : am >= 1 ? 2 : Math.abs(dSame) >= 2 ? 2 : 1
+  if (am < OU_MOVE[0] || am > OU_MOVE[1]) return null
+  const side: 'over' | 'under' = move > 0 ? 'over' : 'under'
+  const stars: Stars = 3
   const betLine = Number.isInteger(last.line) ? (side === 'over' ? last.line - 0.5 : last.line + 0.5) : last.line
   const changes = tl.reduce((n, r, i) => n + (i && r.line !== tl[i - 1].line ? 1 : 0), 0)
   const why = [
     move ? `총점 ${first.line} → ${last.line} (${move > 0 ? '+' : ''}${move}점, ${changes}번 바뀜)` : `총점 ${last.line} 그대로`,
     dSame ? `${last.line}에서 오버 확률 ${dSame > 0 ? '+' : ''}${dSame}%p` : '',
-    am >= 5.5 ? '5.5점 이상 — 이미 과하게 반영' : '',
   ].filter(Boolean).join(' · ')
   return { side, stars, betLine, now: last.line, start: first.line, move, dSame, dt, changes, overOdds: last.home_odds ?? null, underOdds: last.away_odds ?? null, why }
 }

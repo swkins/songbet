@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { nbaFlow, volleyFlow, halfLine, ouFlow, type Stars } from '../lib/flowPick'
+import { nbaFlow, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, plusPick, o25Pick, favWinPick, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
@@ -21,7 +21,7 @@ const Title = ({ sub }: { sub: string }) => (
 // 언오버 흐름 따라가기 한 줄 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA). 계산 src/lib/flowPick.ts ouFlow
 export function OuFlowLine({ lines, start }: { lines?: OddsLine[]; start?: string }) {
   const o = ouFlow(lines, start)
-  const has = (lines ?? []).some(l => l.market === 'total')
+  const mv = ouMove(lines, start)
   return (
     <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px dashed var(--border)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -30,7 +30,7 @@ export function OuFlowLine({ lines, start }: { lines?: OddsLine[]; start?: strin
           <StarTag s={o.stars} />
           <span style={{ fontSize: 15, fontWeight: 800 }}>{o.side === 'over' ? '오버' : '언더'} {o.betLine}</span>
           <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>흐름 따라가기 · {o.why}</span>
-        </> : <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{has ? '총점 흐름 없음 — 추천 없음' : '피나클 총점 기록 없음'}</span>}
+        </> : <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{mv ? `총점 ${mv.start} → ${mv.now} (${mv.move > 0 ? '+' : ''}${mv.move}점) — 2.5~4점 이동만 추천, 그 밖은 노이즈` : '피나클 총점 기록 없음'}</span>}
       </div>
     </div>
   )

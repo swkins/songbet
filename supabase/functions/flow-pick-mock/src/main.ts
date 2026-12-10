@@ -2,7 +2,7 @@
 // 지금 추천이 실제로 몇 % 맞는지 매일 쌓기). mock_bets timing 'pick' · strategy 'flow_pick', 채점은 grade_flow_mock_bets.
 // 베팅 시점 = NBA 시작 12시간 전 · KBL·WKBL·CBA 4시간 전 (사용자 베팅 시각 근처, scripts/flow_backtest.ts와 같음), 그때까지 받은 피나클 기록만.
 // body: { from?: 'YYYY-MM-DD' } — 주면 그 날짜(KST) 이후 이미 시작한 경기도 그 시점 기록으로 소급. pg_cron 'flow-pick-mock' 10분마다.
-// 언오버 흐름 따라가기 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA): 같은 시점 ouFlow → strategy 'flow_pick_ou' (market total, 흐름 없으면 안 걸음).
+// 언오버 흐름 따라가기 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA): 같은 시점 ouFlow → strategy 'flow_pick_ou' (market total, 총점 2.5~4점 이동일 때만 — 2026-12-10, 그 밖은 안 걸음).
 // 묶기: node supabase/functions/flow-pick-mock/build.mjs → index.ts
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
 import { nbaFlow, ouFlow, OU_FLOW_LEAGUES } from '../../../../src/lib/flowPick'
