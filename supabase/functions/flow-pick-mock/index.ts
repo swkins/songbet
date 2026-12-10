@@ -337,7 +337,7 @@ function nbaFlow(lines, odds, startAt) {
   return { stake, open, start, now, move, openMove, side, level, toward, stars: clampS(stars), verdict, why, notes, sideLineOpen, sideLineNow, betLine, recent, flipped, changes, same, ml, clash, watch, gold };
 }
 var fmt = (l) => l > 0 ? `+${l}` : `${l}`;
-var OU_MOVE = [2.5, 4];
+var OU_MOVE = [2.5, 4.5];
 var OU_FLOW_LEAGUES = ["NBA", "KBL", "WKBL", "CBA"];
 function ouFlow(lines, startAt) {
   const cut = startAt ? Date.parse(startAt) : Infinity;

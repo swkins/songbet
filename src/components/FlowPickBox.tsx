@@ -30,7 +30,7 @@ export function OuFlowLine({ lines, start }: { lines?: OddsLine[]; start?: strin
           <StarTag s={o.stars} />
           <span style={{ fontSize: 15, fontWeight: 800 }}>{o.side === 'over' ? '오버' : '언더'} {o.betLine}</span>
           <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>흐름 따라가기 · {o.why}</span>
-        </> : <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{mv ? `총점 ${mv.start} → ${mv.now} (${mv.move > 0 ? '+' : ''}${mv.move}점) — 2.5~4점 이동만 추천, 그 밖은 노이즈` : '피나클 총점 기록 없음'}</span>}
+        </> : <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{mv ? `총점 ${mv.start} → ${mv.now} (${mv.move > 0 ? '+' : ''}${mv.move}점) — 2.5~4.5점 이동만 추천, 그 밖은 노이즈` : '피나클 총점 기록 없음'}</span>}
       </div>
     </div>
   )

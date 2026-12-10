@@ -477,7 +477,9 @@ export function volleyFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], sta
 //   기준점은 그대로고 배당만 움직인 경기는 근거 없음 → 추천 안 함. KBL·WKBL·CBA는 표본이 거의 없어 NBA 기준을 그대로 씀.
 // 예전(12/9~12/10) 기준 = 흐름(이동×2 + 배당 %p) 0.5 이상이면 늘 추천 — 비교는 모의베팅 tmove_follow2·fl_t_follow로.
 // 사용자는 1.91~1.94 배당으로 지금 기준점에서 건다 (손익분기 51.5~52.1%). 모의베팅 flow_pick_ou (flow-pick-mock).
-export const OU_MOVE = [2.5, 4]   // 추천 구간 (점, 양 끝 포함)
+export const OU_MOVE = [2.5, 4.5]   // 추천 구간 (점, 양 끝 포함) — 모두 같은 기본 추천 ★★★, NBA·KBL·WKBL·CBA 같은 기준
+// 2026-12-10 롤링용으로 넓힘 (사용자 결정 2.5~4.5): 배당 1.92 기준 수익률 2.5~4 +2.3% (3,446) · 2.5~4.5 +2.1% (3,846, 앞 기간 +0.1 · 뒤 +4.3)
+//   · 4.5점만 400건 52.5% +0.8% (앞 46.4% · 뒤 57.5%) — 사용자: 나누지 말고 기본 추천으로. 2점은 1,430건 50.1% −3.9% (11시즌 중 3시즌 +) — 노이즈라 안 넣음.
 export const OU_FLOW_LEAGUES = ['NBA', 'KBL', 'WKBL', 'CBA']
 export interface OuFlow {
   side: 'over' | 'under'; stars: Stars; betLine: number; now: number; start: number; move: number; dSame: number; dt: number
