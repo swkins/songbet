@@ -72,11 +72,11 @@ export const LEAGUE_FLOW: Record<string, { grade: '좋음' | '관찰' | '신호 
 //   +2.5 : 정배 1.10 ~ 1.39
 //   (1.10 미만은 룰 없음)
 // 2026-12-10 필터 (사용자 요청 — 11/28~12/9 모의베팅 fl_s_plus_rule_72 108건 +3.8% 검토): 룰(정배 그대로·↑ & 역배 그대로·↓) 위에 신호 둘 중 하나 이상
-//   역배 신호 : 역배 승무패 확률(마진 뺀 비례, 오픈 → 지금) 0.25%p 이상 ↑ — 0.25%p 미만 노이즈 −16~−39%
+//   역배 신호 : 역배 승무패 확률(마진 뺀 비례, 오픈 → 지금) 0.5%p 이상 ↑ (2026-12-10 사용자 결정 — 처음 0.25%p; 0~0.25%p −27~−32% · 0.25~0.5%p −0~−2%)
 //   +0.5에서 역배 4%p 이상 몰린 경기는 ★ 하나로 고정 (테스트 — 사용자 요청으로 빼지 않음; 모의베팅 3~5건뿐, 과거 5시즌 4~6%p는 다른 구간과 비슷·6%p+만 약 −6%p 나쁨)
-//   무 신호   : 무 확률 0.5%p 이상 ↑ (무 배당 하락, 부가 신호 — 사용자 요청: 역배가 노이즈여도 무가 떨어지면 추천)
+//   무 신호   : 무 확률 1%p 이상 ↑ (처음 0.5%p) (무 배당 하락, 부가 신호 — 사용자 요청: 역배가 노이즈여도 무가 떨어지면 추천)
 //   둘 다 ★★★ · 하나 ★★ · 마지막 움직임(0.2%p+)이 정배 쪽이면 ★ 하나 내림(빼지는 않음 — 정배 쪽 −3% vs 역배 쪽 +10%)
-//   예전 룰은 모의베팅 fl_s_plus_rule 그대로, 새 룰 = fl_s_plus_filt (supabase/plus_filt_mock_bets.sql)
+//   모의베팅: 예전 룰 fl_s_plus_rule · 처음 필터(0.25/0.5) fl_s_plus_filt · 지금 기준 fl_s_plus_sig · 구간별 fl_s_pb_dog_*·fl_s_pb_draw_* (supabase/plus_band_mock_bets.sql)
 export interface PlusPick {
   line: 0.5 | 1.5 | 2.5 | null           // 구간 (null = 룰 밖)
   fav: Side; dog: Side
@@ -98,7 +98,7 @@ export function plusLineFor(fav: number, dog: number): 0.5 | 1.5 | 2.5 | null {
   if (fav >= 1.1 && fav < 1.4) return 2.5
   return null
 }
-export const PLUS_MIN_UP = 0.25, PLUS_05_MAX_UP = 4, PLUS_DRAW_UP = 0.5
+export const PLUS_MIN_UP = 0.5, PLUS_05_MAX_UP = 4, PLUS_DRAW_UP = 1
 const pr3 = (x: PlusPoint) => {
   const ih = 1 / x.h, ia = 1 / x.a, id = x.d && x.d > 1 ? 1 / x.d : 0, s = ih + ia + id
   return { h: ih / s, a: ia / s, d: id / s }
@@ -130,7 +130,7 @@ export function plusPick(hist: PlusPoint[]): PlusPick | null {
   if (!line) why = '정배 1.10 미만 — 룰 밖'
   else if (hist.length < 2 || same) why = '오픈 이후 배당 변동 없음'
   else if (!rule) why = `${up ? '' : `정배 안 오름(${favOpen.toFixed(2)} → ${favNow.toFixed(2)})`}${!up && !down ? ' · ' : ''}${down ? '' : `역배 안 떨어짐(${dogOpen.toFixed(2)} → ${dogNow.toFixed(2)})`}`
-  else if (!pass) why = `${mv} — 역배 0.25%p·무 0.5%p 미만 노이즈`
+  else if (!pass) why = `${mv} — 역배 0.5%p·무 1%p 미만 노이즈`
   else why = `${mv} · ${dogSig && drawSig ? '역배+무 신호' : dogSig ? '역배 신호' : '무 신호'}${over05 ? ' · 역배 4%p 이상 몰림 — ★ 하나 (테스트)' : recFav ? ' · 최근 움직임 정배 쪽 ★−1' : ''}`
   return { line, fav, dog, favOpen, favNow, dogOpen, dogNow, dogUp, drawUp, dogSig, drawSig, recFav, rule, ok: pass, stars, why }
 }
