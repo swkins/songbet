@@ -5,7 +5,8 @@ import { applyNumericTemplate } from '../lib/betOptions'
 import type { Site, Bet } from '../types'
 import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
-import { loadOdds, oddsTrend, oneSource, plusHist, type OddsSnap } from '../lib/odds'
+import { loadOdds, loadPinLines, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
+import { nbaFlow, ouFlow, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { Arrow, trendColor } from './OddsHistory'
 import { detectLine, o25Pick, favWinPick } from '../lib/flowSignal'
 import { loadO25, loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
@@ -66,8 +67,9 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   useEffect(() => { loadSchedules().then(r => { setRows(r); setLoading(false) }).catch(() => setLoading(false)) }, [])
   // 경기 목록 팀 이름 옆 현재 배당 (사용자 요청 — 최신 odds_snapshots, 축구는 무배당도) · 5분마다 다시
   const [odds, setOdds] = useState<Record<string, OddsSnap & { first: OddsSnap; hist: ReturnType<typeof plusHist> }>>({})
+  const [oddsRaw, setOddsRaw] = useState<Record<string, OddsSnap[]>>({})   // 농구 흐름 추천용 (출처별 전체 기록)
   useEffect(() => {
-    const load = () => loadOdds(dayjs().subtract(1, 'day').format('YYYY-MM-DD')).then(m => setOdds(Object.fromEntries(Object.entries(m).map(([k, v0]) => { const v = oneSource(v0); return [k, { ...v[v.length - 1], first: v[0], hist: plusHist(v0) }] })))).catch(() => {})
+    const load = () => loadOdds(dayjs().subtract(1, 'day').format('YYYY-MM-DD')).then(m => (setOddsRaw(m), setOdds(Object.fromEntries(Object.entries(m).map(([k, v0]) => { const v = oneSource(v0); return [k, { ...v[v.length - 1], first: v[0], hist: plusHist(v0) }] }))))).catch(() => {})
     load(); const t = setInterval(load, 5 * 60000); return () => clearInterval(t)
   }, [])
   // 분석 탭에서 넘어온 경기: 일정을 다 불러온 뒤 종목·리그·경기를 골라 베팅슬립을 연다
@@ -98,6 +100,16 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
     const load = () => loadO25(soccerIds.split(',')).then(m => { if (!off) setO25(m) }).catch(() => {})
     load(); const t = setInterval(load, 5 * 60000); return () => { off = true; clearInterval(t) }
   }, [soccerIds])
+  // 농구 배당 흐름 추천 (2026-12-10 사용자 요청 — 분석 칸 NbaFlowBox와 같은 계산, 피나클만): 핸디는 늘 한쪽, 언오버는 흐름 있을 때만 · 5분마다 다시
+  const FLOW_BASKET = ['NBA', 'KBL', 'WKBL', 'CBA']
+  const [bLines, setBLines] = useState<Record<string, OddsLine[]>>({})
+  const basketIds = useMemo(() => games.filter(g => g.sport === 'basketball' && FLOW_BASKET.includes(g.league) && gameState(g) === 'pre').map(g => g.id).join(','), [games]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!basketIds) { setBLines({}); return }
+    let off = false
+    const load = () => loadPinLines(basketIds.split(',')).then(m => { if (!off) setBLines(m) }).catch(() => {})
+    load(); const t = setInterval(load, 5 * 60000); return () => { off = true; clearInterval(t) }
+  }, [basketIds])
   const leaguesOf = (sp: string) => {
     const m = new Map<string, number>()
     games.filter(g => g.sport === sp).forEach(g => m.set(g.league, (m.get(g.league) ?? 0) + 1))
@@ -252,6 +264,9 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                     const r = favWinPick(o.hist)
                     return r?.ok ? r : null
                   })()
+                  const bFlow = !live && g.sport === 'basketball' && FLOW_BASKET.includes(g.league)
+                  const bHcap = bFlow ? nbaFlow(bLines[g.id], (oddsRaw[g.id] ?? []).filter(x => x.source === 'pinnacle'), g.start) : null
+                  const bOu = bFlow && OU_FLOW_LEAGUES.includes(g.league) ? ouFlow(bLines[g.id], g.start) : null
                   const over = (() => {
                     const x = !live && g.sport === 'soccer' ? o25[g.id] : null
                     if (!x) return null
@@ -272,6 +287,8 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                           <span>{live ? '● 경기중' : d.format('HH:mm')}{!league && <span style={{ fontWeight: 600, fontFamily: 'var(--font-body)', marginLeft: 6 }}>{leagueLabel(g.league)}</span>}</span>
                           {rec && <span title={`정배 배당 안 떨어짐 · 역배 배당 안 오름 · 역배 확률 0.5%p↑ 또는 무 확률 1%p↑ (오픈 대비) → ${rec.dogName} +${rec.line}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {rec.dogName} +{rec.line} {'★'.repeat(rec.stars)}</span>}
                           {favW && <span title={`롤링 정배 승 · ${favW.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--cyan, #38bdf8)', color: 'var(--cyan, #38bdf8)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>정배 승 {'★'.repeat(favW.stars)}</span>}
+                          {bHcap && <span title={`핸디 배당 흐름 · ${bHcap.verdict} · ${bHcap.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {koName(bHcap.side === 'home' ? g.home.name : g.away.name)}{bHcap.betLine != null ? ` ${bHcap.betLine > 0 ? '+' : ''}${bHcap.betLine}` : ''} {'★'.repeat(bHcap.stars)}</span>}
+                          {bOu && <span title={`언오버 흐름 따라가기 · ${bOu.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>{bOu.side === 'over' ? '오버' : '언더'} {bOu.betLine} {'★'.repeat(bOu.stars)}</span>}
                           {over && <span title={`2.5 오버 흐름 · ${over.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>2.5 오버 {'★'.repeat(over.stars)}</span>}
                           {/* 진행중 베팅이 있는 경기 = '베팅함' 도장 (완료 처리하면 사라짐) */}
                           {/* 오른쪽 위 모서리 주황 'BET' 삼각 리본 (여러 건이면 BET2) */}

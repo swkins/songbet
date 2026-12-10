@@ -112,12 +112,15 @@ export async function loadGameLines(gameId: string): Promise<OddsLine[]> {
   return ((data ?? []) as OddsLine[]).map(lineRow)
 }
 /** 경기들의 피나클 총점 기준점 기록 (언오버 흐름 — 일정 뱃지용, 1,000줄씩 나눠 받음) */
-export async function loadPinTotals(gameIds: string[]): Promise<Record<string, OddsLine[]>> {
+export function loadPinTotals(gameIds: string[]) { return loadPinLines(gameIds, 'total') }
+/** 경기들의 피나클 기준점 기록 — market 없으면 핸디·총점 모두 (베팅 모드 농구 추천 뱃지, 2026-12-10) */
+export async function loadPinLines(gameIds: string[], market?: 'spread' | 'total'): Promise<Record<string, OddsLine[]>> {
   const out: Record<string, OddsLine[]> = {}
   for (let i = 0; i < gameIds.length; i += 200) {
     for (let from = 0; ; from += 1000) {
-      const { data } = await supabase.from('odds_lines').select('*').eq('source', 'pinnacle').eq('market', 'total')
-        .in('game_id', gameIds.slice(i, i + 200)).order('fetched_at').range(from, from + 999)
+      let q = supabase.from('odds_lines').select('*').eq('source', 'pinnacle')
+      if (market) q = q.eq('market', market)
+      const { data } = await q.in('game_id', gameIds.slice(i, i + 200)).order('fetched_at').range(from, from + 999)
       for (const r of (data ?? []) as OddsLine[]) (out[r.game_id] ??= []).push(lineRow(r))
       if (!data || data.length < 1000) break
     }
