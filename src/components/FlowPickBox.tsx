@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { nbaFlow, volleyFlow, halfLine, ouFlow, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, type PinFair } from '../lib/fairOdds'
-import { soccerSignal, plusPick, o25Pick, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
+import { soccerSignal, plusPick, o25Pick, favWinPick, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
 
 // 배당 흐름 추천 칸 (2026-11-28 사용자 요청 — NBA·축구는 배당 흐름만으로 추천). 계산·근거는 src/lib/flowPick.ts
@@ -204,6 +204,33 @@ export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: 
           {r.ok ? <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--green)' }}>추천 · {nm(r.dog)} +{r.line} <StarTag s={r.stars as Stars} /></span>
             : <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>해당 없음{r.line ? ` (구간 +${r.line})` : ''}</span>}
           {r.ok && r.line && <PlusLineOdds f={pin} side={r.dog} line={r.line} />}
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{r.why}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// 롤링 정배 승 (2026-12-10 사용자 요청 — 정배 1.30~1.59 & 정배 확률 오픈 대비 2~4%p ↑, 무도 1%p↓ ★★). 계산 src/lib/flowSignal.ts favWinPick
+export function SoccerFavBox({ gameId, H, A }: { gameId: string; H: string; A: string }) {
+  const [pin, setPin] = useState<PinFair | null | undefined>(undefined)
+  useEffect(() => {
+    let off = false; setPin(undefined)
+    loadPinFair([gameId]).then(m => { if (!off) setPin(m[gameId] ?? null) }).catch(() => { if (!off) setPin(null) })
+    return () => { off = true }
+  }, [gameId])
+  if (pin === undefined) return null
+  const r = pin ? favWinPick(pin.history) : null
+  return (
+    <div style={{ ...box, marginTop: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+        <span style={{ fontSize: 13, fontWeight: 800 }}>롤링 정배 승</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 정배 1.30~1.59 & 정배 확률 2~4%p↑ (2%p 미만·4%p 이상 제외) · 무 확률도 1%p↓ ★★</span>
+      </div>
+      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다.</div> : (
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+          {r.ok ? <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--green)' }}>추천 · {r.fav === 'home' ? H : A} 승 <StarTag s={r.stars as Stars} /></span>
+            : <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>해당 없음</span>}
           <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{r.why}</span>
         </div>
       )}

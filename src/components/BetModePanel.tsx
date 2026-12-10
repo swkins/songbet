@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, oddsTrend, oneSource, plusHist, type OddsSnap } from '../lib/odds'
 import { Arrow, trendColor } from './OddsHistory'
-import { detectLine, o25Pick } from '../lib/flowSignal'
+import { detectLine, o25Pick, favWinPick } from '../lib/flowSignal'
 import { loadO25, loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
 
 // ─── 대시보드 '베팅' 모드 (초안) ──────────────────────────────────
@@ -246,6 +246,12 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                     const favHome = o.home_odds <= o.away_odds
                     return { line: r.line, stars: r.stars, dogName: koName(favHome ? g.away.name : g.home.name) }
                   })()
+                  const favW = (() => {
+                    const o = odds[g.id]
+                    if (live || g.sport !== 'soccer' || !o) return null
+                    const r = favWinPick(o.hist)
+                    return r?.ok ? r : null
+                  })()
                   const over = (() => {
                     const x = !live && g.sport === 'soccer' ? o25[g.id] : null
                     if (!x) return null
@@ -265,6 +271,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                         <span style={{ fontSize: 10, fontWeight: 700, color: live ? 'var(--gold)' : 'var(--text-muted)', fontFamily: 'var(--font-num)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0, rowGap: 2, paddingRight: 10 }}>
                           <span>{live ? '● 경기중' : d.format('HH:mm')}{!league && <span style={{ fontWeight: 600, fontFamily: 'var(--font-body)', marginLeft: 6 }}>{leagueLabel(g.league)}</span>}</span>
                           {rec && <span title={`정배 배당 안 떨어짐 · 역배 배당 안 오름 · 역배 확률 0.5%p↑ 또는 무 확률 1%p↑ (오픈 대비) → ${rec.dogName} +${rec.line}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {rec.dogName} +{rec.line} {'★'.repeat(rec.stars)}</span>}
+                          {favW && <span title={`롤링 정배 승 · ${favW.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--cyan, #38bdf8)', color: 'var(--cyan, #38bdf8)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>정배 승 {'★'.repeat(favW.stars)}</span>}
                           {over && <span title={`2.5 오버 흐름 · ${over.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>2.5 오버 {'★'.repeat(over.stars)}</span>}
                           {/* 진행중 베팅이 있는 경기 = '베팅함' 도장 (완료 처리하면 사라짐) */}
                           {/* 오른쪽 위 모서리 주황 'BET' 삼각 리본 (여러 건이면 BET2) */}

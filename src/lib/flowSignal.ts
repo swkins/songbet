@@ -141,6 +141,34 @@ export function detectLine(hist: PlusPoint[]): { line: 0.5 | 1.5 | 2.5; stars: n
   return r?.ok && r.line ? { line: r.line, stars: r.stars } : null
 }
 
+// ─── 롤링 정배 승 (2026-12-10 사용자 요청 — 롤링용, 다른 추천보다 엄격하게: 너무 조금·너무 많이 떨어진 정배는 뺌) ───
+// 지금 정배(홈·원정 중 낮은 배당) 1.30~1.59 & 정배 승무패 확률(마진 뺀 비례) 오픈 대비 2~4%p ↑ → 정배 승 ★, 무 확률도 1%p 이상 ↓ ★★
+// 근거 football-data 17개 리그 5시즌 (피나클 1~3일 전 → 마감, 마감 배당): 2~4%p 720건 +3.9% (앞 3시즌 +4.2% · 뒤 2시즌 +3.4%, 4/5 시즌 +)
+//   · 무 1%p↓ 391건 +5.1% · 4~5%p 본전 · 5%p↑ −7~−11% (가치 다 빠짐) · 2%p 미만을 넣으면 +1%대.
+// 모의베팅 fl_s_fw_rule + 구간 비교 fl_s_fw_* (supabase/fav_win_mock_bets.sql). 확률 계산은 plusPick과 같은 방식.
+export const FW_MIN = 1.30, FW_MAX = 1.60, FW_UP_LO = 2, FW_UP_HI = 4, FW_DRAW_DN = 1
+export interface FavWinPick { ok: boolean; stars: 0 | 1 | 2; fav: Side; favOpen: number; favNow: number; favUp: number; drawDn: number | null; why: string }
+export function favWinPick(hist: PlusPoint[]): FavWinPick | null {
+  if (hist.length < 1) return null
+  const o = hist[0], n = hist[hist.length - 1]
+  const fav: Side = n.h <= n.a ? 'home' : 'away'
+  const favOpen = fav === 'home' ? o.h : o.a, favNow = fav === 'home' ? n.h : n.a
+  const both = !!(o.d && n.d)
+  const p0 = pr3(both ? o : { h: o.h, a: o.a }), p1 = pr3(both ? n : { h: n.h, a: n.a })
+  const favUp = +(((fav === 'home' ? p1.h - p0.h : p1.a - p0.a) * 100).toFixed(2))
+  const drawDn = both ? +(((p0.d - p1.d) * 100).toFixed(2)) : null
+  const inOdds = favNow >= FW_MIN && favNow < FW_MAX
+  const ok = inOdds && favUp >= FW_UP_LO && favUp < FW_UP_HI
+  const stars = (ok ? (drawDn != null && drawDn >= FW_DRAW_DN ? 2 : 1) : 0) as 0 | 1 | 2
+  const mv = `정배 ${favOpen.toFixed(2)} → ${favNow.toFixed(2)} · 정배 확률 ${favUp >= 0 ? '+' : ''}${favUp.toFixed(1)}%p${drawDn != null ? ` · 무 확률 ${drawDn > 0 ? '−' : '+'}${Math.abs(drawDn).toFixed(1)}%p` : ''}`
+  const why = !inOdds ? `정배 ${favNow.toFixed(2)} — 1.30~1.59 밖`
+    : hist.length < 2 ? '오픈 이후 배당 변동 없음'
+    : favUp < FW_UP_LO ? `${mv} — 2%p 미만 (너무 조금)`
+    : favUp >= FW_UP_HI ? `${mv} — 4%p 이상 (이미 다 반영)`
+    : `${mv}${stars === 2 ? ' · 무도 1%p↓ ★★' : ''}`
+  return { ok, stars, fav, favOpen, favNow, favUp, drawDn, why }
+}
+
 // ─── 2.5 오버 배당 흐름 (2026-12-09 사용자 요청) — 지금 피나클 2.5 오버 1.30~1.64 & 오픈 대비 오버 확률(마진 뺀 값) 4%p 이상 상승 → 2.5 오버
 // 4~5%p ★★★ · 5%p 이상 ★ (롤링용 — 시장이 이미 다 반영). 3%p는 3~4%p 구간이 본전이라 안 씀.
 // 근거 football-data 17개 리그 5시즌 (피나클 1~3일 전 → 마감): 1.30~1.64 & 4%p+ 813경기 70.0% +4.1% (5시즌 모두 +) · 4~5%p 317경기 73.8% +9.5% · 5%p+ +0.6%.
