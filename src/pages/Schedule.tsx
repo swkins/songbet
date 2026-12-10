@@ -10,7 +10,8 @@ import { ouFlow, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import type { BetPreset } from '../components/BetModePanel'
 import GameAnalysis from '../components/GameAnalysis'
 import { Activity, ClipboardCheck } from 'lucide-react'
-import ModelReport, { loadPredictions, PredBadge, type Prediction } from '../components/ModelReport'
+import { loadPredictions, PredBadge, type Prediction } from '../components/ModelReport'
+import MockBetReport from '../components/MockBetReport'
 import { Arrow, trendColor } from '../components/OddsHistory'
 import { loadOdds, loadLines, loadPinTotals, oddsTrend, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
 import { loadOverallAnalyses, findAnalysis, type OverallAnalysis } from '../components/OverallAnalysisView'
@@ -239,7 +240,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
           <button onClick={() => { setShowRulebook(v => !v); setShowPlus(false) }} style={btn(showRulebook)}>📋 룰북 베팅 찾기</button>
         )}
         <button onClick={() => setShowReport(true)} style={{ ...btn(false), marginLeft: lastFetch ? 0 : 'auto', display: 'flex', alignItems: 'center', gap: 5 }}>
-          <ClipboardCheck size={13} /> 예측 보고서
+          <ClipboardCheck size={13} /> 모의 베팅 결과
         </button>
         <button onClick={() => setShowStatus(true)} style={{ ...btn(false), display: 'flex', alignItems: 'center', gap: 5 }}>
           <Activity size={13} /> 업데이트 현황
@@ -247,7 +248,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
       </div>
 
       {showStatus && <UpdateStatus onClose={() => setShowStatus(false)} />}
-      {showReport && <ModelReport onClose={() => setShowReport(false)} />}
+      {showReport && <MockBetReport onClose={() => setShowReport(false)} />}
       {/* LOL: 일정 연결 전이라 선수 체급 · 라인별 순위 (사용자 요청) */}
       {sport === 'esports' ? <LolRanking /> : showRulebook && (sport === 'soccer' || sport === 'all') ? <SoccerRulebook onGoBet={onGoBet} /> : showPlus && (sport === 'soccer' || sport === 'all') ? <SoccerPlusList onGoBet={onGoBet} /> : (
       <div style={{ display: 'flex', flexDirection: narrow ? 'column' : 'row', gap: 16, alignItems: 'flex-start' }}>
