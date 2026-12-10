@@ -350,7 +350,8 @@ const fmt = (l: number) => (l > 0 ? `+${l}` : `${l}`)
 //  → 3 세트 핸디 같은 기준점 배당 하락(2%p+ ★1·4%p+ ★2) → 4 변동 없음 = 롤링 정배.
 // 승패와 세트 핸디가 같은 쪽이면 ★+1, 반대로 2%p+면 엇갈림 ★−1, 같은 쪽 3번+ 연속 하락 ★+1, 왔다갔다 ★−1.
 // 세트 수 언오버(5순위, 따로 한 줄): 오버/언더 배당 확률 2%p+ ★1·4%p+ ★2, 총득점 기준점 1점+ 이동은 참고.
-// 옵션: 정배 쪽 = 정배 승(배당 1.30 미만이면 -1.5), 역배 쪽 = 역배 +1.5.
+// 옵션(적특 없음): 정배 쪽 = 정배 승(배당 1.30 미만이면 -1.5), 역배 쪽 = 역배 +1.5(피나클 역배 +2 이상이면 +2.5),
+// 세트 수 정수 기준점은 오버 −0.5·언더 +0.5 (4세트 → 3.5 오버 / 4.5 언더).
 export const VB_ML = [2, 4]        // %p — 승패 ★2 / ★3
 export const VB_HC = [2, 4]        // %p — 세트 핸디 같은 기준점 ★1 / ★2
 export const VB_OU = [2, 4]        // %p — 세트 수 언오버 ★1 / ★2
@@ -380,7 +381,7 @@ export interface VolleyFlow {
   ml: MlFlow | null
   hcStart: number | null; hcNow: number | null; hcChanges: number
   hc: SegFlow | null
-  ou: { line: number; pick: 'over' | 'under' | null; pp: number; stars: Stars; streak: number; first: [number, number]; last: [number, number] } | null
+  ou: { line: number; betLine: number | null; pick: 'over' | 'under' | null; pp: number; stars: Stars; streak: number; first: [number, number]; last: [number, number] } | null
   pts: { start: number; now: number } | null
   clash: boolean; watch: boolean
 }
@@ -438,11 +439,16 @@ export function volleyFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], sta
   let option = '', optionOdds: number | null = null
   const hcSideLine = hcNow == null ? null : side === 'home' ? hcNow : -hcNow
   const hcSideOdds = hc ? (side === 'home' ? hc.last[0] : hc.last[1]) : null
+  // 적특 없는 상품만 (2026-12-10 사용자 요청 — 피나클은 ±1·±2·4세트처럼 정수 기준점도 내서 그대로 쓰면 적특):
+  //  정배 쪽 = 정배 승 (승 배당 1.30 미만이면 -1.5) · 역배 쪽 = +1.5 (피나클 기준점이 역배 +2 이상이면 +2.5)
   if (!fav || side === fav) {
-    if (sideMl != null && sideMl < 1.30 && hcSideLine != null && hcSideLine < 0) { option = `${fmt(hcSideLine)} 세트 핸디`; optionOdds = hcSideOdds; notes.push(`승 배당 ${sideMl.toFixed(2)} (1.30 미만) → ${fmt(hcSideLine)}`) }
+    if (sideMl != null && sideMl < 1.30) { option = '-1.5 세트 핸디'; optionOdds = hcSideLine === -1.5 ? hcSideOdds : null; notes.push(`승 배당 ${sideMl.toFixed(2)} (1.30 미만) → -1.5`) }
     else { option = '승'; optionOdds = sideMl }
-  } else if (hcSideLine != null && hcSideLine > 0) { option = `${fmt(hcSideLine)} 세트 핸디`; optionOdds = hcSideOdds }
-  else { option = '+1.5 세트 핸디'; optionOdds = null }
+  } else {
+    const big = hcSideLine != null && hcSideLine >= 2
+    option = big ? '+2.5 세트 핸디' : '+1.5 세트 핸디'
+    optionOdds = hcSideLine === (big ? 2.5 : 1.5) ? hcSideOdds : null
+  }
   // 세트 수 언오버 (home_odds = 오버)
   let ou: VolleyFlow['ou'] = null
   const o = segFlow(tot)
@@ -452,7 +458,7 @@ export function volleyFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], sta
     let s = pick ? (pp >= VB_OU[1] ? 2 : 1) : 0
     if (pick && o.streak >= STREAK_N) s++
     if (pick && o.choppy) s--
-    ou = { line: o.line, pick, pp, stars: clampS(pick ? Math.max(1, s) : 0), streak: o.streak, first: o.first, last: o.last }
+    ou = { line: o.line, betLine: pick ? (Number.isInteger(o.line) ? o.line + (pick === 'over' ? -0.5 : 0.5) : o.line) : null, pick, pp, stars: clampS(pick ? Math.max(1, s) : 0), streak: o.streak, first: o.first, last: o.last }
   }
   const pts = pt.length ? { start: pt[0].line, now: pt[pt.length - 1].line } : null
   if (watch) verdict += ' · 지켜보기'

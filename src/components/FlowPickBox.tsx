@@ -127,7 +127,7 @@ export function VolleyFlowBox({ lines, odds, hName, aName, start }: { lines?: Od
         <span>{r.level === 0 ? `변동 없음 → 정배 ${r.fav ? nm(r.fav) : '–'}` : '신호 있음'}</span>
         <span style={{ color: ou?.pick ? 'var(--gold)' : 'var(--text-muted)' }}>5 세트 수 언오버</span>
         <span>{ou ? <>{ou.line}세트 오버/언더 {o2(ou.first)} → {o2(ou.last)} · {ou.pick
-          ? <b>{ou.pick === 'over' ? '오버' : '언더'} 쪽 +{ou.pp}%p <StarTag s={ou.stars} /></b>
+          ? <b>{ou.pick === 'over' ? '오버' : '언더'} 쪽 +{ou.pp}%p → {ou.betLine} {ou.pick === 'over' ? '오버' : '언더'} <StarTag s={ou.stars} /></b>
           : `변동 ${ou.pp}%p (2%p 미만 — 신호 없음)`}</> : '–'}</span>
         {r.pts && <><span style={{ color: 'var(--text-muted)' }}>총득점 기준점</span>
           <span>{r.pts.start} → {r.pts.now}{r.pts.now !== r.pts.start ? ` (${r.pts.now > r.pts.start ? '오버' : '언더'} 쪽 ${Math.abs(Math.round((r.pts.now - r.pts.start) * 10) / 10)}점)` : ''}</span></>}
