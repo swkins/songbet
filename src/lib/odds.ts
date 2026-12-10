@@ -74,6 +74,15 @@ export function oneSource<T extends { source: string | null }>(list: T[] | undef
   const src = list.some(r => r.source === 'pinnacle') ? 'pinnacle' : list[list.length - 1].source
   return list.filter(r => r.source === src)
 }
+/** 승무패 흐름 기록 (역배 플핸 추천 `plusPick`용) — 한 출처, 피나클은 첫 기록이 오픈, 다른 출처는 오픈 칸이 있으면 맨 앞에 */
+export function plusHist(list0: OddsSnap[] | undefined): { h: number; a: number; d: number | null }[] {
+  const list = oneSource(list0).filter(r => r.home_odds != null && r.away_odds != null)
+  if (!list.length) return []
+  const out = list.map(r => ({ h: r.home_odds!, a: r.away_odds!, d: r.draw_odds ?? null }))
+  const last = list[list.length - 1]
+  if (last.source !== 'pinnacle' && last.open_home != null && last.open_away != null) out.unshift({ h: last.open_home, a: last.open_away, d: last.open_draw ?? null })
+  return out
+}
 export function oddsTrend(list0: OddsSnap[] | undefined) {
   const list = oneSource(list0)
   if (!list.length) return null

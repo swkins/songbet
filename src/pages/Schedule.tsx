@@ -12,7 +12,7 @@ import GameAnalysis from '../components/GameAnalysis'
 import { Activity, ClipboardCheck } from 'lucide-react'
 import ModelReport, { loadPredictions, PredBadge, type Prediction } from '../components/ModelReport'
 import { Arrow, trendColor } from '../components/OddsHistory'
-import { loadOdds, loadLines, loadPinTotals, oddsTrend, type OddsSnap, type OddsLine } from '../lib/odds'
+import { loadOdds, loadLines, loadPinTotals, oddsTrend, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
 import { loadOverallAnalyses, findAnalysis, type OverallAnalysis } from '../components/OverallAnalysisView'
 import { loadSchedules, gameState, koName, sortLeagues, type ScheduleGame, type ScheduleTeam, type ScheduleRow } from '../lib/gameSchedule'
 
@@ -124,9 +124,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
   // 경기 전만 목록에, 시작했거나 끝난 경기는 '지난 경기'로 (사용자 요청) — 지난 하루치만
   const detectOf = (g: Item) => {
     if (g.sport !== 'soccer') return null
-    const tr = oddsTrend(odds[g.id])
-    if (!tr || tr.last.home_odds == null || tr.last.away_odds == null || tr.baseH == null || tr.baseA == null) return null
-    return detectLine({ h: tr.baseH, a: tr.baseA }, { h: tr.last.home_odds, a: tr.last.away_odds })
+    return detectLine(plusHist(odds[g.id]))
   }
   const ouOf = (g: Item) => (g.sport === 'basketball' && OU_FLOW_LEAGUES.includes(g.league) ? ouFlow(ouLines[g.id], g.start) : null)
   const overOf = (g: Item) => {
@@ -173,7 +171,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
               <span style={{ fontWeight: 700, color: st === 'ended' ? 'var(--text-muted)' : 'var(--gold)' }}>{dayjs(g.start).format('HH:mm')}</span>
               <span style={{ color: 'var(--text-muted)' }}>{g.league}</span>
               {tr?.last.draw_odds != null && <span style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-num)' }}>무 {tr.last.draw_odds.toFixed(2)}</span>}
-              {st === 'pre' && detectOf(g) != null && <span style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700, whiteSpace: 'nowrap' }}>역배 +{detectOf(g)}</span>}
+              {st === 'pre' && detectOf(g) != null && <span title={`역배 플핸 ${'★'.repeat(detectOf(g)!.stars)}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700, whiteSpace: 'nowrap' }}>역배 +{detectOf(g)!.line} {'★'.repeat(detectOf(g)!.stars)}</span>}
               {st === 'pre' && (() => { const o = ouOf(g); return o && <span title={`언오버 흐름 따라가기 · ${o.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>추천 {o.side === 'over' ? '오버' : '언더'} {o.betLine} {'★'.repeat(o.stars)}</span> })()}
               {st === 'pre' && (() => { const o = overOf(g); return o && <span title={o.why} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>2.5 오버 {'★'.repeat(o.stars)}</span> })()}
               {st === 'ended' && <span style={{ marginLeft: 'auto', padding: '0 6px', borderRadius: 8, border: '1px solid var(--border)', color: 'var(--text-muted)' }}>종료</span>}

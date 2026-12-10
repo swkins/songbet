@@ -71,13 +71,23 @@ export const LEAGUE_FLOW: Record<string, { grade: '좋음' | '관찰' | '신호 
 //   +1.5 : 정배 1.40 ~ 1.79
 //   +2.5 : 정배 1.10 ~ 1.39
 //   (1.10 미만은 룰 없음)
+// 2026-12-10 필터 (사용자 요청 — 11/28~12/9 모의베팅 fl_s_plus_rule_72 108건 +3.8% 검토): 역배 승무패 확률(마진 뺀 비례) 오픈 대비 상승폭으로 거름
+//   +1.5·+2.5 : 역배 확률 0.25%p 이상 ↑ (39건 중 32건, +14% — 0.5%p 미만 노이즈 −16~−39%)
+//   +0.5      : 0.25 ~ 4%p ↑ (69건 중 59건, +6% — 크게 몰린 역배는 −24%)
+//   ★★★ 0.5~2%p (63건 71% +20%) · 그 밖 ★★ · 마지막 움직임(0.2%p+)이 정배 쪽이면 ★ 하나 내림(빼지는 않음 — 정배 쪽 −3% vs 역배 쪽 +10%)
+//   예전 룰은 모의베팅 fl_s_plus_rule 그대로, 새 룰 = fl_s_plus_filt (supabase/plus_filt_mock_bets.sql)
 export interface PlusPick {
   line: 0.5 | 1.5 | 2.5 | null           // 구간 (null = 룰 밖)
   fav: Side; dog: Side
   favOpen: number; favNow: number; dogOpen: number; dogNow: number
-  ok: boolean                             // 구간 안 + 정배 그대로·↑ + 역배 그대로·↓ (둘 다 그대로 제외)
+  dogUp: number                           // 역배 승무패 확률 변화 %p (오픈 → 지금)
+  recFav: boolean                         // 마지막 움직임이 정배 쪽
+  rule: boolean                           // 예전 룰 (정배 그대로·↑ & 역배 그대로·↓)
+  ok: boolean                             // 예전 룰 + 확률 필터
+  stars: 0 | 1 | 2 | 3
   why: string
 }
+export type PlusPoint = { h: number; a: number; d?: number | null }
 export function plusLineFor(fav: number, dog: number): 0.5 | 1.5 | 2.5 | null {
   void dog
   if (fav >= 1.8) return 0.5
@@ -85,7 +95,12 @@ export function plusLineFor(fav: number, dog: number): 0.5 | 1.5 | 2.5 | null {
   if (fav >= 1.1 && fav < 1.4) return 2.5
   return null
 }
-export function plusPick(hist: { h: number; a: number }[]): PlusPick | null {
+export const PLUS_MIN_UP = 0.25, PLUS_05_MAX_UP = 4
+const pr3 = (x: PlusPoint) => {
+  const ih = 1 / x.h, ia = 1 / x.a, id = x.d && x.d > 1 ? 1 / x.d : 0, s = ih + ia + id
+  return { h: ih / s, a: ia / s }
+}
+export function plusPick(hist: PlusPoint[]): PlusPick | null {
   if (!hist.length) return null
   const o = hist[0], n = hist[hist.length - 1]
   const fav: Side = n.h <= n.a ? 'home' : 'away', dog: Side = fav === 'home' ? 'away' : 'home'
@@ -93,23 +108,32 @@ export function plusPick(hist: { h: number; a: number }[]): PlusPick | null {
   const dogOpen = dog === 'home' ? o.h : o.a, dogNow = dog === 'home' ? n.h : n.a
   const line = plusLineFor(favNow, dogNow)
   const up = favNow >= favOpen, down = dogNow <= dogOpen, same = favNow === favOpen && dogNow === dogOpen
+  // 오픈·지금 모두 무배당이 있을 때만 3-way, 아니면 두 배당만으로
+  const both = !!(o.d && n.d)
+  const p0 = pr3(both ? o : { h: o.h, a: o.a }), p1 = pr3(both ? n : { h: n.h, a: n.a })
+  const dogUp = +(((dog === 'home' ? p1.h - p0.h : p1.a - p0.a) * 100).toFixed(2))
+  // 마지막 움직임 (홈−원정 확률 차가 0.2%p 이상 바뀐 마지막 구간)
+  let rec = 0, prev: number | null = null
+  for (const x of hist) { const q = pr3(both ? x : { h: x.h, a: x.a }), v = q.h - q.a; if (prev != null && Math.abs(v - prev) >= 0.002) rec = Math.sign(v - prev); prev = v }
+  const recFav = rec !== 0 && (rec > 0) === (fav === 'home')
+  const rule = !!line && up && down && !same
+  const pass = rule && dogUp >= PLUS_MIN_UP && (line !== 0.5 || dogUp < PLUS_05_MAX_UP)
+  const stars = (pass ? Math.max(1, (dogUp >= 0.5 && dogUp < 2 ? 3 : 2) - (recFav ? 1 : 0)) : 0) as 0 | 1 | 2 | 3
   let why: string
+  const mv = `정배 ${favOpen.toFixed(2)} → ${favNow.toFixed(2)} · 역배 ${dogOpen.toFixed(2)} → ${dogNow.toFixed(2)} · 역배 확률 ${dogUp >= 0 ? '+' : ''}${dogUp.toFixed(1)}%p`
   if (!line) why = '정배 1.10 미만 — 룰 밖'
   else if (hist.length < 2 || same) why = '오픈 이후 배당 변동 없음'
-  else if (up && down) why = `정배 ${favOpen.toFixed(2)} → ${favNow.toFixed(2)} ↑ · 역배 ${dogOpen.toFixed(2)} → ${dogNow.toFixed(2)} ↓`
-  else why = `${up ? '' : `정배 안 오름(${favOpen.toFixed(2)} → ${favNow.toFixed(2)})`}${!up && !down ? ' · ' : ''}${down ? '' : `역배 안 떨어짐(${dogOpen.toFixed(2)} → ${dogNow.toFixed(2)})`}`
-  return { line, fav, dog, favOpen, favNow, dogOpen, dogNow, ok: !!line && up && down && !same, why }
+  else if (!rule) why = `${up ? '' : `정배 안 오름(${favOpen.toFixed(2)} → ${favNow.toFixed(2)})`}${!up && !down ? ' · ' : ''}${down ? '' : `역배 안 떨어짐(${dogOpen.toFixed(2)} → ${dogNow.toFixed(2)})`}`
+  else if (dogUp < PLUS_MIN_UP) why = `${mv} — 0.25%p 미만 노이즈`
+  else if (!pass) why = `${mv} — +0.5는 4%p 이상 몰리면 제외`
+  else why = `${mv}${recFav ? ' · 최근 움직임 정배 쪽 ★−1' : ''}`
+  return { line, fav, dog, favOpen, favNow, dogOpen, dogNow, dogUp, recFav, rule, ok: pass, stars, why }
 }
 
-// ─── 일정 '필터' (2026-12-06 사용자 요청) — 오픈 대비 정배 배당이 안 떨어짐(그대로·오름) & 역배 배당이 안 오름(그대로·떨어짐), 둘 다 그대로인 경기는 뺌
-// 구간은 역배 플핸 룰(`plusLineFor`) 그대로. 축구만.
-export function detectLine(open: { h: number; a: number }, now: { h: number; a: number }): 0.5 | 1.5 | 2.5 | null {
-  const favHome = now.h <= now.a
-  const favOpen = favHome ? open.h : open.a, favNow = favHome ? now.h : now.a
-  const dogOpen = favHome ? open.a : open.h, dogNow = favHome ? now.a : now.h
-  if (favNow < favOpen || dogNow > dogOpen) return null
-  if (favNow === favOpen && dogNow === dogOpen) return null
-  return plusLineFor(favNow, dogNow)
+// ─── 일정 '필터' (2026-12-06 사용자 요청) — 역배 플핸 추천과 같은 기준 (`plusPick`, 2026-12-10 확률 필터 포함). 축구만.
+export function detectLine(hist: PlusPoint[]): { line: 0.5 | 1.5 | 2.5; stars: number } | null {
+  const r = plusPick(hist)
+  return r?.ok && r.line ? { line: r.line, stars: r.stars } : null
 }
 
 // ─── 2.5 오버 배당 흐름 (2026-12-09 사용자 요청) — 지금 피나클 2.5 오버 1.30~1.64 & 오픈 대비 오버 확률(마진 뺀 값) 4%p 이상 상승 → 2.5 오버

@@ -41,14 +41,14 @@ export default function SoccerPlusList({ onGoBet }: { onGoBet?: (t: RulebookBet)
   const rest = (rows ?? []).filter(x => !x.r?.ok)
   const nm = (x: Row, s: 'home' | 'away') => (s === 'home' ? x.home : x.away)
   const flow = (x: Row) => x.r && <span style={num}>
-    정배 {x.r.favOpen.toFixed(2)} → <b>{x.r.favNow.toFixed(2)}</b> · 역배 {x.r.dogOpen.toFixed(2)} → <b>{x.r.dogNow.toFixed(2)}</b>
+    정배 {x.r.favOpen.toFixed(2)} → <b>{x.r.favNow.toFixed(2)}</b> · 역배 {x.r.dogOpen.toFixed(2)} → <b>{x.r.dogNow.toFixed(2)}</b> · 역배 확률 {x.r.dogUp >= 0 ? '+' : ''}{x.r.dogUp.toFixed(1)}%p{x.r.recFav ? ' · 최근 정배 쪽' : ''}
   </span>
 
   return (
     <div className="card" style={{ padding: '12px 14px' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         <span style={{ fontSize: 15, fontWeight: 800 }}>📈 역배 플핸 추천</span>
-        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>오늘·내일 경기 전 · 피나클 오픈 대비 정배 그대로·↑ & 역배 그대로·↓ · +0.5 정배 1.80↑ · +1.5 정배 1.40~1.79 · +2.5 정배 1.10~1.39</span>
+        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>오늘·내일 경기 전 · 피나클 오픈 대비 정배 그대로·↑ & 역배 그대로·↓ & 역배 확률 0.25%p↑ (+0.5는 4%p 미만) · ★★★ 0.5~2%p · 최근 정배 쪽 ★−1 · +0.5 정배 1.80↑ · +1.5 정배 1.40~1.79 · +2.5 정배 1.10~1.39</span>
         <button type="button" className="btn" onClick={() => setReload(x => x + 1)} style={{ marginLeft: 'auto', fontSize: 11, padding: '3px 10px' }}>새로고침</button>
       </div>
       {!rows ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>찾는 중…</div> : <>
@@ -63,7 +63,7 @@ export default function SoccerPlusList({ onGoBet }: { onGoBet?: (t: RulebookBet)
                   <td style={{ ...cell, whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>{when(x.start)}<div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{leagueLabel(x.league)}</div></td>
                   <td style={cell}>{x.home} vs {x.away}</td>
                   <td style={cell}>
-                    <b style={{ color: 'var(--green)', fontSize: 13 }}>{nm(x, x.r!.dog)} +{x.r!.line}</b>
+                    <b style={{ color: 'var(--green)', fontSize: 13 }}>{nm(x, x.r!.dog)} +{x.r!.line} <span style={{ color: 'var(--gold)' }}>{'★'.repeat(x.r!.stars)}</span></b>
                     <div><PlusLineOdds f={x.f} side={x.r!.dog} line={x.r!.line!} /></div>
                   </td>
                   <td style={{ ...cell, fontSize: 11 }}>{flow(x)}</td>

@@ -5,7 +5,7 @@ import { applyNumericTemplate } from '../lib/betOptions'
 import type { Site, Bet } from '../types'
 import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
-import { loadOdds, oddsTrend, oneSource, type OddsSnap } from '../lib/odds'
+import { loadOdds, oddsTrend, oneSource, plusHist, type OddsSnap } from '../lib/odds'
 import { Arrow, trendColor } from './OddsHistory'
 import { detectLine, o25Pick } from '../lib/flowSignal'
 import { loadO25, loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
@@ -65,9 +65,9 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
 
   useEffect(() => { loadSchedules().then(r => { setRows(r); setLoading(false) }).catch(() => setLoading(false)) }, [])
   // 경기 목록 팀 이름 옆 현재 배당 (사용자 요청 — 최신 odds_snapshots, 축구는 무배당도) · 5분마다 다시
-  const [odds, setOdds] = useState<Record<string, OddsSnap & { first: OddsSnap }>>({})
+  const [odds, setOdds] = useState<Record<string, OddsSnap & { first: OddsSnap; hist: ReturnType<typeof plusHist> }>>({})
   useEffect(() => {
-    const load = () => loadOdds(dayjs().subtract(1, 'day').format('YYYY-MM-DD')).then(m => setOdds(Object.fromEntries(Object.entries(m).map(([k, v0]) => { const v = oneSource(v0); return [k, { ...v[v.length - 1], first: v[0] }] })))).catch(() => {})
+    const load = () => loadOdds(dayjs().subtract(1, 'day').format('YYYY-MM-DD')).then(m => setOdds(Object.fromEntries(Object.entries(m).map(([k, v0]) => { const v = oneSource(v0); return [k, { ...v[v.length - 1], first: v[0], hist: plusHist(v0) }] })))).catch(() => {})
     load(); const t = setInterval(load, 5 * 60000); return () => clearInterval(t)
   }, [])
   // 분석 탭에서 넘어온 경기: 일정을 다 불러온 뒤 종목·리그·경기를 골라 베팅슬립을 연다
@@ -241,12 +241,10 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                   const rec = (() => {
                     const o = odds[g.id]
                     if (live || g.sport !== 'soccer' || !o) return null
-                    const tr = oddsTrend([o.first, o])
-                    if (!tr || tr.last.home_odds == null || tr.last.away_odds == null || tr.baseH == null || tr.baseA == null) return null
-                    const line = detectLine({ h: tr.baseH, a: tr.baseA }, { h: tr.last.home_odds, a: tr.last.away_odds })
-                    if (line == null) return null
-                    const favHome = tr.last.home_odds <= tr.last.away_odds
-                    return { line, dogName: koName(favHome ? g.away.name : g.home.name) }
+                    const r = detectLine(o.hist)
+                    if (r == null || o.home_odds == null || o.away_odds == null) return null
+                    const favHome = o.home_odds <= o.away_odds
+                    return { line: r.line, stars: r.stars, dogName: koName(favHome ? g.away.name : g.home.name) }
                   })()
                   const over = (() => {
                     const x = !live && g.sport === 'soccer' ? o25[g.id] : null
@@ -266,7 +264,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                           ...(sel ? { borderColor: 'var(--cyan)', background: 'var(--cyan-bg)', boxShadow: 'inset 0 0 0 1px var(--cyan)', color: 'var(--text-primary)' } : {}) }}>
                         <span style={{ fontSize: 10, fontWeight: 700, color: live ? 'var(--gold)' : 'var(--text-muted)', fontFamily: 'var(--font-num)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0, rowGap: 2, paddingRight: 10 }}>
                           <span>{live ? '● 경기중' : d.format('HH:mm')}{!league && <span style={{ fontWeight: 600, fontFamily: 'var(--font-body)', marginLeft: 6 }}>{leagueLabel(g.league)}</span>}</span>
-                          {rec && <span title={`정배 배당 안 떨어짐 · 역배 배당 안 오름 (오픈 대비) → ${rec.dogName} +${rec.line}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {rec.dogName} +{rec.line}</span>}
+                          {rec && <span title={`정배 배당 안 떨어짐 · 역배 배당 안 오름 · 역배 확률 0.25%p↑ (오픈 대비) → ${rec.dogName} +${rec.line}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {rec.dogName} +{rec.line} {'★'.repeat(rec.stars)}</span>}
                           {over && <span title={`2.5 오버 흐름 · ${over.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>2.5 오버 {'★'.repeat(over.stars)}</span>}
                           {/* 진행중 베팅이 있는 경기 = '베팅함' 도장 (완료 처리하면 사라짐) */}
                           {/* 오른쪽 위 모서리 주황 'BET' 삼각 리본 (여러 건이면 BET2) */}

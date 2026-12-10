@@ -197,11 +197,11 @@ export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: 
     <div style={{ ...box, marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 800 }}>역배 플핸 추천</span>
-        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 정배 그대로·↑ & 역배 그대로·↓ · +0.5 정배 1.80↑ · +1.5 정배 1.40~1.79 · +2.5 정배 1.10~1.39</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 정배 그대로·↑ & 역배 그대로·↓ & 역배 확률 0.25%p↑ (+0.5는 4%p 미만) · +0.5 정배 1.80↑ · +1.5 정배 1.40~1.79 · +2.5 정배 1.10~1.39 · ★★★ 0.5~2%p · 최근 정배 쪽 ★−1</span>
       </div>
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다.</div> : (
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-          {r.ok ? <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--green)' }}>추천 · {nm(r.dog)} +{r.line}</span>
+          {r.ok ? <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--green)' }}>추천 · {nm(r.dog)} +{r.line} <StarTag s={r.stars as Stars} /></span>
             : <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>해당 없음{r.line ? ` (구간 +${r.line})` : ''}</span>}
           {r.ok && r.line && <PlusLineOdds f={pin} side={r.dog} line={r.line} />}
           <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{r.why}</span>
