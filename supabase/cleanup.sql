@@ -7,8 +7,7 @@ declare r jsonb := '{}'; n int;
 begin
   delete from cron.job_run_details where start_time < now() - interval '7 days';            get diagnostics n = row_count; r := r || jsonb_build_object('cron_runs', n);
   delete from public.odds_fetch_log where fetched_at < now() - interval '7 days';            get diagnostics n = row_count; r := r || jsonb_build_object('odds_fetch_log', n);
-  delete from public.odds_snapshots where game_date < current_date - 14;                     get diagnostics n = row_count; r := r || jsonb_build_object('odds_snapshots', n);
-  delete from public.odds_lines where game_date < current_date - 30;                         get diagnostics n = row_count; r := r || jsonb_build_object('odds_lines', n);
+  -- odds_snapshots·odds_lines는 지우지 않음 (2026-12-10 사용자 — 베팅 당시 배당 흐름 통계용으로 쌓음)
   delete from public.soccer_lines where fetched_at < now() - interval '14 days';             get diagnostics n = row_count; r := r || jsonb_build_object('soccer_lines', n);
   delete from public.game_schedules where game_date < current_date - 7;                      get diagnostics n = row_count; r := r || jsonb_build_object('game_schedules', n);
   delete from public.kovo_roster_req where at < now() - interval '3 days';                   get diagnostics n = row_count; r := r || jsonb_build_object('kovo_roster_req', n);
