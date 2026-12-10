@@ -211,7 +211,7 @@ export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: 
   )
 }
 
-// 롤링 정배 승 (2026-12-10 사용자 요청 — 정배 1.30~1.59 & 정배 확률 오픈 대비 2~4%p ↑, 무도 1%p↓ ★★). 계산 src/lib/flowSignal.ts favWinPick
+// 롤링 정배 승 (2026-12-10 사용자 요청 — 정배 1.30~1.44 & 정배 확률 오픈 대비 0~5%p ↑ ★, 2~4%p ★★). 계산 src/lib/flowSignal.ts favWinPick
 export function SoccerFavBox({ gameId, H, A }: { gameId: string; H: string; A: string }) {
   const [pin, setPin] = useState<PinFair | null | undefined>(undefined)
   useEffect(() => {
@@ -225,7 +225,7 @@ export function SoccerFavBox({ gameId, H, A }: { gameId: string; H: string; A: s
     <div style={{ ...box, marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 800 }}>롤링 정배 승</span>
-        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 정배 1.30~1.59 & 정배 확률 2~4%p↑ (2%p 미만·4%p 이상 제외) · 무 확률도 1%p↓ ★★</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 정배 1.30~1.44 & 정배 확률 0~5%p↑ ★ · 2~4%p ★★ (내려감·5%p 이상 제외)</span>
       </div>
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다.</div> : (
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>

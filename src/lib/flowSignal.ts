@@ -141,12 +141,12 @@ export function detectLine(hist: PlusPoint[]): { line: 0.5 | 1.5 | 2.5; stars: n
   return r?.ok && r.line ? { line: r.line, stars: r.stars } : null
 }
 
-// ─── 롤링 정배 승 (2026-12-10 사용자 요청 — 롤링용, 다른 추천보다 엄격하게: 너무 조금·너무 많이 떨어진 정배는 뺌) ───
-// 지금 정배(홈·원정 중 낮은 배당) 1.30~1.59 & 정배 승무패 확률(마진 뺀 비례) 오픈 대비 2~4%p ↑ → 정배 승 ★, 무 확률도 1%p 이상 ↓ ★★
-// 근거 football-data 17개 리그 5시즌 (피나클 1~3일 전 → 마감, 마감 배당): 2~4%p 720건 +3.9% (앞 3시즌 +4.2% · 뒤 2시즌 +3.4%, 4/5 시즌 +)
-//   · 무 1%p↓ 391건 +5.1% · 4~5%p 본전 · 5%p↑ −7~−11% (가치 다 빠짐) · 2%p 미만을 넣으면 +1%대.
-// 모의베팅 fl_s_fw_rule + 구간 비교 fl_s_fw_* (supabase/fav_win_mock_bets.sql). 확률 계산은 plusPick과 같은 방식.
-export const FW_MIN = 1.30, FW_MAX = 1.60, FW_UP_LO = 2, FW_UP_HI = 4, FW_DRAW_DN = 1
+// ─── 롤링 정배 승 (2026-12-10 사용자 요청 — 롤링용) ───
+// 지금 정배(홈·원정 중 낮은 배당) 1.30~1.44 & 정배 승무패 확률(마진 뺀 비례) 오픈 대비 0~5%p ↑ → 정배 승 ★, 2~4%p ★★
+// 근거 football-data 17개 리그 5시즌 (피나클 1~3일 전 → 마감, 마감 배당, 1.30~1.44): 0~5%p 928건 +2.7% (5시즌 모두 +, 사이트 −0.03이면 +0.5%)
+//   · 2~4%p 339건 +4.6% (사이트 −0.03 +2.3%, 한 시즌 −5.2%) · 5%p↑ 마이너스. 1.45~1.59는 −0.2%, 이 배당대는 무 1%p↓ 조건이 도움 안 됨(+2.3%) → 둘 다 뺌(모의베팅만).
+// 모의베팅 fl_s_fw_rule(지금 룰) + 뺀 것·구간 비교 fl_s_fw_* (supabase/fav_win_mock_bets.sql, fav_win_v2_mock_bets.sql). 확률 계산은 plusPick과 같은 방식.
+export const FW_MIN = 1.30, FW_MAX = 1.45, FW_UP_LO = 0, FW_UP_HI = 5, FW_STRONG_LO = 2, FW_STRONG_HI = 4
 export interface FavWinPick { ok: boolean; stars: 0 | 1 | 2; fav: Side; favOpen: number; favNow: number; favUp: number; drawDn: number | null; why: string }
 export function favWinPick(hist: PlusPoint[]): FavWinPick | null {
   if (hist.length < 1) return null
@@ -158,14 +158,15 @@ export function favWinPick(hist: PlusPoint[]): FavWinPick | null {
   const favUp = +(((fav === 'home' ? p1.h - p0.h : p1.a - p0.a) * 100).toFixed(2))
   const drawDn = both ? +(((p0.d - p1.d) * 100).toFixed(2)) : null
   const inOdds = favNow >= FW_MIN && favNow < FW_MAX
-  const ok = inOdds && favUp >= FW_UP_LO && favUp < FW_UP_HI
-  const stars = (ok ? (drawDn != null && drawDn >= FW_DRAW_DN ? 2 : 1) : 0) as 0 | 1 | 2
+  const moved = hist.length >= 2
+  const ok = inOdds && moved && favUp >= FW_UP_LO && favUp < FW_UP_HI
+  const stars = (ok ? (favUp >= FW_STRONG_LO && favUp < FW_STRONG_HI ? 2 : 1) : 0) as 0 | 1 | 2
   const mv = `정배 ${favOpen.toFixed(2)} → ${favNow.toFixed(2)} · 정배 확률 ${favUp >= 0 ? '+' : ''}${favUp.toFixed(1)}%p${drawDn != null ? ` · 무 확률 ${drawDn > 0 ? '−' : '+'}${Math.abs(drawDn).toFixed(1)}%p` : ''}`
-  const why = !inOdds ? `정배 ${favNow.toFixed(2)} — 1.30~1.59 밖`
-    : hist.length < 2 ? '오픈 이후 배당 변동 없음'
-    : favUp < FW_UP_LO ? `${mv} — 2%p 미만 (너무 조금)`
-    : favUp >= FW_UP_HI ? `${mv} — 4%p 이상 (이미 다 반영)`
-    : `${mv}${stars === 2 ? ' · 무도 1%p↓ ★★' : ''}`
+  const why = !inOdds ? `정배 ${favNow.toFixed(2)} — 1.30~1.44 밖`
+    : !moved ? '오픈 이후 배당 변동 없음'
+    : favUp < FW_UP_LO ? `${mv} — 정배 확률 내려감`
+    : favUp >= FW_UP_HI ? `${mv} — 5%p 이상 (이미 다 반영)`
+    : `${mv}${stars === 2 ? ' · 2~4%p ★★' : ''}`
   return { ok, stars, fav, favOpen, favNow, favUp, drawDn, why }
 }
 

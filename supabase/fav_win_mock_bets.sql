@@ -1,3 +1,4 @@
+-- ※ fl_place_soccer_fw·fl_s_fw_rule은 fav_win_v2_mock_bets.sql이 바꿨다 (2026-12-10 v2). 이 파일의 함수는 예전 판.
 -- 축구 롤링 정배 승 모의베팅 (2026-12-10 사용자 요청) — 지금 정배 1.30~1.59, 정배 승무패 확률(마진 뺀 비례) 오픈 → 5시간 전 변화로
 --   fl_s_fw_rule      : 2~4%p ↑ (화면 추천과 같음, 무 확률 1%p↓ ★★ → ctx.stars)
 --   넓힌 구간 비교    : fl_s_fw_w1_5 (1~5%p) · fl_s_fw_w1_4 · fl_s_fw_w15_45 (1.5~4.5) · fl_s_fw_w2_5
@@ -76,7 +77,7 @@ end $$;
 insert into public.mock_strategies (key, label, market, source, note, sort)
 select k || s, case when s = '' then '' else '[72h] ' end || l, 'spread', '사용자 요청 2026-12-10', n || case when s = '' then '' else ' · 오픈 = 시작 72시간 전' end, o + case when s = '' then 0 else 100 end
 from (values
-  ('fl_s_fw_rule', '롤링 정배 승 (정배 1.30~1.59 · 정배 확률 2~4%p↑)', '화면 추천과 같음 · 무 1%p↓ ★★ = ctx.stars', 360),
+  ('fl_s_fw_rule', '롤링 정배 승 (정배 1.30~1.44 · 정배 확률 0~5%p↑)', '화면 추천과 같음 · 2~4%p ★★ = ctx.stars', 360),
   ('fl_s_fw_w1_5', '정배 1.30~1.59 승 · 1~5%p↑', '넓힌 구간', 361),
   ('fl_s_fw_w1_4', '정배 1.30~1.59 승 · 1~4%p↑', '넓힌 구간', 362),
   ('fl_s_fw_w15_45', '정배 1.30~1.59 승 · 1.5~4.5%p↑', '넓힌 구간', 363),
