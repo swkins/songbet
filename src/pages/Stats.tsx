@@ -504,13 +504,36 @@ function BetOptionStatsSection({ settledBets, options, numericOptions, tracked, 
           : '베팅추가에 등록된 옵션 전부, 배당 0.1단위 구간별 — 삭제된 옵션에 걸린 베팅이나 어디에도 안 걸리는 베팅은 "기타"로 표시'}
       </div>
       {cells.length === 0 && <div style={{ fontSize: 11, color: 'var(--text-muted)', padding: '8px 0' }}>추가된 베팅옵션이 없습니다.</div>}
-      {/* 격자로 깔아서 줄 끝에 혼자 남은 카드(예: 2.5 오버)도 위 카드들과 같은 폭 */}
+      {/* 축구(tracked): 위 줄 = 홈(승리 → 0.5 → 1.5 → 2.5), 아래 줄 = 원정, 공통(2.5 오버 등)은 위 줄 오른쪽 끝 (2026-12-10 사용자 요청) */}
+      {tracked ? (() => {
+        const t = cells as (OptionCell & { tracked: TrackedOption })[]
+        const home = t.filter(c => c.tracked.side === '홈'), away = t.filter(c => c.tracked.side === '원정'), common = t.filter(c => !c.tracked.side)
+        const sideCols = Math.max(home.length, away.length), cols = Math.max(1, sideCols + common.length)
+        const pos = (c: typeof t[number]): React.CSSProperties => {
+          if (c.tracked.side === '홈') return { gridRow: 1, gridColumn: home.indexOf(c) + 1 }
+          if (c.tracked.side === '원정') return { gridRow: 2, gridColumn: away.indexOf(c) + 1 }
+          return { gridRow: 1, gridColumn: sideCols + common.indexOf(c) + 1 }
+        }
+        return (
+          <div style={{ overflowX: 'auto' }}>
+            <div style={{ display: 'grid', gap: 10, gridTemplateColumns: `repeat(${cols}, minmax(220px, 1fr))` }}>
+              {t.map(c => (
+                <div key={c.label} style={{ ...pos(c), minWidth: 0 }}>
+                  <BetOptionOddsCard label={c.label} bets={c.bets}
+                    onRemove={onRemoveTracked ? () => { if (confirm(`"${c.label}" 통계 박스를 뺄까요? (베팅 기록은 그대로)`)) onRemoveTracked(c.tracked) } : undefined} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      })() : (
       <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
         {cells.map(c => c.label === '기타' && !c.tracked
           ? <UnclassifiedBetOptionCard key="기타" bets={c.bets} options={options} onAssign={onAssignBetOption} onExclude={onExcludeBet} />
           : <BetOptionOddsCard key={c.label} label={c.label} bets={c.bets}
               onRemove={c.tracked && onRemoveTracked ? () => { if (confirm(`"${c.label}" 통계 박스를 뺄까요? (베팅 기록은 그대로)`)) onRemoveTracked(c.tracked!) } : undefined} />)}
       </div>
+      )}
       {matrixColumns.length > 0 && (
         <div style={{ marginTop: 14 }}>
           <SoccerLeagueColumnsSection title="🎯 베팅옵션 · 리그별" columns={matrixColumns} emptyLabel="정산된 베팅이 없습니다." />
