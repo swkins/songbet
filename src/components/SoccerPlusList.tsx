@@ -48,7 +48,7 @@ export default function SoccerPlusList({ onGoBet }: { onGoBet?: (t: RulebookBet)
     <div className="card" style={{ padding: '12px 14px' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         <span style={{ fontSize: 15, fontWeight: 800 }}>📈 역배 플핸 추천</span>
-        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>오늘·내일 경기 전 · 피나클 오픈 대비 정배 그대로·↑ & 역배 그대로·↓ & 역배 확률 0.25%p↑ 또는 무 확률 0.5%p↑ (+0.5는 역배 4%p 미만) · 둘 다 ★★★ · 하나 ★★ · 최근 정배 쪽 ★−1 · +0.5 정배 1.80↑ · +1.5 정배 1.40~1.79 · +2.5 정배 1.10~1.39</span>
+        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>오늘·내일 경기 전 · 피나클 오픈 대비 정배 그대로·↑ & 역배 그대로·↓ & 역배 확률 0.25%p↑ 또는 무 확률 0.5%p↑ (+0.5 역배 4%p↑는 ★ 하나) · 둘 다 ★★★ · 하나 ★★ · 최근 정배 쪽 ★−1 · +0.5 정배 1.80↑ · +1.5 정배 1.40~1.79 · +2.5 정배 1.10~1.39</span>
         <button type="button" className="btn" onClick={() => setReload(x => x + 1)} style={{ marginLeft: 'auto', fontSize: 11, padding: '3px 10px' }}>새로고침</button>
       </div>
       {!rows ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>찾는 중…</div> : <>
