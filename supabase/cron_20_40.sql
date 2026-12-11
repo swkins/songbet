@@ -43,7 +43,8 @@ begin
   if is_bx then
     busy := exists (select 1 from public.odds_jobs where league = any(bx_set) and league <> p_league and last_request_at > now() - interval '3 minutes');
   else
-    busy := exists (select 1 from public.odds_jobs where job like 'collect-soccer-%' and not (league = any(bx_set)) and league <> p_league and last_request_at > now() - interval '1 minute');
+    -- 2026-12-11: 축구 리그 53개 — 1분에 1번이면 밀려서(미룸 10번까지) 1분에 2번까지
+    busy := (select count(*) from public.odds_jobs where job like 'collect-soccer-%' and not (league = any(bx_set)) and league <> p_league and last_request_at > now() - interval '1 minute') >= 2;
   end if;
   busy := busy or exists (select 1 from cron.job_run_details d join cron.job c on c.jobid = d.jobid
                   where c.jobname = 'update-schedule-random' and d.start_time > now() - interval '2 minutes');
