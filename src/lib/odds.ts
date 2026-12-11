@@ -56,12 +56,16 @@ async function addPinOpen(out: Record<string, OddsSnap[]>) {
     const cut = openCut(st), list = out[g]
     const pins = list.filter(r => r.source === 'pinnacle'), others = list.filter(r => r.source !== 'pinnacle')
     if (Date.now() < Date.parse(cut)) { out[g] = [...others, pins[pins.length - 1]]; continue }   // 아직 오픈 전 — 흐름 없음
-    let base: { p1: number; p2: number | null; p3: number } | null = null
+    let base: { p1: number; p2: number | null; p3: number; fetched_at: string } | null = null
     for (const r of pinRows.get(g) ?? []) if (r.fetched_at <= cut && r.p1 != null && r.p3 != null) base = r
-    const after = pins.filter(r => r.fetched_at > cut)
-    if (!base) { out[g] = [...others, ...pins]; continue }   // 오픈 시각 뒤에 처음 받은 경기 — 첫 기록이 오픈
+    // 오픈 시각 뒤에 처음 받은 경기 = pin_odds 첫 기록이 오픈 (2026-12-11 — 예전엔 odds_snapshots 첫 줄(24시간 전부터만 저장)을 오픈으로 써서
+    //   프레스턴–미들즈브러가 역배 6.23 → 6.43 올랐는데 24시간 전 6.86 기준으로 '떨어짐'이 되어 +1.5 추천이 떴다. 분석 칸 cutRows와 같은 기준)
+    if (!base) base = (pinRows.get(g) ?? []).find(r => r.p1 != null && r.p3 != null) ?? null
+    const at = base && base.fetched_at > cut ? base.fetched_at : cut
+    const after = pins.filter(r => r.fetched_at > at)
+    if (!base) { out[g] = [...others, ...pins]; continue }
     const tmpl = after[0] ?? pins[pins.length - 1]
-    out[g] = [...others, { ...tmpl, id: -1, fetched_at: cut, home_odds: num(base.p1), draw_odds: num(base.p2), away_odds: num(base.p3), open_home: null, open_away: null, open_draw: null, home_tickets: null }, ...after]
+    out[g] = [...others, { ...tmpl, id: -1, fetched_at: at, home_odds: num(base.p1), draw_odds: num(base.p2), away_odds: num(base.p3), open_home: null, open_away: null, open_draw: null, home_tickets: null }, ...after]
   }
 }
 const num = (v: unknown) => (v == null ? null : Number(v))
