@@ -38,7 +38,7 @@ const SPORT_LIST: { id: string; label: string; leagues: string[] }[] = [
     // 2026-12-11 사용자 요청으로 추가 (피나클 한도 300~600)
     '루마니아', '잉글랜드 리그2', '크로아티아', '헝가리', '슬로바키아', '이스라엘', 'UAE', '이집트', '키프로스', '우크라이나', '태국', '인도네시아',
     // 2026-12-11 사용자 요청: 휴식기 리그 미리 추가
-    '러시아', '스웨덴', '노르웨이', '아르헨티나', '콜롬비아']) },
+    '러시아', '스웨덴', '노르웨이', '아르헨티나', '콜롬비아', '중국']) },
   { id: 'baseball', label: '⚾ 야구', leagues: [] },
   { id: 'basketball', label: '🏀 농구', leagues: sortLeagues('basketball', ['KBL', 'WKBL', 'NBA']) },
   { id: 'volleyball', label: '🏐 배구', leagues: ['V리그 남자', 'V리그 여자'] },

@@ -206,3 +206,11 @@ insert into public.odds_jobs(league, job) values ('러시아','collect-soccer-ru
 select cron.schedule(j, (extract(minute from u)::int || ' ' || extract(hour from u)::int || ' * * *'), format('select public.run_collect_soccer(%L)', l))
 from (values ('collect-soccer-rus','러시아',0),('collect-soccer-swe','스웨덴',1),('collect-soccer-nor','노르웨이',2),('collect-soccer-arg','아르헨티나',3),('collect-soccer-col','콜롬비아',4)) v(j,l,n), lateral (select (now() + make_interval(mins => 3 + n * 2)) at time zone 'UTC' u) x;
 select cron.alter_job(jobid, active := true) from cron.job where jobname in ('collect-soccer-rus','collect-soccer-swe','collect-soccer-nor','collect-soccer-arg','collect-soccer-col');
+-- 2026-12-11 사용자 요청: 중국 슈퍼리그 다시 추가 (365 150·피나클 6417, collect-soccer v26 — 예전 리그·팀·작업 그대로, 365 이름표만 추가)
+insert into public.soccer_team_names(league, src, ko) values
+('중국','365:Beijing Guoan','베이징 궈안'),('중국','365:Chengdu Rongcheng','청두 용성'),('중국','365:Chongqing Tongliangloong','중칭 퉁량룽'),('중국','365:Dalian Yingbo','대련 잉보'),
+('중국','365:Henan','허난 FC'),('중국','365:Liaoning Tieren','랴오닝 티런'),('중국','365:Qingdao Hainiu','칭다오 하이니우'),('중국','365:Qingdao West Coast','칭다오 웨스트코스트'),
+('중국','365:Shandong Taishan','산둥 타이산'),('중국','365:Shanghai Port','상하이 항저우'),('중국','365:Shanghai Shenhua','상하이 선화'),('중국','365:Shenzhen Peng City','선전 펑청'),
+('중국','365:Tianjin Jinmen Tiger','톈진 진먼 타이거'),('중국','365:Wuhan Three Towns','우한 쓰리 타운'),('중국','365:Yunnan Yukun','원난 유쿤'),('중국','365:Zhejiang','저장 프로페셔널 FC')
+on conflict (league, src) do update set ko = excluded.ko;
+select cron.alter_job(jobid, active := true) from cron.job where jobname = 'collect-soccer-chn';
