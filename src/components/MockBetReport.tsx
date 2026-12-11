@@ -6,7 +6,7 @@ import { koName } from '../lib/gameSchedule'
 
 // ─── 분석 탭 '모의 베팅 결과' (2026-12-10 사용자 요청 — 예측 보고서를 바꿈: 모의베팅만, 종목별로 나눠 깔끔하게) ─────
 // 데이터 = v_mock_bet_stats(방법 × 리그 × 시점) · mock_bets. 시점: h5 = 시작 5시간 전 흐름 방법, pick = 분석 칸 흐름 추천 그대로,
-// ov = 체급, cba = CBA 전용, pre22/bet = NBA·KBL 예전 방법(내가 거는 시간) + close = 같은 방법 시작 30분 전(비교용).
+// ov = 체급, pre22/bet = NBA·KBL 예전 방법(내가 거는 시간) + close = 같은 방법 시작 30분 전(비교용).
 // 예전 예측 보고서(예측 채점·Claude 검토·가중치)는 ModelReport.tsx에 남아 있다 — 화면에서는 안 연다.
 
 interface Stat { league: string; sport: string | null; strategy: string; timing: string; market: 'spread' | 'total'; label: string | null; note: string | null; sort: number | null
@@ -31,12 +31,11 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'gen', title: '흐름 공통 방법', desc: '따라가기 · 반대 · 과함 반대 등 (전 종목 공통)' },
   ],
   basketball: [
-    { id: 'pick', title: '배당 흐름 추천 (실제 픽)', desc: '분석 칸 추천을 그대로 — NBA 12시간 전 · 국내·CBA 4시간 전' },
+    { id: 'pick', title: '배당 흐름 추천 (실제 픽)', desc: '분석 칸 추천을 그대로 — NBA 12시간 전 · 국내 4시간 전' },
     { id: 'gen', title: '흐름 공통 방법', desc: '시작 5시간 전 피나클 흐름으로' },
     { id: 'tier', title: '체급 높은 팀', desc: '예측 저장 시각 기준점' },
     { id: 'nba', title: 'NBA 예전 방법', desc: '21:45 (괄호 = 시작 30분 전 비교)' },
     { id: 'kbl', title: 'KBL 예전 방법', desc: '평일 14:40 · 주말 09:40 (괄호 = 시작 30분 전 비교)' },
-    { id: 'cba', title: 'CBA 전용 방법', desc: '시작 4시간 전' },
   ],
   volleyball: [
     { id: 'gen', title: '흐름 공통 방법', desc: '시작 5시간 전 피나클 흐름으로' },
@@ -56,7 +55,6 @@ function groupOf(sport: Sport, key: string, timing: string): string {
   if (sport === 'basketball') {
     if (key.startsWith('flow_pick')) return 'pick'
     if (key === 'ov_tier') return 'tier'
-    if (timing === 'cba') return 'cba'
     if (OLD.includes(timing)) return key.startsWith('kbl_') ? 'kbl' : 'nba'
   }
   return 'gen'
@@ -93,7 +91,7 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
 
   const load = () => {
     setLoading(true)
-    supabase.from('v_mock_bet_stats').select('*').then(({ data }) => { setStats((data ?? []) as Stat[]); setLoading(false) })
+    supabase.from('v_mock_bet_stats').select('*').neq('league', 'CBA').then(({ data }) => { setStats((data ?? []) as Stat[]); setLoading(false) })
   }
   useEffect(load, [])
   useEffect(() => { setLeague('전체'); setOpen(null); setMkt('all') }, [sport])

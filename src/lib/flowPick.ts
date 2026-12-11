@@ -480,7 +480,7 @@ export function volleyFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], sta
 export const OU_MOVE = [2.5, 4.5]   // 추천 구간 (점, 양 끝 포함) — 모두 같은 기본 추천 ★★★, NBA·KBL·WKBL·CBA 같은 기준
 // 2026-12-10 롤링용으로 넓힘 (사용자 결정 2.5~4.5): 배당 1.92 기준 수익률 2.5~4 +2.3% (3,446) · 2.5~4.5 +2.1% (3,846, 앞 기간 +0.1 · 뒤 +4.3)
 //   · 4.5점만 400건 52.5% +0.8% (앞 46.4% · 뒤 57.5%) — 사용자: 나누지 말고 기본 추천으로. 2점은 1,430건 50.1% −3.9% (11시즌 중 3시즌 +) — 노이즈라 안 넣음.
-export const OU_FLOW_LEAGUES = ['NBA', 'KBL', 'WKBL', 'CBA']
+export const OU_FLOW_LEAGUES = ['NBA', 'KBL', 'WKBL']   // CBA는 2026-12-11 사용자 요청으로 뺌
 export interface OuFlow {
   side: 'over' | 'under'; stars: Stars; betLine: number; now: number; start: number; move: number; dSame: number; dt: number
   changes: number; overOdds: number | null; underOdds: number | null; why: string

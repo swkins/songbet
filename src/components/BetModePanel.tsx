@@ -102,7 +102,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
     load(); const t = setInterval(load, 5 * 60000); return () => { off = true; clearInterval(t) }
   }, [soccerIds])
   // 농구·배구 배당 흐름 추천 (2026-12-10 사용자 요청 — 분석 칸 NbaFlowBox·VolleyFlowBox와 같은 계산, 피나클만): 핸디·승은 늘 한쪽, 언오버는 흐름 있을 때만 · 5분마다 다시
-  const FLOW_BASKET = ['NBA', 'KBL', 'WKBL', 'CBA']
+  const FLOW_BASKET = ['NBA', 'KBL', 'WKBL']
   const [bLines, setBLines] = useState<Record<string, OddsLine[]>>({})
   const basketIds = useMemo(() => games.filter(g => ((g.sport === 'basketball' && FLOW_BASKET.includes(g.league)) || g.sport === 'volleyball') && gameState(g) === 'pre').map(g => g.id).join(','), [games]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

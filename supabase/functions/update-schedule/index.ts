@@ -10,6 +10,7 @@
 //          경기장이 첫 팀 홈이라(예: 신한은행 인천도원) 첫 팀 = 홈으로 본다. 점수(txt_score)도 목록에 있다 (v8, 어제 일정도 받음).
 //  - V리그 남·여: user-api.kovo.co.kr/mains/games/schedules?gender=MALE|FEMALE (오늘 앞뒤 며칠)
 //  - CBA (v9, 2026-12-07): 365Scores web/games/?competitions=5911 (한 요청으로 여러 날, 한국 시간), 팀 = CBA_KO 표(리그 관리 등록 이름), 어제 일정도 받음.
+//    v10 (2026-12-11): CBA 뺌 (사용자 요청 — SOURCES에서만 빠짐).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36' }
@@ -163,7 +164,7 @@ const SOURCES: { sport: string; league: string; run: (dates: string[]) => Promis
   { sport: 'basketball', league: 'NBA', run: nba },
   { sport: 'basketball', league: 'KBL', run: kbl },
   { sport: 'basketball', league: 'WKBL', run: wkbl },
-  { sport: 'basketball', league: 'CBA', run: cba },
+  // CBA는 2026-12-11 사용자 요청으로 뺐다 (cba() 함수는 남김 — 다시 켜려면 이 줄을 되살림)
   { sport: 'volleyball', league: 'V리그 남자', run: d => kovo('MALE', d) },
   { sport: 'volleyball', league: 'V리그 여자', run: d => kovo('FEMALE', d) },
 ]
