@@ -7,6 +7,7 @@
 //  배구 = 'Regular' 묶음(승패·세트 핸디 = spread·세트 수 = total) + 'Points' 묶음 총득점(market 'pts_total').
 //  v13 (2026-12-06): 경기 시작 24시간 전부터만 받음 (오픈 = 24시간 전, 사용자 결정).
 //  v14 (2026-12-07): CBA (피나클 303 'China - CBA', 'China - NBL'은 2부라 안 씀).
+//  v15 (2026-12-11): 두 팀 이름이 다 맞으면 시작 시각 6시간 차이까지 연결, 못 맞춘 로그에 피나클 시작 시각, CBA 'Shanxi Loongs'가 광저우로 잡히던 것 고침.
 //  odds_lines open_line = 그 경기 처음 받은 피나클 기준점 (모의베팅 '이동' 계산용).
 //  부르는 주기: public.run_collect_odds — 시작 24시간 안 경기 있으면 20~40분 랜덤 (supabase/cron_20_40.sql).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
@@ -25,7 +26,7 @@ const ALIAS: Record<string, [RegExp, string][]> = {
                 [/pink spiders|he?ungkuk/i, '흥국'], [/gs caltex|kixx/i, 'GS'], [/expressway|hi-?pass/i, '도로공사'], [/pepper/i, '페퍼']],
   // CBA: 일정 full = 365Scores 영어 이름이라 그 이름 조각으로 맞춤 (순서 중요 — 먼저 맞는 것)
   CBA: [[/liaoning|flying leopards/i, 'Liaoning'], [/golden bulls|chouzhou|jinhua/i, 'Golden Bulls'], [/guangsha|zhejiang lions|dongyang/i, 'Zhejiang Lions'],
-        [/guangzhou|loong/i, 'Guangzhou'], [/guangdong|southern tigers/i, 'Guangdong'], [/royal|fighters|beikong|fly dragons/i, 'Royal Fighters'],
+        [/guangzhou|loong lions/i, 'Guangzhou'], [/guangdong|southern tigers/i, 'Guangdong'], [/royal|fighters|beikong|fly dragons/i, 'Royal Fighters'],
         [/beijing|ducks|shougang/i, 'Ducks'], [/shanghai|sharks/i, 'Shanghai'], [/shenzhen|marco/i, 'Shenzhen'], [/shanxi|brave dragons/i, 'Shanxi'],
         [/jiangsu|kentier/i, 'Jiangsu'], [/shandong|kirin|golden stars/i, 'Shandong'], [/qingdao|eagles/i, 'Qingdao'], [/fujian|sturgeons|xunxing/i, 'Fujian'],
         [/jilin|northeast tigers|jiutai/i, 'Jilin'], [/xinjiang|flying tigers/i, 'Xinjiang'], [/nanjing|monkey|tongxi/i, 'Nanjing'], [/tianjin/i, 'Tianjin'],
@@ -79,12 +80,14 @@ Deno.serve(async (req) => {
           const hn = nm('home'), an = nm('away'), kh = kw(hn), ka = kw(an)
           const near = games.filter(x => Math.abs(Date.parse(x.start) - t) <= 40 * 60000)
           let g = kh && ka ? near.find(x => x.home?.includes(kh) && x.away?.includes(ka)) : undefined
+          // 두 팀 이름이 다 맞으면 시각이 6시간 안이면 연결 (2026-12-11 — CBA 6경기가 피나클·365 시작 시각이 40분 넘게 달라 하루 종일 못 맞췄다)
+          if (!g && kh && ka) g = games.find(x => Math.abs(Date.parse(x.start) - t) <= 6 * 3600000 && x.home?.includes(kh) && x.away?.includes(ka))
           // 한쪽 팀 이름만 맞아도 같은 시각 그 팀 경기가 하나뿐이면 연결 (2026-12-03 — 피나클이 이름을 바꿔도 끊기지 않게, 로그에 남김)
           if (!g && (kh || ka)) {
             const c = near.filter(x => (kh && x.home?.includes(kh)) || (ka && x.away?.includes(ka)))
             if (c.length === 1) { g = c[0]; pu.push(`pn~:${hn} - ${an}`) }
           }
-          if (!g) { pu.push(`pn:${hn} - ${an}`); continue }
+          if (!g) { pu.push(`pn:${hn} - ${an} ${m.startTime}`); continue }
           const ms = mks.filter(x => x.matchupId === m.id && x.period === 0 && x.isAlternate === false && x.status !== 'closed')
           const ml = ms.find(x => x.type === 'moneyline'), sp = ms.find(x => x.type === 'spread'), tt = ms.find(x => x.type === 'total')
           if (units === 'Points') {
