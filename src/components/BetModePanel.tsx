@@ -9,6 +9,7 @@ import { loadOdds, loadPinLines, oddsTrend, oneSource, plusHist, type OddsSnap, 
 import { nbaFlow, ouFlow, volleyFlow, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { volleyPointLine } from '../lib/volleyPredict'
 import { Arrow, trendColor } from './OddsHistory'
+import { HoverOddsFlow, snapRows, useSoccerFlow } from './HoverOddsFlow'
 import { detectLine, o25Pick, favWinPick } from '../lib/flowSignal'
 import { loadO25, loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
 
@@ -69,6 +70,9 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   // 경기 목록 팀 이름 옆 현재 배당 (사용자 요청 — 최신 odds_snapshots, 축구는 무배당도) · 5분마다 다시
   const [odds, setOdds] = useState<Record<string, OddsSnap & { first: OddsSnap; hist: ReturnType<typeof plusHist> }>>({})
   const [oddsRaw, setOddsRaw] = useState<Record<string, OddsSnap[]>>({})   // 농구 흐름 추천용 (출처별 전체 기록)
+  // 경기 카드에 마우스를 올리면 배당 흐름 (2026-12-11 사용자 요청 — 축구 승무패·그 외 승패만)
+  const [hover, setHover] = useState<{ g: { id: string; sport: string; start: string; home: { name?: string }; away: { name?: string } }; rect: DOMRect } | null>(null)
+  const hoverSoccer = useSoccerFlow(hover?.g.id ?? null, hover?.g.sport === 'soccer')
   useEffect(() => {
     const load = () => loadOdds(dayjs().subtract(1, 'day').format('YYYY-MM-DD')).then(m => (setOddsRaw(m), setOdds(Object.fromEntries(Object.entries(m).map(([k, v0]) => { const v = oneSource(v0); return [k, { ...v[v.length - 1], first: v[0], hist: plusHist(v0) }] }))))).catch(() => {})
     load(); const t = setInterval(load, 5 * 60000); return () => clearInterval(t)
@@ -278,7 +282,9 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                   return (
                     <div key={g.id}>
                       {header}
-                      <div style={{ position: 'relative' }}>
+                      <div style={{ position: 'relative' }}
+                        onMouseEnter={e => setHover({ g, rect: e.currentTarget.getBoundingClientRect() })}
+                        onMouseLeave={() => setHover(h => (h?.g.id === g.id ? null : h))}>
                       <button type="button" title={[sel ? '한 번 더 누르면 분석' : '', ...(myBets ?? []).map(b => `베팅: ${b.match} @${b.odds} · ${b.stake.toLocaleString()}`)].filter(Boolean).join('\n') || undefined}
                         onClick={() => { if (sel) { setShowAnalysis(true); return } setGameId(g.id); setAddSiteId(null) }}
                         style={{ ...item(sel), width: '100%', display: 'flex', flexDirection: 'column', gap: 2,
@@ -326,6 +332,11 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                   )
                 })
               })()}
+            {hover && (() => {
+              const soccer = hover.g.sport === 'soccer'
+              const rows = soccer ? hoverSoccer : snapRows(oddsRaw[hover.g.id], hover.g.start)
+              return <HoverOddsFlow rows={rows} soccer={soccer} home={koName(hover.g.home.name ?? '')} away={koName(hover.g.away.name ?? '')} rect={hover.rect} />
+            })()}
           </div>
 
           {/* 3. 베팅옵션 */}
