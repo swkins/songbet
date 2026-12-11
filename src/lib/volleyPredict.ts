@@ -205,25 +205,16 @@ export function simulateVolley(dist: Record<SetScore, number>, n = 20000, seed =
     total: r1((sh + sa) / n), median: q(0.5), lo: q(0.1), hi: q(0.9), overs, overAll, rally: Math.round(r * 1000) / 1000 }
 }
 
-// ─── 배구 총득점 기준점 유추 (2026-12-11 사용자 요청 — 피나클에 V리그 총득점이 없다) ─────
+// ─── 배구 총득점 기준점 (2026-12-11 사용자 요청 — 피나클에 V리그 총득점이 없다) ─────
 // collect-odds는 피나클 'Points' 묶음(총득점)을 받게 되어 있지만 V리그는 한 번도 안 왔다(odds_lines pts_total 0줄).
-// 그래서 세트 수 확률 × 세트 수별 총득점으로 기준점을 낸다:
-//  세트 수 확률 = 승패 배당(마진 뺀 홈 승률)으로 setDistribution, 피나클 세트 수 언오버(3.5·4.5)가 있으면 그 확률로 3세트/5세트를 맞춤.
-//  세트 수별 총득점 = vb_set_scores 2026-27 (2026-12-11, 남 36경기 · 여 36경기): 남 3세트 143.8 · 4세트 191.9 · 5세트 215.6 / 여 138.1 · 182.9 · 207.0(3경기뿐), 퍼짐 약 9점.
-//  기준점 = 그 혼합 분포의 중앙값(오버·언더 반반) → .5로.
-const VB_PTS: Record<string, [number, number, number]> = { VLEAGUE_M: [144, 192, 216], VLEAGUE_W: [138, 183, 207] }
-const VB_PTS_SD = 9
-function normCdf(z: number): number { const t = 1 / (1 + 0.2316419 * Math.abs(z)); const d = 0.3989423 * Math.exp(-z * z / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p }
-export function volleyPointLine(code: string, homeProb: number, setsOu?: { line: number; over: number; under: number } | null): { line: number; mean: number; p: [number, number, number] } | null {
-  const d = setDistribution(code, homeProb), mu = VB_PTS[code]; if (!d || !mu) return null
-  let p: [number, number, number] = [d['3-0'] + d['0-3'], d['3-1'] + d['1-3'], d['3-2'] + d['2-3']]
-  if (setsOu && setsOu.over > 1 && setsOu.under > 1) {
-    const po = (1 / setsOu.over) / (1 / setsOu.over + 1 / setsOu.under)   // 마진 뺀 오버 확률
-    if (setsOu.line === 3.5) { const r = p[1] + p[2] > 0 ? p[1] / (p[1] + p[2]) : 0.6; p = [1 - po, po * r, po * (1 - r)] }
-    else if (setsOu.line === 4.5) { const r = p[0] + p[1] > 0 ? p[0] / (p[0] + p[1]) : 0.4; p = [(1 - po) * r, (1 - po) * (1 - r), po] }
-  }
-  const cdf = (x: number) => p.reduce((s, w, i) => s + w * normCdf((x - mu[i]) / VB_PTS_SD), 0)
-  let lo = 100, hi = 260
-  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (cdf(m) < 0.5) lo = m; else hi = m }
-  return { line: Math.floor(lo) + 0.5, mean: p.reduce((s, w, i) => s + w * mu[i], 0), p }
+// 그래서 정배 배당으로 사이트 기준점을 맞춘다 — 사용자가 본 사이트 기준점: 정배 1.20 → 169.5 · 1.30 → 176.5 · 1.40 → 178.5 · 접전(1.85 안팎) → 186.5.
+//  사이는 직선, 1.20 아래는 1.20~1.30 기울기 그대로(최저 160.5), 1.85 위는 186.5. 남녀 같은 표.
+const VB_PTS_BY_FAV: [number, number][] = [[1.20, 169.5], [1.30, 176.5], [1.40, 178.5], [1.85, 186.5]]
+export function volleyPointLine(favOdds: number): number {
+  const t = VB_PTS_BY_FAV
+  let v: number
+  if (favOdds <= t[0][0]) v = Math.max(160.5, t[0][1] + (favOdds - t[0][0]) * (t[1][1] - t[0][1]) / (t[1][0] - t[0][0]))
+  else if (favOdds >= t[t.length - 1][0]) v = t[t.length - 1][1]
+  else { const j = t.findIndex(([o]) => o >= favOdds); const [o0, v0] = t[j - 1], [o1, v1] = t[j]; v = v0 + (favOdds - o0) * (v1 - v0) / (o1 - o0) }
+  return Math.round(v - 0.5) + 0.5
 }

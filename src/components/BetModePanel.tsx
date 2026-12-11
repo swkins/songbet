@@ -618,13 +618,9 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
   }, [ml, predMargin, spread, game.league, volley])
   const lines = soccer ? SOCCER_LINES : volley ? VOLLEY_LINES : handicapLines(est?.margin ?? 4.5)
   // 총득점 언오버 (2026-12-11 사용자 요청): 농구 = 피나클 총점 기준점 ±3 (.5만 — 214.5 → 211.5~217.5),
-  //  배구 = 피나클에 총득점이 없어 승패 배당·세트 수 언오버로 유추한 기준점 ±4 (volleyPointLine). 기준점이 없으면 예전 고정 목록.
-  const vbPts = useMemo(() => {
-    if (!volley || !ml) return null
-    const ph = (1 / ml.home) / (1 / ml.home + 1 / ml.away)
-    const code = game.league === 'V리그 여자' ? 'VLEAGUE_W' : 'VLEAGUE_M'
-    return volleyPointLine(code, ph, totalLn && [3.5, 4.5].includes(totalLn.line) ? totalLn : null)
-  }, [volley, ml, totalLn, game.league])
+  //  배구 = 피나클에 총득점이 없어 정배 배당으로 사이트 기준점을 맞춤(volleyPointLine — 1.20 169.5 · 1.30 176.5 · 1.40 178.5 · 접전 186.5) ±4. 배당이 없으면 예전 고정 목록.
+  const vbFav = volley && ml ? Math.min(ml.home, ml.away) : null
+  const vbPts = vbFav ? { line: volleyPointLine(vbFav) } : null
   const ouLines: number[] = soccer ? [] : volley
     ? (vbPts ? Array.from({ length: 9 }, (_, i) => vbPts.line - 4 + i) : VOLLEY_TOTALS)
     : totalLn ? (() => { const a = Math.floor(totalLn.line - 3) + 0.5, b = Math.ceil(totalLn.line + 3) - 0.5; return Array.from({ length: Math.round(b - a) + 1 }, (_, i) => a + i) })() : []
@@ -756,9 +752,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
           <button type="button" style={{ ...chip(isSets('over')), flex: 1, padding: '7px 0' }} onClick={() => choose({ kind: 'sets', ou: 'over' })}>3.5 세트 오버</button>
           <button type="button" style={{ ...chip(isSets('under')), flex: 1, padding: '7px 0' }} onClick={() => choose({ kind: 'sets', ou: 'under' })}>4.5 세트 언더</button>
         </div>
-        <div style={label}>총득점 언오버 <span style={{ fontWeight: 400 }}>{vbPts
-          ? `(유추 기준점 ${vbPts.line} — 승패 배당${totalLn && [3.5, 4.5].includes(totalLn.line) ? '·세트 수 언오버' : ''}: 3세트 ${Math.round(vbPts.p[0] * 100)}% · 4세트 ${Math.round(vbPts.p[1] * 100)}% · 5세트 ${Math.round(vbPts.p[2] * 100)}%, 피나클엔 총득점 없음)`
-          : '(배당 없음 — 기본 목록)'}</span></div>
+        <div style={label}>총득점 언오버 <span style={{ fontWeight: 400 }}>{vbPts ? `(정배 ${vbFav!.toFixed(2)} 기준 예상 기준점 ${vbPts.line} — 피나클엔 총득점 없음)` : '(배당 없음 — 기본 목록)'}</span></div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           {ouLines.map(l => (
             <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
