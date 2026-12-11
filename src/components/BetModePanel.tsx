@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, loadPinLines, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
 import { nbaFlow, ouFlow, volleyFlow, OU_FLOW_LEAGUES } from '../lib/flowPick'
+import { volleyPointLine } from '../lib/volleyPredict'
 import { Arrow, trendColor } from './OddsHistory'
 import { detectLine, o25Pick, favWinPick } from '../lib/flowSignal'
 import { loadO25, loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
@@ -520,7 +521,8 @@ function BetSlip({ game, sites, lastSiteId, options, numeric, registered, onBet,
 // 승리팀: 홈/원정 중 하나 (최신 승패 배당 — 분석 탭과 같은 odds_snapshots)
 // 핸디캡: 승패 배당으로 기준점을 대충 유추해 정배 마핸 / 역배 플핸 0.5 단위 다섯 개 (정수 기준점은 적특이 생겨서 안 씀).
 //  기준점 ≈ σ × 정규분포 역함수(마진 뺀 정배 승률), σ = 리그 점수차 퍼짐 (NBA 13.5·KBL 11·WKBL 10) — 예: 1.47/2.45 → 약 4.3 → 2.5~6.5
-//  NBA는 실제 핸디 기준점(odds_lines)이 있으면 그 근처 일곱 개. 배당이 없으면 저장된 예측 마진(predictions)으로, 그것도 없으면 2.5~6.5. 오버·언더는 넣지 않는다.
+//  NBA는 실제 핸디 기준점(odds_lines)이 있으면 그 근처 일곱 개. 배당이 없으면 저장된 예측 마진(predictions)으로, 그것도 없으면 2.5~6.5.
+//  언오버 (2026-12-11 사용자 요청): 피나클 총점 기준점 근처 .5 (아래 ouLines).
 const SIGMA: Record<string, number> = { NBA: 13.5, KBL: 11, WKBL: 10 }
 function invNorm(p: number): number {
   // Acklam 근사
@@ -588,7 +590,14 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
       .then(({ data }) => { const r = data?.[0]; if (r?.home_odds && r?.away_odds) setMl({ home: Number(r.home_odds), away: Number(r.away_odds) }) })
     supabase.from('predictions').select('margin').eq('game_id', game.id).limit(1)
       .then(({ data }) => { const m = data?.[0]?.margin; if (m != null) setPredMargin(Number(m)) })
+    // 총점 기준점 (2026-12-11 사용자 요청) — 농구 = 총득점, 배구 = 세트 수(3.5·4·4.5). 피나클 먼저.
+    supabase.from('odds_lines').select('line,home_odds,away_odds,source').eq('game_id', game.id).eq('market', 'total').order('fetched_at', { ascending: false }).limit(20)
+      .then(({ data }) => {
+        const r = (data ?? []).find(x => x.source === 'pinnacle') ?? data?.[0]
+        if (r?.line != null) setTotalLn({ line: Number(r.line), over: Number(r.home_odds), under: Number(r.away_odds), pin: r.source === 'pinnacle' })
+      })
   }, [game.id, soccer])
+  const [totalLn, setTotalLn] = useState<{ line: number; over: number; under: number; pin: boolean } | null>(null)
 
   // 정배 쪽과 기준점 유추
   const est = useMemo(() => {
@@ -608,6 +617,18 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
     return null
   }, [ml, predMargin, spread, game.league, volley])
   const lines = soccer ? SOCCER_LINES : volley ? VOLLEY_LINES : handicapLines(est?.margin ?? 4.5)
+  // 총득점 언오버 (2026-12-11 사용자 요청): 농구 = 피나클 총점 기준점 ±3 (.5만 — 214.5 → 211.5~217.5),
+  //  배구 = 피나클에 총득점이 없어 승패 배당·세트 수 언오버로 유추한 기준점 ±4 (volleyPointLine). 기준점이 없으면 예전 고정 목록.
+  const vbPts = useMemo(() => {
+    if (!volley || !ml) return null
+    const ph = (1 / ml.home) / (1 / ml.home + 1 / ml.away)
+    const code = game.league === 'V리그 여자' ? 'VLEAGUE_W' : 'VLEAGUE_M'
+    return volleyPointLine(code, ph, totalLn && [3.5, 4.5].includes(totalLn.line) ? totalLn : null)
+  }, [volley, ml, totalLn, game.league])
+  const ouLines: number[] = soccer ? [] : volley
+    ? (vbPts ? Array.from({ length: 9 }, (_, i) => vbPts.line - 4 + i) : VOLLEY_TOTALS)
+    : totalLn ? (() => { const a = Math.floor(totalLn.line - 3) + 0.5, b = Math.ceil(totalLn.line + 3) - 0.5; return Array.from({ length: Math.round(b - a) + 1 }, (_, i) => a + i) })() : []
+  const ouCenter = volley ? vbPts?.line : totalLn?.line
   const favSide: 'home' | 'away' = est ? (est.favHome ? 'home' : 'away') : 'home'
 
   const [pick, setPick] = useState<BPick | null>(() => presetPick(preset))
@@ -716,17 +737,32 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
         <button type="button" style={{ ...chip(pick?.kind === 'ou25'), width: '100%', padding: '7px 0' }} onClick={() => choose({ kind: 'ou25' })}>2.5 오버</button>
       </>}
 
+      {!soccer && !volley && <>
+        <div style={label}>언오버 <span style={{ fontWeight: 400 }}>{totalLn ? `(${totalLn.pin ? '피나클' : '최근'} 총점 기준점 ${totalLn.line} 근처)` : '(총점 기준점 없음)'}</span></div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {ouLines.map(l => (
+            <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ width: 52, flexShrink: 0, fontSize: 12, fontWeight: 700, fontFamily: 'var(--font-num)', textAlign: 'center', color: l === ouCenter ? 'var(--gold)' : undefined }}>{l}</span>
+              <button type="button" style={{ ...chip(isT(l, 'over')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'over' })}>오버</button>
+              <button type="button" style={{ ...chip(isT(l, 'under')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'under' })}>언더</button>
+            </div>
+          ))}
+        </div>
+      </>}
+
       {volley && <>
         <div style={label}>세트 수</div>
         <div style={{ display: 'flex', gap: 6 }}>
           <button type="button" style={{ ...chip(isSets('over')), flex: 1, padding: '7px 0' }} onClick={() => choose({ kind: 'sets', ou: 'over' })}>3.5 세트 오버</button>
           <button type="button" style={{ ...chip(isSets('under')), flex: 1, padding: '7px 0' }} onClick={() => choose({ kind: 'sets', ou: 'under' })}>4.5 세트 언더</button>
         </div>
-        <div style={label}>총득점 언오버</div>
+        <div style={label}>총득점 언오버 <span style={{ fontWeight: 400 }}>{vbPts
+          ? `(유추 기준점 ${vbPts.line} — 승패 배당${totalLn && [3.5, 4.5].includes(totalLn.line) ? '·세트 수 언오버' : ''}: 3세트 ${Math.round(vbPts.p[0] * 100)}% · 4세트 ${Math.round(vbPts.p[1] * 100)}% · 5세트 ${Math.round(vbPts.p[2] * 100)}%, 피나클엔 총득점 없음)`
+          : '(배당 없음 — 기본 목록)'}</span></div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          {VOLLEY_TOTALS.map(l => (
+          {ouLines.map(l => (
             <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ width: 52, flexShrink: 0, fontSize: 12, fontWeight: 700, fontFamily: 'var(--font-num)', textAlign: 'center' }}>{l}</span>
+              <span style={{ width: 52, flexShrink: 0, fontSize: 12, fontWeight: 700, fontFamily: 'var(--font-num)', textAlign: 'center', color: l === ouCenter ? 'var(--gold)' : undefined }}>{l}</span>
               <button type="button" style={{ ...chip(isT(l, 'over')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'over' })}>오버</button>
               <button type="button" style={{ ...chip(isT(l, 'under')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'under' })}>언더</button>
             </div>
@@ -783,7 +819,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
 
       <button type="button" className="btn btn-primary" disabled={!ready} onClick={submit}
         style={{ width: '100%', marginTop: 8, padding: '9px 0', fontWeight: 700, opacity: ready ? 1 : 0.5, display: 'flex', justifyContent: 'center' }}>
-        {busy ? '등록 중…' : !pick ? (volley ? '베팅옵션을 고르세요' : '승리팀이나 핸디캡을 고르세요') : !site ? '사이트를 고르세요' : !odds ? '배당을 넣으세요' : `${site.name}에 등록`}
+        {busy ? '등록 중…' : !pick ? (volley ? '베팅옵션을 고르세요' : '승리팀·핸디캡·언오버를 고르세요') : !site ? '사이트를 고르세요' : !odds ? '배당을 넣으세요' : `${site.name}에 등록`}
       </button>
       {done && <div style={{ fontSize: 11, color: 'var(--green)', marginTop: 6 }}>✓ {done}</div>}
     </div>
