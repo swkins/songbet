@@ -1,3 +1,4 @@
+// v27 (2026-12-11): 피나클 matchups가 막혀 HTML이 오면 한 번 더 시도, 리그 목록 예비 요청은 404일 때만 + JSON 실패도 오류 없이 (헝가리·이스라엘·이집트 첫 실행 오류)
 // v26 (2026-12-11): 중국 슈퍼리그 추가 (사용자 요청 — 365 150·피나클 6417, 3월 재개)
 // v25 (2026-12-11): 휴식기 리그 5개 미리 추가 — 러시아·스웨덴·노르웨이·아르헨티나·콜롬비아 (S365·PIN5, 이름표 supabase/soccer_365_names_add5.sql)
 // v24 (2026-12-11): 리그 12개 추가 — 루마니아·잉글랜드 리그2·크로아티아·헝가리·슬로바키아·이스라엘·UAE·이집트·키프로스·우크라이나·태국·인도네시아 (S365·PIN5, 이름표 supabase/soccer_365_names_add12.sql)
@@ -295,16 +296,23 @@ Deno.serve(async (req) => {
     if (!PIN5[league]) throw new Error('no pinnacle id')
     let mres = await fetch(`${PIN_URL}/leagues/${id}/matchups`, { headers: H })
     if (!mres.ok) {
-      const ls = await (await fetch(`${PIN_URL}/sports/29/leagues?all=false`, { headers: H })).json()
+      // v27: 가끔 막혀 HTML이 옴 → 잠깐 쉬고 한 번 더, 리그 목록도 JSON일 때만
+      pin.firstHttp = mres.status
+      await sleep(2000 + Math.random() * 2000)
+      mres = await fetch(`${PIN_URL}/leagues/${id}/matchups`, { headers: H })
+    }
+    if (!mres.ok && mres.status === 404) {
+      const lr = await fetch(`${PIN_URL}/sports/29/leagues?all=false`, { headers: H })
+      const ls = lr.ok ? await lr.json().catch(() => []) : []
       const L = (ls as any[]).find(x => PIN5[league][1].test(x.name))
       if (L) { id = L.id; mres = await fetch(`${PIN_URL}/leagues/${id}/matchups`, { headers: H }) }
     }
     if (!mres.ok) pin.http = mres.status
     else {
-      const mus: any[] = await mres.json()
+      const mus: any[] = await mres.json().catch(() => [])
       await sleep(800 + Math.random() * 1200)
       const kres = await fetch(`${PIN_URL}/leagues/${id}/markets/straight`, { headers: H })
-      const mks: any[] = kres.ok ? await kres.json() : []
+      const mks: any[] = kres.ok ? await kres.json().catch(() => []) : []
       if (!kres.ok) pin.marketsHttp = kres.status
       const nowIso = new Date().toISOString()
       const ours = [...Object.values(byDate).flat(), ...farGames]
