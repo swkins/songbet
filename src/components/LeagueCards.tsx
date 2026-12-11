@@ -57,7 +57,10 @@ export default function LeagueCards({ reloadKey }: { reloadKey: number }) {
             <div style={{ fontSize: 12, fontWeight: 800, margin: '4px 0 6px' }}>{SPORT[sp] ?? '기타'} <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 600 }}>{list.length}개 리그</span></div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: 4 }}>
               {list.map(c => {
-                const last = c.logs?.[0] ?? null
+                // 축구는 일정(365)이 성공해도 피나클 배당이 막히면 note.pin.error/http — 카드에선 '차단'으로 본다 (2026-12-11 사용자 요청: 리그 늘린 뒤 차단 지켜보기)
+                const pinBad = (l: Log | null) => { const p = (l?.note as any)?.pin; return l?.status === 'ok' && p && (p.error || p.http) ? String(p.http ?? '피나클 막힘') : null }
+                const eff = (l: Log): Log => (pinBad(l) ? { ...l, status: 'blocked', note: { ...(l.note ?? {}), http: pinBad(l) } } : l)
+                const last = c.logs?.[0] ? eff(c.logs[0]) : null
                 const st = last ? STATUS[last.status] ?? { label: last.status, color: 'var(--text-muted)' } : null
                 const n = last?.note ?? {}
                 const noGames = !(c.today || c.tomorrow)
@@ -72,7 +75,7 @@ export default function LeagueCards({ reloadKey }: { reloadKey: number }) {
                 if (n.message) warns.push(String(n.message))
                 const tip = [`${c.league}`, `일정 출처: ${schedSrc(c)} · 받은 시각 ${c.sched_at ? dayjs(c.sched_at).format('M/D HH:mm') : '–'}`,
                   `배당 출처: ${(c.odds_sources ?? []).map(s => SRC[s] ?? s).join(', ') || '없음'}`,
-                  ...(c.logs ?? []).map(l => `${dayjs(l.at).format('M/D HH:mm')} ${STATUS[l.status]?.label ?? l.status}`), ...warns.map(w => `⚠ ${w}`)].join('\n')
+                  ...(c.logs ?? []).map(eff).map(l => `${dayjs(l.at).format('M/D HH:mm')} ${STATUS[l.status]?.label ?? l.status}`), ...warns.map(w => `⚠ ${w}`)].join('\n')
                 // 작은 칸: 리그 이름 + 색만 (사용자 요청 2026-11-22) — 나머지는 마우스를 올리면
                 const fill = !st ? 'transparent' : last!.status === 'ok' ? (noGames ? 'transparent' : 'rgba(74,222,128,0.10)') : last!.status === 'blocked' ? 'rgba(251,146,60,0.14)' : last!.status === 'error' ? 'rgba(248,113,113,0.16)' : 'transparent'
                 const tipFull = [tip, `일정 오늘 ${c.today ?? 0} · 내일 ${c.tomorrow ?? 0}`, c.odds_at ? `배당 마지막 저장 ${ago(c.odds_at)} · 24시간 ${c.odds_n24}건` : '배당 저장 없음',
