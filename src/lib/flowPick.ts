@@ -6,7 +6,7 @@ import type { OddsLine, OddsSnap } from './odds'
 // 기본 = 오픈(처음 받은 기록) 대비 지금 떨어진 쪽 — 돈이 몰린 쪽 (2026-12-07 사용자 요청: 오픈 대비가 가장 중요).
 // 우선순위: 1 라인 변경 → 2 같은 라인 배당 하락 → 3 일반승 배당 하락 → 4 라인 미세(1점 미만) → 5 배당 미세(오픈 대비 NEAR_P+)
 // → 오픈과 거의 같으면(라인 그대로·배당 NEAR_P 미만 — 몰렸다가 반대로 돌아온 경우 등) 그때만 최근 연속 흐름 → 6 황금 플핸 → 롤링 홈.
-// 단 최근 연속 흐름(라인·핸디 배당·일반승 중 2번+ 연속)이 있으면 그게 최우선 — 반대면 뒤집음 (2026-12-13 사용자 요청). 한 번만 바뀐 건 오픈 대비 그대로.
+// 단 역배 쪽 최근 연속 흐름(라인·핸디 배당·일반승 중 2번+ 연속, 정배 쪽 연속은 무시)이 있으면 그게 최우선 — 반대면 뒤집음 (2026-12-13 사용자 요청). 한 번만 바뀐 건 오픈 대비 그대로.
 // 최근 연속 흐름(라인·핸디 배당·일반승 중 연속이 가장 긴 것): 같은 쪽 2번 ★+1·3번+ ★+2, 반대 2번 ★−1·3번+ 최근 흐름 쪽으로 뒤집음.
 // 왔다갔다하면 지켜보기 −★. 추천도 ★5~★1, 신호 없으면 롤링 홈.
 // 시작 배당: 오픈(Action Network book 30)은 며칠 전 대략 잡은 값일 수 있어, 우리가 처음 받은 기준점이 오픈과 다르면 그걸 '실제 시작'으로 본다.
@@ -291,6 +291,8 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
     if (lineRun.dir && Math.abs(lineRun.sum) >= 0.5) rns.push({ name: '라인', side: dirSide(lineRun.dir)!, n: lineRun.n, sum: Math.abs(lineRun.sum), unit: '점', big: Math.abs(lineRun.sum) >= 1 })
     for (const [name, run] of [['핸디 배당', same?.run], ['일반승', ml?.run]] as const)
       if (run?.dir && Math.abs(run.sum) >= 0.5) rns.push({ name, side: dirSide(run.dir)!, n: run.n, sum: Math.abs(run.sum), unit: '%p', big: Math.abs(run.sum) >= 2 })
+    // 정배 쪽 연속 흐름은 무시 — 역배 쪽 연속만 최우선 (2026-12-13 사용자 요청: 정배는 대중 돈이 몰릴 수 있다)
+    { const keep = rns.filter(r => !fav || r.side !== fav); rns.length = 0; rns.push(...keep) }
     const best = rns.length ? rns.reduce((x, y) => (y.n > x.n || (y.n === x.n && y.name === '라인' && x.name !== '라인') || (y.n === x.n && y.unit === x.unit && y.sum > x.sum) ? y : x)) : null
     const txt = (r: Rn) => `${r.name} 최근 ${sideTxt(r.side)} 쪽 ${r.n}번 연속 (${r.sum}${r.unit})`
     if (best && best.n >= 2) {

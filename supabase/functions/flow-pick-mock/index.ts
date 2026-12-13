@@ -270,6 +270,11 @@ function nbaFlow(lines, odds, startAt) {
     if (lineRun.dir && Math.abs(lineRun.sum) >= 0.5) rns.push({ name: "라인", side: dirSide(lineRun.dir), n: lineRun.n, sum: Math.abs(lineRun.sum), unit: "점", big: Math.abs(lineRun.sum) >= 1 });
     for (const [name, run] of [["핸디 배당", same?.run], ["일반승", ml?.run]])
       if (run?.dir && Math.abs(run.sum) >= 0.5) rns.push({ name, side: dirSide(run.dir), n: run.n, sum: Math.abs(run.sum), unit: "%p", big: Math.abs(run.sum) >= 2 });
+    {
+      const keep = rns.filter((r) => !fav || r.side !== fav);
+      rns.length = 0;
+      rns.push(...keep);
+    }
     const best = rns.length ? rns.reduce((x, y) => y.n > x.n || y.n === x.n && y.name === "라인" && x.name !== "라인" || y.n === x.n && y.unit === x.unit && y.sum > x.sum ? y : x) : null;
     const txt = (r) => `${r.name} 최근 ${sideTxt(r.side)} 쪽 ${r.n}번 연속 (${r.sum}${r.unit})`;
     if (best && best.n >= 2) {
