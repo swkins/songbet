@@ -99,6 +99,9 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   // 축구 2.5 오버 흐름 추천 (2026-12-10 사용자 요청 — 추천이 둘이면 둘 다: 역배 플핸 + 2.5 오버) · 5분마다 다시
   const [recOnly, setRecOnlyS] = useState(() => localStorage.getItem('songbet_betmode_reconly') === '1')
   const setRecOnly = (v: boolean) => { setRecOnlyS(v); localStorage.setItem('songbet_betmode_reconly', v ? '1' : '0') }
+  // 추천 옵션 자동 선택 켜기/끄기 (2026-12-13 사용자 요청, 기본 켜짐)
+  const [autoOpt, setAutoOptS] = useState(() => localStorage.getItem('songbet_betmode_autoopt') !== '0')
+  const setAutoOpt = (v: boolean) => { setAutoOptS(v); localStorage.setItem('songbet_betmode_autoopt', v ? '1' : '0') }
   const [o25, setO25] = useState<Awaited<ReturnType<typeof loadO25>>>({})
   const soccerIds = useMemo(() => games.filter(g => g.sport === 'soccer' && gameState(g) === 'pre').map(g => g.id).join(','), [games])
   useEffect(() => {
@@ -291,6 +294,10 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
           <div style={col} className="betmode-col">
             <div style={{ ...head, display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{league ? `${league} 경기` : sport ? `${SPORT_DEF.find(s => s.id === sport)?.label ?? ''} 전체 경기` : '경기'}</span>
+              <button type="button" onClick={() => setAutoOpt(!autoOpt)} title="추천 경기를 고르면 추천 옵션을 슬립에 자동 선택"
+                style={{ padding: '1px 8px', borderRadius: 10, fontSize: 10, fontWeight: 800, cursor: 'pointer',
+                  border: `1px solid ${autoOpt ? 'var(--gold-border)' : 'var(--border)'}`,
+                  background: autoOpt ? 'var(--gold-bg)' : 'transparent', color: autoOpt ? 'var(--gold)' : 'var(--text-muted)' }}>자동옵션 {autoOpt ? 'ON' : 'OFF'}</button>
               {/* 전체 / 추천만 (2026-12-11 사용자 요청) */}
               {([[false, '전체'], [true, '추천']] as [boolean, string][]).map(([v, t]) => (
                 <button key={t} type="button" onClick={() => setRecOnly(v)}
@@ -330,7 +337,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                         onMouseEnter={e => setHover({ g, rect: e.currentTarget.getBoundingClientRect() })}
                         onMouseLeave={() => setHover(h => (h?.g.id === g.id ? null : h))}>
                       <button type="button" title={[sel ? '한 번 더 누르면 분석' : '', ...(myBets ?? []).map(b => `베팅: ${b.match} @${b.odds} · ${b.stake.toLocaleString()}`)].filter(Boolean).join('\n') || undefined}
-                        onClick={() => { if (sel) { setShowAnalysis(true); return } setGameId(g.id); setAddSiteId(null); const rp = recPreset(g); setPreset(rp ? { gameId: g.id, p: rp } : null) }}
+                        onClick={() => { if (sel) { setShowAnalysis(true); return } setGameId(g.id); setAddSiteId(null); const rp = autoOpt ? recPreset(g) : null; setPreset(rp ? { gameId: g.id, p: rp } : null) }}
                         style={{ ...item(sel), width: '100%', display: 'flex', flexDirection: 'column', gap: 2,
                           position: 'relative', overflow: 'hidden', ...(myBets && !sel ? { borderColor: 'var(--orange)', background: 'var(--orange-bg)' } : {}),
                           // 고른 경기 = 하늘색 (2026-12-03 사용자 요청 — 금색 선택과 주황 베팅 표시가 헷갈렸다)
