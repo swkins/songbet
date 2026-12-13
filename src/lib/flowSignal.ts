@@ -179,13 +179,15 @@ export function favWinPick(hist: PlusPoint[]): FavWinPick | null {
 // 4~5%p ★★★ · 5%p 이상 ★ (롤링용 — 시장이 이미 다 반영). 3%p는 3~4%p 구간이 본전이라 안 씀.
 // 근거 football-data 17개 리그 5시즌 (피나클 1~3일 전 → 마감): 1.30~1.64 & 4%p+ 813경기 70.0% +4.1% (5시즌 모두 +) · 4~5%p 317경기 73.8% +9.5% · 5%p+ +0.6%.
 // 모의베팅 fl_s_o25_up4·fl_s_o25_up45 (supabase/o25_flow_mock_bets.sql). 확률은 백테스트와 같은 비례 방식.
+// 2026-12-13 사용자 요청: 추천에서 뺌 — 모의베팅 fl_s_o25_*만 계속. 다시 켜려면 true.
+export const O25_REC = false
 export const O25_MIN = 1.30, O25_MAX = 1.64, O25_UP = 0.04, O25_TOP = 0.05
 export interface O25Pick { ok: boolean; stars: 0 | 1 | 3; dp: number; overOpen: number; overNow: number; why: string }
 export function o25Pick(open: { o: number; u: number }, now: { o: number; u: number }): O25Pick {
   const pr = (o: number, u: number) => (1 / o) / (1 / o + 1 / u)
   const dp = pr(now.o, now.u) - pr(open.o, open.u)
   const inBand = now.o >= O25_MIN && now.o <= O25_MAX
-  const ok = inBand && dp >= O25_UP
+  const ok = O25_REC && inBand && dp >= O25_UP
   const stars = !ok ? 0 : dp < O25_TOP ? 3 : 1
   const mv = `오버 ${open.o.toFixed(2)} → ${now.o.toFixed(2)} (확률 ${dp >= 0 ? '+' : ''}${(dp * 100).toFixed(1)}%p)`
   const why = !inBand ? `${mv} · 오버 ${now.o.toFixed(2)} — 구간(1.30~1.64) 밖`
