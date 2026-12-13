@@ -37,7 +37,7 @@ type Pick = 'home' | 'away' | 'game'
 /** 분석 탭 '베팅하기' → 이 경기 베팅슬립을 바로 연다 (at = 누른 시각, 같은 경기를 다시 눌러도 다시 열리게) */
 export interface BetTarget { sport: string; league: string; gameId: string; at?: number; preset?: BetPreset }
 /** 룰북 베팅 찾기에서 넘어올 때 슬립을 미리 채운다 (대상 홈/원정, 옵션 문구 '승리'·'0.5 H'·'-1.5 H' 등, 배당) */
-export interface BetPreset { side: 'home' | 'away'; opt: string; odds: number | null }
+export interface BetPreset { side: 'home' | 'away'; opt: string; odds: number | null; bp?: BPick }
 interface Game extends ScheduleGame { sport: string; league: string; date: string }
 
 export default function BetModePanel({ pendingBets = [], lastSiteId = null, target, onTargetDone, sites, betOptionsBySport, numericBetOptionsBySport, teamsBySport, onBet, renderAddForm }: {
@@ -124,6 +124,60 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   }
   // 리그를 안 고르면 그 종목 전체 (사용자 요청)
   const leagueGames = games.filter(g => g.sport === sport && (!league || g.league === league))
+  // 경기 추천 계산 — 목록 뱃지와 슬립 자동 선택이 같이 쓴다
+  const recOf = (g: Game) => {
+    const live = gameState(g) === 'live'
+    // 축구 추천 표시 (2026-12-06 사용자 요청 — 검토용): 일정 '필터'와 같은 기준 — 오픈 대비 정배 그대로·오름 & 역배 그대로·떨어짐 + 역배 플핸 룰 구간
+    const rec = (() => {
+      const o = odds[g.id]
+      if (live || g.sport !== 'soccer' || !o) return null
+      const r = detectLine(o.hist)
+      if (r == null || o.home_odds == null || o.away_odds == null) return null
+      const favHome = o.home_odds <= o.away_odds
+      return { line: r.line, stars: r.stars, dogName: koName(favHome ? g.away.name : g.home.name) }
+    })()
+    const favW = (() => {
+      const o = odds[g.id]
+      if (live || g.sport !== 'soccer' || !o) return null
+      const r = favWinPick(o.hist)
+      return r?.ok ? r : null
+    })()
+    const bFlow = !live && g.sport === 'basketball' && FLOW_BASKET.includes(g.league)
+    const bHcap = bFlow ? nbaFlow(bLines[g.id], (oddsRaw[g.id] ?? []).filter(x => x.source === 'pinnacle'), g.start) : null
+    const bOu = bFlow && OU_FLOW_LEAGUES.includes(g.league) ? ouFlow(bLines[g.id], g.start) : null
+    const vFlow = !live && g.sport === 'volleyball' && bLines[g.id] ? volleyFlow(bLines[g.id], (oddsRaw[g.id] ?? []).filter(x => x.source === 'pinnacle'), g.start) : null
+    const over = (() => {
+      const x = !live && g.sport === 'soccer' ? o25[g.id] : null
+      if (!x) return null
+      const r = o25Pick(x.open, x.now)
+      return r.ok ? r : null
+    })()
+    return { rec, favW, bHcap, bOu, vFlow, over }
+  }
+  // 추천이 있는 경기를 고르면 슬립에 그 옵션 하나를 미리 고른다 (2026-12-13 사용자 요청) — 여러 개면 승 → 핸디 → 언오버 순으로 하나만
+  const recPreset = (g: Game): BetPreset | null => {
+    const { rec, favW, bHcap, bOu, vFlow, over } = recOf(g)
+    if (g.sport === 'soccer') {
+      if (favW) return { side: favW.fav, opt: '승리', odds: null }
+      if (rec) { const o = odds[g.id]; const favHome = (o?.home_odds ?? 0) <= (o?.away_odds ?? 0); return { side: favHome ? 'away' : 'home', opt: `${rec.line} H`, odds: null } }
+      if (over) return { side: 'home', opt: '2.5 오버', odds: null }
+      return null
+    }
+    if (g.sport === 'volleyball' && vFlow) {
+      if (vFlow.option === '승') return { side: vFlow.side, opt: '승리', odds: null }
+      const m = vFlow.option.match(/^([+-]?\d+(?:\.\d+)?) 세트 핸디/)
+      if (m) return { side: vFlow.side, opt: '', odds: null, bp: { kind: 'hcap', side: vFlow.side, line: Number(m[1]) } }
+      const ou = vFlow.ou
+      if (ou?.pick === 'over' && ou.betLine === 3.5) return { side: 'home', opt: '', odds: null, bp: { kind: 'sets', ou: 'over' } }
+      if (ou?.pick === 'under' && ou.betLine === 4.5) return { side: 'home', opt: '', odds: null, bp: { kind: 'sets', ou: 'under' } }
+      return null
+    }
+    if (g.sport === 'basketball') {
+      if (bHcap?.betLine != null) return { side: bHcap.side, opt: '', odds: null, bp: { kind: 'hcap', side: bHcap.side, line: Math.abs(bHcap.betLine) } }
+      if (bOu) return { side: 'home', opt: '', odds: null, bp: { kind: 'total', line: bOu.betLine, ou: bOu.side } }
+    }
+    return null
+  }
   const game = games.find(g => g.id === gameId) ?? null
 
   // 진행중 베팅이 걸린 경기 (사용자 요청 2026-11-24 — 완료 처리 전까지 일정에서 구분, 주황 'BET' 리본 — 적중/실패 색인 초록·빨강은 안 씀):
@@ -256,31 +310,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                   const tag = ds === today ? '오늘' : ds === tomorrow ? '내일' : ''
                   const mine = betsByGame.get(g.id), myBets = mine?.bets
                   const sel = gameId === g.id
-                  // 축구 추천 표시 (2026-12-06 사용자 요청 — 검토용): 일정 '필터'와 같은 기준 — 오픈 대비 정배 그대로·오름 & 역배 그대로·떨어짐 + 역배 플핸 룰 구간
-                  const rec = (() => {
-                    const o = odds[g.id]
-                    if (live || g.sport !== 'soccer' || !o) return null
-                    const r = detectLine(o.hist)
-                    if (r == null || o.home_odds == null || o.away_odds == null) return null
-                    const favHome = o.home_odds <= o.away_odds
-                    return { line: r.line, stars: r.stars, dogName: koName(favHome ? g.away.name : g.home.name) }
-                  })()
-                  const favW = (() => {
-                    const o = odds[g.id]
-                    if (live || g.sport !== 'soccer' || !o) return null
-                    const r = favWinPick(o.hist)
-                    return r?.ok ? r : null
-                  })()
-                  const bFlow = !live && g.sport === 'basketball' && FLOW_BASKET.includes(g.league)
-                  const bHcap = bFlow ? nbaFlow(bLines[g.id], (oddsRaw[g.id] ?? []).filter(x => x.source === 'pinnacle'), g.start) : null
-                  const bOu = bFlow && OU_FLOW_LEAGUES.includes(g.league) ? ouFlow(bLines[g.id], g.start) : null
-                  const vFlow = !live && g.sport === 'volleyball' && bLines[g.id] ? volleyFlow(bLines[g.id], (oddsRaw[g.id] ?? []).filter(x => x.source === 'pinnacle'), g.start) : null
-                  const over = (() => {
-                    const x = !live && g.sport === 'soccer' ? o25[g.id] : null
-                    if (!x) return null
-                    const r = o25Pick(x.open, x.now)
-                    return r.ok ? r : null
-                  })()
+                  const { rec, favW, bHcap, bOu, vFlow, over } = recOf(g)
                   // 추천만 보기 (2026-12-11 사용자 요청): 추천 뱃지가 하나라도 붙은 경기만
                   if (recOnly && !(rec || favW || bHcap || bOu || vFlow || over)) return null
                   shown++
@@ -300,7 +330,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                         onMouseEnter={e => setHover({ g, rect: e.currentTarget.getBoundingClientRect() })}
                         onMouseLeave={() => setHover(h => (h?.g.id === g.id ? null : h))}>
                       <button type="button" title={[sel ? '한 번 더 누르면 분석' : '', ...(myBets ?? []).map(b => `베팅: ${b.match} @${b.odds} · ${b.stake.toLocaleString()}`)].filter(Boolean).join('\n') || undefined}
-                        onClick={() => { if (sel) { setShowAnalysis(true); return } setGameId(g.id); setAddSiteId(null) }}
+                        onClick={() => { if (sel) { setShowAnalysis(true); return } setGameId(g.id); setAddSiteId(null); const rp = recPreset(g); setPreset(rp ? { gameId: g.id, p: rp } : null) }}
                         style={{ ...item(sel), width: '100%', display: 'flex', flexDirection: 'column', gap: 2,
                           position: 'relative', overflow: 'hidden', ...(myBets && !sel ? { borderColor: 'var(--orange)', background: 'var(--orange-bg)' } : {}),
                           // 고른 경기 = 하늘색 (2026-12-03 사용자 요청 — 금색 선택과 주황 베팅 표시가 헷갈렸다)
@@ -581,13 +611,14 @@ const VOLLEY_SET1 = [42.5, 43.5, 44.5, 45.5, 46.5]
 //  저장 문구는 기존 축구 기록과 같게: "팀 홈 승리"·"팀 원정 -1.5 H"·"팀 홈 0.5 H"·"A vs B 2.5 오버" (auto_grade_bets가 그대로 채점)
 const SOCCER_LINES = [-2.5, -1.5, 0.5, 1.5, 2.5]
 
-type BPick = { kind: 'win'; side: 'home' | 'away' } | { kind: 'hcap'; side: 'home' | 'away'; line: number }
+export type BPick = { kind: 'win'; side: 'home' | 'away' } | { kind: 'hcap'; side: 'home' | 'away'; line: number }
   | { kind: 'sets'; ou: 'over' | 'under' } | { kind: 'total'; line: number; ou: 'over' | 'under' } | { kind: 'ou25' }
   | { kind: 'set1'; line: number; ou: 'over' | 'under' }
 
 // 축구 규칙북 '베팅 →' 프리셋 ('승리' · '0.5 H' · '-1.5 H' …) → 슬립 선택
 function presetPick(p?: BetPreset): BPick | null {
   if (!p) return null
+  if (p.bp) return p.bp
   if (p.opt === '승리') return { kind: 'win', side: p.side }
   if (p.opt === '2.5 오버') return { kind: 'ou25' }
   const m = p.opt.match(/^(-?\d+(?:\.\d+)?) *H$/)
@@ -655,6 +686,8 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
   const favSide: 'home' | 'away' = est ? (est.favHome ? 'home' : 'away') : 'home'
 
   const [pick, setPick] = useState<BPick | null>(() => presetPick(preset))
+  // 추천·룰북으로 옵션이 미리 골라졌으면 바로 배당 칸으로 (2026-12-13 사용자 요청)
+  useEffect(() => { if (preset) setTimeout(() => oddsRef.current?.focus(), 0) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [siteId, setSiteId] = useState<string>((lastSiteId && sites.some(x => x.id === lastSiteId) ? lastSiteId : orderedSites[0]?.id) ?? '')
   const site = sites.find(s => s.id === siteId) ?? null
   const isusd = site?.currency === 'usd'
@@ -713,6 +746,8 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
   const big = (active: boolean): React.CSSProperties => ({ ...chip(active), flex: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 12px', fontSize: 13 })
   const label: React.CSSProperties = { fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', margin: '10px 0 4px' }
   const isWin = (side: 'home' | 'away') => pick?.kind === 'win' && pick.side === side
+  // 추천 기준점이 목록에 없으면 넣어서 보이게 (농구)
+  const hLines = pick?.kind === 'hcap' && !soccer && !volley && !lines.includes(pick.line) ? [...lines, pick.line].sort((a, b) => a - b) : lines
   const isH = (side: 'home' | 'away', line: number) => pick?.kind === 'hcap' && pick.side === side && pick.line === line
   // 핸디캡은 세로로 (사용자 요청): 홈 칸 | 원정 칸 — 정배 쪽이 마핸(-), 역배 쪽이 플핸(+)
   const hCol = (side: 'home' | 'away', sign: '-' | '+') => (
@@ -720,7 +755,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
       <span style={{ fontSize: 11, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {shortOf(side)} <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>{sideKo(side)}{soccer || volley ? '' : ` · ${sign === '-' ? '마핸' : '플핸'}`}</span>
       </span>
-      {lines.map(l => (
+      {hLines.map(l => (
         <button key={l} type="button" style={{ ...chip(isH(side, l)), padding: '6px 0', fontFamily: 'var(--font-num)', textAlign: 'center' }} onClick={() => choose({ kind: 'hcap', side, line: l })}>
           {soccer || volley ? (l > 0 ? `+${l} 플핸` : `${l} 마핸`) : `${sign}${l}`}
         </button>
