@@ -265,7 +265,7 @@ function nbaFlow(lines, odds, startAt) {
       }
     }
   }
-  if (level >= 1 && level <= 5 && !flipped) {
+  if (!flipped) {
     const rns = [];
     if (lineRun.dir && Math.abs(lineRun.sum) >= 0.5) rns.push({ name: "라인", side: dirSide(lineRun.dir), n: lineRun.n, sum: Math.abs(lineRun.sum), unit: "점", big: Math.abs(lineRun.sum) >= 1 });
     for (const [name, run] of [["핸디 배당", same?.run], ["일반승", ml?.run]])
@@ -277,21 +277,18 @@ function nbaFlow(lines, odds, startAt) {
         const add = best.n >= STREAK_N ? 2 : 1;
         stars += add;
         notes.push(`${txt(best)} → ★+${add}`);
-      } else if (best.n >= STREAK_N || fav && side === fav && (best.name === "라인" || best.big)) {
+      } else {
         const old = { side, verdict, stars };
         flipped = true;
         side = best.side;
-        stars = best.big ? 3 : 2;
+        stars = (best.big ? 3 : 2) + (best.n >= STREAK_N ? 1 : 0);
+        if (level === 0 || level === 6) level = 5;
         notes.unshift(`처음 판단: ${sideTxt(old.side)} ${old.verdict} ★${clampS(old.stars)} (오픈 대비)`);
-        notes.push(`${txt(best)} → ${best.n >= STREAK_N ? "3번+ 연속 반대" : "정배 쪽 흐름인데 2번 연속 반대"}라 최근 흐름 쪽으로${best.big ? " · 크게 움직여 ★3" : ""}`);
+        notes.push(`${txt(best)} → 최근 연속 흐름 우선이라 그쪽으로${best.big ? " · 크게 움직여 ★3" : ""}${best.n >= STREAK_N ? " · 3번+ 연속 ★+1" : ""}`);
         verdict = `최근 ${best.n}번 연속 반대 → 뒤집기 (${old.verdict.replace(/^\d순위 /, "")} 반대)`;
         why = `오픈 대비는 ${sideTxt(old.side)} 쪽이지만 ${txt(best)}`;
         lower.length = 0;
         watch = false;
-      } else {
-        stars--;
-        watch = true;
-        notes.push(`${txt(best)} — 오픈 대비와 반대 → ★−1 지켜보기`);
       }
     }
   }

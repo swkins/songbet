@@ -6,6 +6,7 @@ import type { OddsLine, OddsSnap } from './odds'
 // 기본 = 오픈(처음 받은 기록) 대비 지금 떨어진 쪽 — 돈이 몰린 쪽 (2026-12-07 사용자 요청: 오픈 대비가 가장 중요).
 // 우선순위: 1 라인 변경 → 2 같은 라인 배당 하락 → 3 일반승 배당 하락 → 4 라인 미세(1점 미만) → 5 배당 미세(오픈 대비 NEAR_P+)
 // → 오픈과 거의 같으면(라인 그대로·배당 NEAR_P 미만 — 몰렸다가 반대로 돌아온 경우 등) 그때만 최근 연속 흐름 → 6 황금 플핸 → 롤링 홈.
+// 단 최근 연속 흐름(라인·핸디 배당·일반승 중 2번+ 연속)이 있으면 그게 최우선 — 반대면 뒤집음 (2026-12-13 사용자 요청). 한 번만 바뀐 건 오픈 대비 그대로.
 // 최근 연속 흐름(라인·핸디 배당·일반승 중 연속이 가장 긴 것): 같은 쪽 2번 ★+1·3번+ ★+2, 반대 2번 ★−1·3번+ 최근 흐름 쪽으로 뒤집음.
 // 왔다갔다하면 지켜보기 −★. 추천도 ★5~★1, 신호 없으면 롤링 홈.
 // 시작 배당: 오픈(Action Network book 30)은 며칠 전 대략 잡은 값일 수 있어, 우리가 처음 받은 기준점이 오픈과 다르면 그걸 '실제 시작'으로 본다.
@@ -280,9 +281,11 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
       }
     }
   }
-  // 최근 연속 흐름 (2026-12-07 사용자 요청 — 오픈 대비로 정하되 최근 연속은 강하게): 라인(0.5점+)·핸디 배당·일반승(0.5%p+) 중
-  // 연속 횟수가 가장 긴 것. 같은 쪽 2번 ★+1·3번+ ★+2 / 반대 2번 ★−1·3번+ 최근 흐름 쪽으로 뒤집음 (★2, 합 2%p+·라인 1점+ ★3)
-  if (level >= 1 && level <= 5 && !flipped) {
+  // 최근 연속 흐름 = 최우선 (2026-12-13 사용자 요청 — 연속 흐름이 중요, 한 번만 바뀐 건 오픈 대비 그대로):
+  // 라인(0.5점+)·핸디 배당·일반승(0.5%p+) 중 연속 횟수가 가장 긴 것이 2번+면 그 방향을 따른다 —
+  // 같은 쪽 2번 ★+1·3번+ ★+2 / 반대면 정배·역배·크기 상관없이 최근 흐름 쪽으로 뒤집음 (★2, 합 2%p+·라인 1점+ ★3, 3번+ ★+1).
+  // 황금 플핸·롤링 홈(신호 없음)에도 적용.
+  if (!flipped) {
     type Rn = { name: string; side: 'home' | 'away'; n: number; sum: number; unit: string; big: boolean }
     const rns: Rn[] = []
     if (lineRun.dir && Math.abs(lineRun.sum) >= 0.5) rns.push({ name: '라인', side: dirSide(lineRun.dir)!, n: lineRun.n, sum: Math.abs(lineRun.sum), unit: '점', big: Math.abs(lineRun.sum) >= 1 })
@@ -294,20 +297,17 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
       if (best.side === side) {
         const add = best.n >= STREAK_N ? 2 : 1
         stars += add; notes.push(`${txt(best)} → ★+${add}`)
-      } else if (best.n >= STREAK_N || (fav && side === fav && (best.name === '라인' || best.big))) {
-        // 정배 쪽은 더 엄격 (2026-12-07 사용자 요청 — 정배가 떨어진 건 대중이 몰린 것일 수 있다): 최근 2번 연속 반대면 뒤집음, 역배 쪽은 3번+
-        // 단 2번 연속은 라인이 반대로 움직였거나 배당 2%p+일 때만 (2026-12-13 사용자 요청 — 울산–KT: 라인 1점 KT 쪽인데 KT 핸디 배당 0.8%p 흔들림으로 울산에 뒤집혔다)
+      } else {
         const old = { side, verdict, stars }
         flipped = true
         side = best.side
-        stars = best.big ? 3 : 2
+        stars = (best.big ? 3 : 2) + (best.n >= STREAK_N ? 1 : 0)
+        if (level === 0 || level === 6) level = 5
         notes.unshift(`처음 판단: ${sideTxt(old.side)} ${old.verdict} ★${clampS(old.stars)} (오픈 대비)`)
-        notes.push(`${txt(best)} → ${best.n >= STREAK_N ? '3번+ 연속 반대' : '정배 쪽 흐름인데 2번 연속 반대'}라 최근 흐름 쪽으로${best.big ? ' · 크게 움직여 ★3' : ''}`)
+        notes.push(`${txt(best)} → 최근 연속 흐름 우선이라 그쪽으로${best.big ? ' · 크게 움직여 ★3' : ''}${best.n >= STREAK_N ? ' · 3번+ 연속 ★+1' : ''}`)
         verdict = `최근 ${best.n}번 연속 반대 → 뒤집기 (${old.verdict.replace(/^\d순위 /, '')} 반대)`
         why = `오픈 대비는 ${sideTxt(old.side)} 쪽이지만 ${txt(best)}`
         lower.length = 0; watch = false
-      } else {
-        stars--; watch = true; notes.push(`${txt(best)} — 오픈 대비와 반대 → ★−1 지켜보기`)
       }
     }
   }
