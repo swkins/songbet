@@ -277,7 +277,7 @@ function nbaFlow(lines, odds, startAt) {
         const add = best.n >= STREAK_N ? 2 : 1;
         stars += add;
         notes.push(`${txt(best)} → ★+${add}`);
-      } else if (best.n >= STREAK_N || fav && side === fav) {
+      } else if (best.n >= STREAK_N || fav && side === fav && (best.name === "라인" || best.big)) {
         const old = { side, verdict, stars };
         flipped = true;
         side = best.side;
@@ -338,7 +338,7 @@ function nbaFlow(lines, odds, startAt) {
 }
 var fmt = (l) => l > 0 ? `+${l}` : `${l}`;
 var OU_MOVE = [2.5, 4.5];
-var OU_FLOW_LEAGUES = ["NBA", "KBL", "WKBL", "CBA"];
+var OU_FLOW_LEAGUES = ["NBA", "KBL", "WKBL"];
 function ouFlow(lines, startAt) {
   const cut = startAt ? Date.parse(startAt) : Infinity;
   const tl = (lines ?? []).filter((l) => l.market === "total" && Date.parse(l.fetched_at) < cut && l.line != null);

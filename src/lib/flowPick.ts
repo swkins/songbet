@@ -294,8 +294,9 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
       if (best.side === side) {
         const add = best.n >= STREAK_N ? 2 : 1
         stars += add; notes.push(`${txt(best)} → ★+${add}`)
-      } else if (best.n >= STREAK_N || (fav && side === fav)) {
+      } else if (best.n >= STREAK_N || (fav && side === fav && (best.name === '라인' || best.big))) {
         // 정배 쪽은 더 엄격 (2026-12-07 사용자 요청 — 정배가 떨어진 건 대중이 몰린 것일 수 있다): 최근 2번 연속 반대면 뒤집음, 역배 쪽은 3번+
+        // 단 2번 연속은 라인이 반대로 움직였거나 배당 2%p+일 때만 (2026-12-13 사용자 요청 — 울산–KT: 라인 1점 KT 쪽인데 KT 핸디 배당 0.8%p 흔들림으로 울산에 뒤집혔다)
         const old = { side, verdict, stars }
         flipped = true
         side = best.side
