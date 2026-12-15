@@ -87,11 +87,14 @@ export default function Household() {
       <div className="household-grid">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
           <AddForm month={month} onSaved={load} />
-          <FixedBox month={month} fixed={fixed} entries={entries} prevEntries={prevEntries} onChanged={load} />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
           <CategoryBar entries={entries} />
           <EntryList entries={entries} fixed={fixed} onChanged={load} />
+        </div>
+        {/* 매달 고정은 오른쪽 끝 칸 (2026-12-15 사용자 요청) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+          <FixedBox month={month} fixed={fixed} entries={entries} prevEntries={prevEntries} onChanged={load} />
         </div>
       </div>
     </div>
