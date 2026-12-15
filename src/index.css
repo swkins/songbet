@@ -610,10 +610,11 @@ tr:hover td { background: var(--bg-hover); }
 .dashboard-betmode { width: 100%; min-width: 0; }
 .dashboard-betmode-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; width: 100%; }
 @media (min-width: 901px) {
-  .dashboard-main.betmode .dashboard-betmode { flex: 6.5 1 0; min-width: 560px; width: auto; }
-  .dashboard-main.betmode .dashboard-bets { flex: 3.5 1 0; min-width: 380px; width: auto; }
-  /* 베팅 모드 3칸: 사이트 현황·일별 손익(좁게) | 베팅 패널 | 베팅 현황 (2026-11-24 사용자 요청) */
-  .dashboard-main.betmode .dashboard-betmode-side { flex: 0 0 285px; width: 285px; }
+  .dashboard-main.betmode .dashboard-betmode { flex: 6 1 0; min-width: 520px; width: auto; }
+  .dashboard-main.betmode .dashboard-bets { flex: 4 1 0; min-width: 400px; width: auto; }
+  /* 베팅 모드 3칸: 사이트 현황·일별 손익(좁게) | 베팅 패널 | 베팅 현황 (2026-11-24 사용자 요청)
+     2026-12-15 사용자 요청 — 왼쪽 칸 285 → 200px(약 70%), 베팅 패널 6.5 → 6 · 베팅 현황 3.5 → 4 */
+  .dashboard-main.betmode .dashboard-betmode-side { flex: 0 0 200px; width: 200px; }
   .dashboard-main.betmode .dashboard-betmode-side .mining-cards { grid-template-columns: minmax(0, 1fr); }
 }
 

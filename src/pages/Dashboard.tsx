@@ -4125,10 +4125,33 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
       style={{ background: 'var(--green-bg)', border: '1px solid var(--green-border)', borderRadius: 4, color: 'var(--green)', cursor: bulkBusy ? 'wait' : 'pointer', padding: '2px 8px', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 800, fontFamily: 'var(--font-body)' }}>
       <CheckCircle size={12} /> {bulkBusy ? '처리 중…' : `자동 판정 일괄 확인 ${n}건`}
     </button>) }
+  // 베팅 모드 진행중·완료 한 건 = 세 줄 (2026-12-15 사용자 요청 — 좁은 화면에서 잘렸다):
+  // ① 종목 · 리그 · 시각/스코어 ② 경기 이름(홈 vs 원정) ③ 베팅 옵션 · 배당 · 금액 · 처리
+  const COMBO_GRID: CSSProperties = { display: 'grid', gridTemplateColumns: '18px minmax(0, 1fr) auto auto auto', gridTemplateAreas: '"sport info info info info" ". teams teams teams teams" ". match odds stake act"', columnGap: 8, rowGap: 2, alignItems: 'center', borderTop: '1px solid var(--border-light)', fontSize: 12 }
+  const comboTop = (b: Bet, legsN: number) => {
+    const gi = !b.parlay_group ? gameInfoLine(b) : null
+    return <>
+      <span style={{ gridArea: 'info', display: 'flex', alignItems: 'baseline', gap: 4, minWidth: 0, fontSize: 10, color: 'var(--text-muted)', fontWeight: 700 }}>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={b.league}>{b.league}{b.parlay_group ? ` · 조합 ${legsN}폴` : ''}</span>
+        {gi && <span style={{ flexShrink: 0, whiteSpace: 'nowrap', fontWeight: 500 }}>· {gi.tail}</span>}
+      </span>
+      {gi && <span style={{ gridArea: 'teams', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }} title={gi.teams}>{gi.teams}</span>}
+    </>
+  }
   const renderCombinedStatus = () => {
     const rows = sites.map(site => ({ site, pending: displayPendingBySite(site.id) }))
+    // 사이트별로 묶음 (2026-12-15 사용자 요청 — 사이트 칸 대신 묶음 제목에 한 번만)
+    const siteIdx = new Map(sites.map((st, i) => [st.id, i]))
     const all = rows.flatMap(r => r.pending.map(b => ({ b, site: r.site })))
-      .sort((x, y) => y.b.created_at.localeCompare(x.b.created_at))
+      .sort((x, y) => (siteIdx.get(x.site.id)! - siteIdx.get(y.site.id)!) || y.b.created_at.localeCompare(x.b.created_at))
+    const groupHead = (site: Site, n: number, first: boolean) => (
+      <div className="combo-site-head" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, fontWeight: 800, color: 'var(--text-muted)', padding: first ? '2px 2px' : '8px 2px 2px' }}>
+        {site.active && <span className="site-active-dot" />}
+        <span style={{ color: 'var(--text-secondary)' }}>{site.name}</span>
+        <span>· {n}건</span>
+        <span style={{ flex: 1, borderTop: '1px solid var(--border-light)' }} />
+      </div>
+    )
     const seenGroups = new Set<string>()
     const num: CSSProperties = { fontFamily: 'var(--font-num)', fontWeight: 700, whiteSpace: 'nowrap' }
     const iconBtn = (title: string, color: string, onClick: () => void, icon: React.ReactNode) => (
@@ -4180,8 +4203,10 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
         <div className="card combo-pending" style={{ padding: '6px 10px' }}>
           <div className="combo-pending-title" style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-secondary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8 }}>진행중 베팅 {all.filter(x => x.b.result === 'pending').length}건 {renderAutoAllBtn()}</div>
           {all.length === 0 && <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '6px 0' }}>진행중인 베팅이 없습니다</div>}
-          {all.map(({ b, site }) => {
+          {all.map(({ b, site }, i) => {
             if (b.parlay_group) { if (seenGroups.has(b.parlay_group)) return null; seenGroups.add(b.parlay_group) }
+            const newSite = i === 0 || all[i - 1].site.id !== site.id
+            const siteN = newSite ? new Set(all.filter(x => x.site.id === site.id).map(x => x.b.parlay_group ?? x.b.id)).size : 0
             const legs = b.parlay_group ? all.filter(x => x.b.parlay_group === b.parlay_group).map(x => x.b).sort((p, q) => p.parlay_leg - q.parlay_leg) : [b]
             const isusd = site.currency === 'usd'; const pfx = isusd ? '$' : ''; const sfx = isusd ? '' : '원'
             const held = b.result !== 'pending'
@@ -4190,12 +4215,12 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
             const odds = b.parlay_group ? legs.reduce((m, l) => m * l.odds, 1) : b.odds
             return (
               <Fragment key={b.parlay_group ?? b.id}>
+              {newSite && groupHead(site, siteN, i === 0)}
               <div className={`combo-row${held ? ` combo-held${heldEntryClass(b.result)}` : ''}`}
-                style={{ display: 'grid', gridTemplateColumns: '56px 18px minmax(0, 1fr) auto auto auto', columnGap: 8, alignItems: 'center', padding: '5px 2px', borderTop: '1px solid var(--border-light)', fontSize: 12, position: 'relative' }}>
-                <span className="cr-site" style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={site.name}>{site.name}</span>
-                <span className="cr-sport" style={{ fontSize: 14, lineHeight: 1, textAlign: 'center' }}>{sportGlyph(b.sport) ?? SPORT_SHORT[b.sport] ?? '📋'}</span>
-                <span className="cr-match" style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }} title={[b.league, ...legs.map(l => l.match)].filter(Boolean).join(' · ')}>
-                  {(b.league || b.auto_game) && infoLine(b, legs.length)}
+                style={{ ...COMBO_GRID, padding: '5px 2px', position: 'relative' }}>
+                <span className="cr-sport" style={{ gridArea: 'sport', fontSize: 14, lineHeight: 1, textAlign: 'center' }}>{sportGlyph(b.sport) ?? SPORT_SHORT[b.sport] ?? '📋'}</span>
+                {comboTop(b, legs.length)}
+                <span className="cr-match" style={{ gridArea: 'match', display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }} title={[b.league, ...legs.map(l => l.match)].filter(Boolean).join(' · ')}>
                   {legs.map(l => (
                     <span key={l.id} style={{ display: 'flex', minWidth: 0 }}>
                       <BetMatchLine sport={l.sport} match={l.match} fontSize={12} stacked={false} live={l.is_live} knownOptions={displayOptionsBySport[l.sport] ?? []} numericOptions={displayNumericBySport[l.sport] ?? []} />
@@ -4203,9 +4228,9 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
                   ))}
                   {!held && !ar && b.auto_note?.includes('직접 확인') && <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--orange)' }}>⚠ {b.auto_note}</span>}
                 </span>
-                <span className="cr-odds" style={{ ...num, color: 'var(--gold)' }}>@{odds.toFixed(2)}</span>
-                <span className="cr-stake" style={{ ...num, color: isBigStake(b.stake, isusd) ? 'var(--orange)' : 'var(--text-secondary)' }}>{pfx}{b.stake.toLocaleString()}{sfx}</span>
-                <span className="cr-act" style={{ display: 'flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end' }}>
+                <span className="cr-odds" style={{ gridArea: 'odds', ...num, color: 'var(--gold)' }}>@{odds.toFixed(2)}</span>
+                <span className="cr-stake" style={{ gridArea: 'stake', ...num, color: isBigStake(b.stake, isusd) ? 'var(--orange)' : 'var(--text-secondary)' }}>{pfx}{b.stake.toLocaleString()}{sfx}</span>
+                <span className="cr-act" style={{ gridArea: 'act', display: 'flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end' }}>
                   {held ? <>
                     <span style={{ ...num, fontSize: 11, color: b.result === 'win' ? 'var(--green)' : b.result === 'loss' ? 'var(--red)' : 'var(--blue)' }}>
                       {b.result === 'win' ? `+${pfx}${b.profit.toLocaleString()}${sfx}` : b.result === 'loss' ? `-${pfx}${b.stake.toLocaleString()}${sfx}` : 'PUSH'}
@@ -4244,7 +4269,7 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
         {/* 완료된 목록 — 사이트 칸 모드와 같이 다음 마감 처리 때 사라짐, 누르면 펼침 */}
         {(() => {
           const done = sites.flatMap(site => displaySettledBySite(site.id).map(b => ({ b, site })))
-            .sort((x, y) => (y.b.result_at ?? y.b.created_at).localeCompare(x.b.result_at ?? x.b.created_at))
+            .sort((x, y) => (siteIdx.get(x.site.id)! - siteIdx.get(y.site.id)!) || (y.b.result_at ?? y.b.created_at).localeCompare(x.b.result_at ?? x.b.created_at))
           if (!done.length) return null
           const open = !!expandedSettled['__all']
           const seen = new Set<string>()
@@ -4257,26 +4282,29 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
                   적중 {done.filter(x => x.b.result === 'win').length} · 실패 {done.filter(x => x.b.result === 'loss').length}
                 </span>
               </div>
-              {open && done.map(({ b, site }) => {
+              {open && done.map(({ b, site }, i) => {
                 if (b.parlay_group) { if (seen.has(b.parlay_group)) return null; seen.add(b.parlay_group) }
+                const newSite = i === 0 || done[i - 1].site.id !== site.id
+                const siteN = newSite ? new Set(done.filter(x => x.site.id === site.id).map(x => x.b.parlay_group ?? x.b.id)).size : 0
                 const legs = b.parlay_group ? done.filter(x => x.b.parlay_group === b.parlay_group).map(x => x.b).sort((p, q) => p.parlay_leg - q.parlay_leg) : [b]
                 const isusd = site.currency === 'usd'; const pfx = isusd ? '$' : ''; const sfx = isusd ? '' : '원'
                 const rc = b.result === 'win' ? 'var(--green)' : b.result === 'loss' ? 'var(--red)' : 'var(--blue)'
                 return (
-                  <div key={b.parlay_group ?? b.id} className="combo-row" style={{ display: 'grid', gridTemplateColumns: '56px 18px minmax(0, 1fr) auto auto auto', columnGap: 8, alignItems: 'center', padding: '4px 2px', borderTop: '1px solid var(--border-light)', fontSize: 12, opacity: 0.8 }}>
-                    <span className="cr-site" style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={site.name}>{site.name}</span>
-                    <span className="cr-sport" style={{ fontSize: 14, lineHeight: 1, textAlign: 'center' }}>{sportGlyph(b.sport) ?? SPORT_SHORT[b.sport] ?? '📋'}</span>
-                    <span className="cr-match" style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
-                      {(b.league || b.auto_game) && infoLine(b, legs.length)}
+                  <Fragment key={b.parlay_group ?? b.id}>
+                  {newSite && groupHead(site, siteN, false)}
+                  <div className="combo-row" style={{ ...COMBO_GRID, padding: '4px 2px', opacity: 0.8 }}>
+                    <span className="cr-sport" style={{ gridArea: 'sport', fontSize: 14, lineHeight: 1, textAlign: 'center' }}>{sportGlyph(b.sport) ?? SPORT_SHORT[b.sport] ?? '📋'}</span>
+                    {comboTop(b, legs.length)}
+                    <span className="cr-match" style={{ gridArea: 'match', display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
                       {legs.map(l => (
                         <span key={l.id} style={{ display: 'flex', minWidth: 0 }}>
                           <BetMatchLine sport={l.sport} match={l.match} fontSize={12} stacked={false} live={l.is_live} teamColor={rc} knownOptions={displayOptionsBySport[l.sport] ?? []} numericOptions={displayNumericBySport[l.sport] ?? []} />
                         </span>
                       ))}
                     </span>
-                    <span className="cr-odds" style={{ fontFamily: 'var(--font-num)', fontWeight: 700, color: 'var(--text-muted)' }}>@{(b.parlay_group ? legs.reduce((m, l) => m * l.odds, 1) : b.odds).toFixed(2)}</span>
-                    <span className="cr-stake" style={{ fontFamily: 'var(--font-num)', fontWeight: 700, color: 'var(--text-muted)' }}>{pfx}{b.stake.toLocaleString()}{sfx}</span>
-                    <span className="cr-act" style={{ display: 'flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end' }}>
+                    <span className="cr-odds" style={{ gridArea: 'odds', fontFamily: 'var(--font-num)', fontWeight: 700, color: 'var(--text-muted)' }}>@{(b.parlay_group ? legs.reduce((m, l) => m * l.odds, 1) : b.odds).toFixed(2)}</span>
+                    <span className="cr-stake" style={{ gridArea: 'stake', fontFamily: 'var(--font-num)', fontWeight: 700, color: 'var(--text-muted)' }}>{pfx}{b.stake.toLocaleString()}{sfx}</span>
+                    <span className="cr-act" style={{ gridArea: 'act', display: 'flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end' }}>
                       <span style={{ fontFamily: 'var(--font-num)', fontWeight: 700, fontSize: 11, color: rc }}>
                         {b.cashout_amount != null ? `캐시아웃 ${pfx}${b.cashout_amount.toLocaleString()}${sfx}` : b.result === 'win' ? `+${pfx}${b.profit.toLocaleString()}${sfx}` : b.result === 'loss' ? `-${pfx}${b.stake.toLocaleString()}${sfx}` : 'PUSH'}
                       </span>
@@ -4284,6 +4312,7 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
                         style={{ width: 20, height: 20, color: 'var(--text-secondary)', borderColor: 'var(--border)' }}><RotateCcw size={11} /></button>
                     </span>
                   </div>
+                  </Fragment>
                 )
               })}
             </div>
@@ -4658,7 +4687,7 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
         {betMode && (
           <div className="dashboard-betmode-side">
             <MiningWidget compact />
-            <DailyPnLWidget usdKrwRate={usdKrwRate} refreshKey={(() => { const st = bets.filter(b => b.result !== 'pending'); return `${st.length}:${st.reduce((a, b) => a + b.profit, 0)}` })()} />
+            <DailyPnLWidget narrow usdKrwRate={usdKrwRate} refreshKey={(() => { const st = bets.filter(b => b.result !== 'pending'); return `${st.length}:${st.reduce((a, b) => a + b.profit, 0)}` })()} />
           </div>
         )}
         {betMode && (

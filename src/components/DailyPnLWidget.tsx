@@ -15,7 +15,8 @@ function Num({ v, size = 12 }: { v: number; size?: number }) {
 /** 대시보드 사이트 현황 아래 — 통계의 일별 손익을 최근 7일만 간략히 (결과처리 날짜 기준, 통계 제외 건 빠짐).
  *  대시보드는 숨김(마감) 베팅을 안 불러오므로 여기서 따로 조회한다. refreshKey가 바뀌면(결과처리 등) 다시 불러옴. */
 // compact: 대시보드 "상하" 모드 — 사이트 현황 카드 높이에 맞추려고 7일치를 한 줄씩, 위아래 여백을 최소로 줄이고 남는 높이는 행 사이에 고르게 나눈다
-export default function DailyPnLWidget({ refreshKey, usdKrwRate, compact = false }: { refreshKey: string; usdKrwRate: number; compact?: boolean }) {
+// narrow: 베팅 모드 왼쪽 좁은 칸(200px) — 종목별 손익을 한 줄에 하나씩 세로로 (2026-12-15 사용자 요청)
+export default function DailyPnLWidget({ refreshKey, usdKrwRate, compact = false, narrow = false }: { refreshKey: string; usdKrwRate: number; compact?: boolean; narrow?: boolean }) {
   const dayCount = DAYS
   const [bets, setBets] = useState<Bet[]>([])
 
@@ -52,7 +53,7 @@ export default function DailyPnLWidget({ refreshKey, usdKrwRate, compact = false
           return (
             <div key={r.day} style={{ padding: compact ? '1px 8px' : '6px 8px', borderRadius: 6, background: i === 0 ? 'var(--bg-elevated)' : 'transparent', border: i === 0 ? '1px solid var(--border)' : '1px solid transparent' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 6 : 8 }}>
-                <span style={{ fontSize: compact ? 13 : 12, lineHeight: compact ? 1.45 : undefined, fontWeight: 700, color: i === 0 ? 'var(--text-primary)' : 'var(--text-secondary)', width: compact ? 74 : 72, flexShrink: 0 }}>
+                <span style={{ fontSize: compact ? 13 : 12, lineHeight: compact ? 1.45 : undefined, fontWeight: 700, color: i === 0 ? 'var(--text-primary)' : 'var(--text-secondary)', width: compact ? 74 : narrow ? 62 : 72, flexShrink: 0 }}>
                   {i === 0 ? '오늘' : dayjs(r.day).format('MM.DD')} <span style={{ fontSize: compact ? 11 : 10, color: 'var(--text-muted)' }}>({'일월화수목금토'[dayjs(r.day).day()]})</span>
                 </span>
                 <span style={{ fontSize: compact ? 11 : 10, color: 'var(--text-muted)', flexShrink: 0 }}>{r.count}건</span>
@@ -67,9 +68,9 @@ export default function DailyPnLWidget({ refreshKey, usdKrwRate, compact = false
                 <span style={{ marginLeft: 'auto', flexShrink: 0 }}><Num v={r.net} size={compact ? (i === 0 ? 15 : 14) : (i === 0 ? 15 : 13)} /></span>
               </div>
               {!compact && sports.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', marginTop: 2 }}>
+                <div style={narrow ? { display: 'flex', flexDirection: 'column', gap: 0, marginTop: 2 } : { display: 'flex', flexWrap: 'wrap', gap: '2px 10px', marginTop: 2 }}>
                   {sports.map(([sp, c]) => (
-                    <span key={sp} style={{ fontSize: 10, color: 'var(--text-muted)' }}>{SPORT_LABELS[sp] ?? sp} <Num v={c.net} size={10} /></span>
+                    <span key={sp} style={{ fontSize: 10, color: 'var(--text-muted)', ...(narrow ? { display: 'flex', justifyContent: 'space-between' } : {}) }}>{SPORT_LABELS[sp] ?? sp} <Num v={c.net} size={10} /></span>
                   ))}
                 </div>
               )}

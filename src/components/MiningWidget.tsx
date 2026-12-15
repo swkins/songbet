@@ -233,7 +233,8 @@ function PerfBlock({ title, range, progress, target, elapsed, days, c, ticks = 1
       {has && (
         <>
           <TickGauge pct={pctD} color={color} markerPct={(elapsed / days) * 100} ticks={ticks} c={c} />
-          <div style={{ ...row, marginTop: c ? 3 : 4 }}>
+          {/* 좁은 칸(베팅 모드 200px)에서는 '남음'이 다음 줄로 (2026-12-15) */}
+          <div style={{ ...row, marginTop: c ? 3 : 4, ...(c ? { flexWrap: 'wrap', rowGap: 0 } : {}) }}>
             {amount}
             <span style={{ fontSize: c ? 10 : 11, fontWeight: 600, fontFamily: 'var(--font-num)', color: excess ? 'var(--green)' : 'var(--text-secondary)', flexShrink: 0 }}>
               {remain <= 0 ? (excess ? `초과 ${fmt(-remain)}` : '달성') : `남음 ${fmt(remain)}`}
