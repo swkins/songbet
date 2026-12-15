@@ -29,12 +29,18 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'o25', title: '2.5 오버 — 비교', desc: '' },
     { id: 'side', title: '돈 쪽 구간 (예전 흐름 신호)', desc: '승무패 확률이 더 오른 쪽 기준 정배·역배 구간, _x = 반대쪽' },
     { id: 'gen', title: '흐름 공통 방법', desc: '따라가기 · 반대 · 과함 반대 등 (전 종목 공통)' },
+    { id: 'sub', title: '세분화 (좋은 방법 나눔)', desc: '성적 좋은 방법을 홈/원정 · 역배/정배 쪽 · 핸디 크기 · 오버/언더로 나눔' },
+    { id: 'rv', title: '반대 (나쁜 방법의 반대쪽)', desc: '반대 방법이 없던 나쁜 방법을 뒤집음 — 배당은 마진 3.5% 가정 추정' },
   ],
   basketball: [
     { id: 'pick', title: '배당 흐름 추천 (실제 픽)', desc: '분석 칸 추천을 그대로 — NBA 12시간 전 · 국내 4시간 전' },
     { id: 'gen', title: '흐름 공통 방법', desc: '시작 5시간 전 피나클 흐름으로' },
     { id: 'tier', title: '체급 높은 팀', desc: '예측 저장 시각 기준점' },
     { id: 'nba', title: 'NBA 예전 방법', desc: '21:45 (괄호 = 시작 30분 전 비교)' },
+    { id: 'sub', title: '세분화 (좋은 방법 나눔)', desc: '흐름 따라가기 · 실제 픽을 홈/원정 · 역배/정배 쪽 · ★ 수 · 오버/언더로 나눔' },
+    { id: 'rv', title: '반대 (나쁜 방법의 반대쪽)', desc: '반대 방법이 없던 나쁜 방법을 뒤집음 — 배당은 마진 3.5% 가정 추정' },
+    { id: 'nba', title: 'NBA 예전 방법', desc: '21:45 (괄호 = 시작 30분 전 비교)' },
+    { id: 'nbasub', title: 'NBA 예전 방법 — 세분화 · 반대', desc: '좋은 방법(역배 전 경기·라인 이동·총점 이동·피로)을 나눔 + 나쁜 방법의 반대 (괄호 = 시작 30분 전)' },
     { id: 'kbl', title: 'KBL 예전 방법', desc: '평일 14:40 · 주말 09:40 (괄호 = 시작 30분 전 비교)' },
   ],
   volleyball: [
@@ -43,6 +49,12 @@ const GROUPS: Record<Sport, Group[]> = {
 }
 const SOCCER_REC = ['fl_s_plus_sig', 'fl_s_o25_up4', 'fl_s_fw_rule']
 function groupOf(sport: Sport, key: string, timing: string): string {
+  if (OLD.includes(timing)) {
+    if (key.startsWith('kbl_')) return 'kbl'
+    return key.startsWith('nx_') || /_rv$/.test(key) ? 'nbasub' : 'nba'
+  }
+  if (key.includes('_sx_')) return 'sub'
+  if (/_rv(_72)?$/.test(key)) return 'rv'
   if (sport === 'soccer') {
     const k = key.replace(/_72$/, '')
     if (SOCCER_REC.includes(k)) return 'rec'
@@ -127,7 +139,7 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
     if (!openRow) return
     let q = supabase.from('mock_bets').select('id,league,game_date,home,away,timing,side,line,odds,hit,push,result_home,result_away')
       .eq('strategy', openRow.key)
-    if (['nba', 'kbl'].includes(openRow.group)) q = q.in('timing', OLD)
+    if (['nba', 'nbasub', 'kbl'].includes(openRow.group)) q = q.in('timing', OLD)
     else q = q.eq('sport', sport).neq('timing', 'close')
     if (league !== '전체') q = q.eq('league', league)
     q.order('start_at', { ascending: false }).limit(40).then(({ data }) => setBets((data ?? []) as Bet[]))
