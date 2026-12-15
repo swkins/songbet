@@ -5,7 +5,6 @@ import Dashboard from './pages/Dashboard'
 import Settlement from './pages/Settlement'
 import Stats from './pages/Stats'
 import Schedule from './pages/Schedule'
-import Household from './pages/Household'
 import { supabase } from './lib/supabase'
 import { purgeOldLogs } from './lib/logger'
 import dayjs from 'dayjs'
@@ -20,7 +19,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'stats', label: '통계' },
   { id: 'settlement', label: '결산' },
   { id: 'schedule', label: '분석' },
-  { id: 'household', label: '가계부' },
 ]
 
 export type LayoutMode = 'side' | 'stacked' | 'bet'
@@ -669,7 +667,6 @@ export default function App() {
           {tab === 'stats' && <Stats />}
           {tab === 'settlement' && <Settlement />}
           {tab === 'schedule' && <Schedule onGoBet={t => { setBetTarget({ ...t, at: Date.now() }); setTab('dashboard') }} />}
-          {tab === 'household' && <Household />}
         </div>
       </div>
 
