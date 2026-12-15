@@ -39,7 +39,9 @@ begin
     order by q.gender, q.at desc),
   e as (
     select x from ok, jsonb_array_elements(coalesce(ok.j->'payload'->'content', '[]'::jsonb)) x
-    where (x->>'hspoint') ~ '^\d+$' and (x->>'aspoint') ~ '^\d+$' and greatest((x->>'hspoint')::int, (x->>'aspoint')::int) = 3)
+    where (x->>'hspoint') ~ '^\d+$' and (x->>'aspoint') ~ '^\d+$' and greatest((x->>'hspoint')::int, (x->>'aspoint')::int) = 3
+      -- 세트 점수 칸 수 = 세트 스코어 합일 때만 (2026-12-15 — 경기 중 세트 스코어만 3-1이고 1세트 점수만 있던 응답)
+      and (select count(*) from generate_series(1, 5) i where coalesce((x->>('hs' || i || 'point'))::int, 0) + coalesce((x->>('as' || i || 'point'))::int, 0) > 0) = (x->>'hspoint')::int + (x->>'aspoint')::int)
   insert into public.vb_set_scores (game_id, league, game_date, home, away, home_sets, away_sets, home_pts, away_pts, sets, updated_at)
   select 'kovo-' || (x->>'seasonCode') || '-' || (x->>'leagueCode') || '-' || (x->>'gnum') || '-' || case when x->>'gender' = '1' then 'MALE' else 'FEMALE' end,
     case when x->>'gender' = '1' then 'V리그 남자' else 'V리그 여자' end, (x->>'gdate')::date, x->>'hsname', x->>'asname',

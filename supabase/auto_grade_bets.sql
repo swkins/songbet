@@ -151,7 +151,7 @@ begin
     -- 배구 총득점 오버/언더: KOVO 세트별 점수 합 (2026-11-28 사용자 요청 — 그 전엔 '자동 판정 안 함')
     if pts then
       if setn is null then
-        select v2.home_pts, v2.away_pts into ph, pa from public.vb_set_scores v2 where v2.game_id = best_game->>'id';
+        select v2.home_pts, v2.away_pts into ph, pa from public.vb_set_scores v2 where v2.game_id = best_game->>'id' and jsonb_array_length(coalesce(v2.sets, '[]'::jsonb)) = v2.home_sets + v2.away_sets;  -- 세트 점수가 다 들어왔을 때만 (2026-12-15 — KOVO가 경기 끝나기 전 1세트 점수만 줘서 '총 52점'으로 미적중)
       else
         select (v2.sets->(setn - 1)->>0)::int, (v2.sets->(setn - 1)->>1)::int into ph, pa from public.vb_set_scores v2 where v2.game_id = best_game->>'id';
       end if;
