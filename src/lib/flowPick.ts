@@ -5,7 +5,7 @@ import type { OddsLine, OddsSnap } from './odds'
 // ─── NBA 배당 흐름 (2026-12-02 사용자 룰) ───────────────────────────────
 // 기본 = 오픈(처음 받은 기록) 대비 지금 떨어진 쪽 — 돈이 몰린 쪽 (2026-12-07 사용자 요청: 오픈 대비가 가장 중요).
 // 우선순위: 1 라인 변경 → 2 같은 라인 배당 하락 → 3 일반승 배당 하락 → 4 라인 미세(1점 미만) → 5 배당 미세(오픈 대비 NEAR_P+)
-// → 오픈과 거의 같으면(라인 그대로·배당 NEAR_P 미만 — 몰렸다가 반대로 돌아온 경우 등) 그때만 최근 연속 흐름 → 6 황금 플핸 → 롤링 홈.
+// → 오픈과 거의 같으면 오픈 대비 아주 작은 움직임 → 6 황금 플핸 → 롤링 홈 (최근 한 번 움직인 것은 안 봄 — 2026-12-15 사용자 요청).
 // 단 역배 쪽 최근 연속 흐름(라인·핸디 배당·일반승 중 2번+ 연속, 정배 쪽 연속은 무시)이 있으면 그게 최우선 — 반대면 뒤집음 (2026-12-13 사용자 요청). 한 번만 바뀐 건 오픈 대비 그대로.
 // 최근 연속 흐름(라인·핸디 배당·일반승 중 연속이 가장 긴 것): 같은 쪽 2번 ★+1·3번+ ★+2, 반대 2번 ★−1·3번+ 최근 흐름 쪽으로 뒤집음.
 // 왔다갔다하면 지켜보기 −★. 추천도 ★5~★1, 신호 없으면 롤링 홈.
@@ -243,24 +243,11 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
     if (microAgree) { stars++; notes.push('핸디 배당·일반승 둘 다 같은 쪽 → ★+1') }
     else if (microClash) notes.push(`핸디 배당과 일반승이 반대 — 오픈 대비 더 크게 움직인 쪽(${micBest.name})`)
   } else {
-    // 오픈과 거의 같음 (라인 그대로·배당 NEAR_P 미만) — 이때만 최근 연속 흐름으로 (예: 돈이 몰렸다가 반대로 돌아와 원점)
-    type Rc = { name: string; side: 'home' | 'away'; n: number; sum: number; unit: string }
-    const rcs: Rc[] = []
-    if (lineRun.dir && Math.abs(lineRun.sum) >= 0.5) rcs.push({ name: '라인', side: dirSide(lineRun.dir)!, n: lineRun.n, sum: Math.abs(lineRun.sum), unit: '점' })
-    for (const [name, run] of [['핸디 배당', same?.run], ['일반승', ml?.run]] as const)
-      if (run?.dir && Math.abs(run.sum) >= MICRO_P) rcs.push({ name, side: dirSide(run.dir)!, n: run.n, sum: Math.abs(run.sum), unit: '%p' })
+    // 오픈과 거의 같음 (라인 그대로·배당 NEAR_P 미만) — 오픈 대비 아주 작은 움직임(MICRO_P+) → 황금 플핸 → 롤링 홈.
+    // 최근 한 번 움직인 것은 안 봄 — 최근 흐름은 아래 '역배 쪽 2번+ 연속'만 (2026-12-15 사용자 요청)
     const nets = [same ? { name: '핸디 배당', net: same.dHome } : null, ml ? { name: '일반승', net: ml.dHome } : null]
       .filter((x): x is { name: string; net: number } => !!x && Math.abs(x.net) >= MICRO_P)
-    const odR = rcs.filter(x => x.name !== '라인')
-    const rc = rcs.find(x => x.name === '라인') ?? (odR.length ? odR.reduce((a, b) => (b.n > a.n || (b.n === a.n && b.sum > a.sum) ? b : a)) : null)
-    if (rc) {
-      level = 5; side = rc.side; stars = 1; flipped = true
-      verdict = '오픈과 거의 같음 — 최근 흐름'
-      why = `오픈 대비는 거의 그대로 · ${rc.name} 최근 ${sideTxt(rc.side)} 쪽 ${rc.sum}${rc.unit} (${rc.n}번 연속)`
-      if (rc.n >= STREAK_N) { stars += 2; notes.push(`최근 ${rc.n}번 연속 → ★+2`) }
-      else if (rc.n >= 2) { stars++; notes.push(`최근 ${rc.n}번 연속 → ★+1`) }
-      if (rcs.length >= 2 && rcs.every(x => x.side === side)) { stars++; notes.push('최근 흐름이 라인·배당 같은 쪽 → ★+1') }
-    } else if (nets.length) {
+    if (nets.length) {
       const nb = nets.reduce((a, b) => (Math.abs(b.net) > Math.abs(a.net) ? b : a))
       level = 5; side = dirSide(nb.net)!; stars = 1
       verdict = '5순위 배당 미세 신호'

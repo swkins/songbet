@@ -214,32 +214,8 @@ function nbaFlow(lines, odds, startAt) {
       notes.push("핸디 배당·일반승 둘 다 같은 쪽 → ★+1");
     } else if (microClash) notes.push(`핸디 배당과 일반승이 반대 — 오픈 대비 더 크게 움직인 쪽(${micBest.name})`);
   } else {
-    const rcs = [];
-    if (lineRun.dir && Math.abs(lineRun.sum) >= 0.5) rcs.push({ name: "라인", side: dirSide(lineRun.dir), n: lineRun.n, sum: Math.abs(lineRun.sum), unit: "점" });
-    for (const [name, run] of [["핸디 배당", same?.run], ["일반승", ml?.run]])
-      if (run?.dir && Math.abs(run.sum) >= MICRO_P) rcs.push({ name, side: dirSide(run.dir), n: run.n, sum: Math.abs(run.sum), unit: "%p" });
     const nets = [same ? { name: "핸디 배당", net: same.dHome } : null, ml ? { name: "일반승", net: ml.dHome } : null].filter((x) => !!x && Math.abs(x.net) >= MICRO_P);
-    const odR = rcs.filter((x) => x.name !== "라인");
-    const rc = rcs.find((x) => x.name === "라인") ?? (odR.length ? odR.reduce((a, b) => b.n > a.n || b.n === a.n && b.sum > a.sum ? b : a) : null);
-    if (rc) {
-      level = 5;
-      side = rc.side;
-      stars = 1;
-      flipped = true;
-      verdict = "오픈과 거의 같음 — 최근 흐름";
-      why = `오픈 대비는 거의 그대로 · ${rc.name} 최근 ${sideTxt(rc.side)} 쪽 ${rc.sum}${rc.unit} (${rc.n}번 연속)`;
-      if (rc.n >= STREAK_N) {
-        stars += 2;
-        notes.push(`최근 ${rc.n}번 연속 → ★+2`);
-      } else if (rc.n >= 2) {
-        stars++;
-        notes.push(`최근 ${rc.n}번 연속 → ★+1`);
-      }
-      if (rcs.length >= 2 && rcs.every((x) => x.side === side)) {
-        stars++;
-        notes.push("최근 흐름이 라인·배당 같은 쪽 → ★+1");
-      }
-    } else if (nets.length) {
+    if (nets.length) {
       const nb = nets.reduce((a, b) => Math.abs(b.net) > Math.abs(a.net) ? b : a);
       level = 5;
       side = dirSide(nb.net);
