@@ -4206,7 +4206,8 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
             return (
               <Fragment key={b.parlay_group ?? b.id}>
               <div className={`combo-row${held ? ` combo-held${heldEntryClass(b.result)}` : ''}`}
-                style={{ ...COMBO_GRID, padding: '5px 2px', position: 'relative' }}>
+                style={{ ...COMBO_GRID, padding: '5px 2px', position: 'relative',
+                  ...(!held && ar && !b.parlay_group ? { background: ar === 'win' ? 'rgba(34,197,94,0.13)' : ar === 'loss' ? 'rgba(239,68,68,0.13)' : 'rgba(59,130,246,0.11)', boxShadow: `inset 3px 0 0 ${arColor}` } : {}) }}>
                 <span className="cr-sport" style={{ gridArea: 'sport', fontSize: 14, lineHeight: 1, textAlign: 'center' }}>{sportGlyph(b.sport) ?? SPORT_SHORT[b.sport] ?? '📋'}</span>
                 {comboTop(b, legs.length, site)}
                 <span className="cr-match" style={{ gridArea: 'match', display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }} title={[b.league, ...legs.map(l => l.match)].filter(Boolean).join(' · ')}>
