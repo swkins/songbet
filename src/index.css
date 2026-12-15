@@ -675,3 +675,12 @@ tr:hover td { background: var(--bg-hover); }
   .ss-roll { grid-area: roll; font-size: 12px; }
   .ss-lbl { display: inline; font-size: 10px; color: var(--text-muted); font-weight: 700; white-space: nowrap; font-family: var(--font-body); }
 }
+
+/* 가계부 (src/pages/Household.tsx) — 좌 입력·고정 / 우 내역 */
+.household-grid { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 12px; align-items: start; }
+.hh-row .hh-actions { opacity: 0; transition: opacity 0.15s; }
+.hh-row:hover .hh-actions { opacity: 1; }
+@media (max-width: 800px) {
+  .household-grid { grid-template-columns: 1fr; }
+  .hh-row .hh-actions { opacity: 1; }
+}
