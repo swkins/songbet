@@ -4227,9 +4227,9 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
                     {iconBtn('되돌리기', 'var(--text-secondary)', () => applyResult(b, 'revert'), <RotateCcw size={11} />)}
                   </> : <>
                     {ar && !b.parlay_group && (
-                      <button className="btn btn-xs" title={`자동 판정${b.auto_score ? ` (${b.auto_score.replace('-', ' : ')} 종료)` : ''} — 누르면 최종 처리`}
-                        style={{ padding: '1px 6px', fontSize: 11, fontWeight: 700, color: arColor, border: `1px solid ${arColor}`, background: 'transparent', marginRight: 2 }}
-                        onClick={() => applyResult(b, ar)}>{ar === 'win' ? '적중' : ar === 'loss' ? '실패' : '적특'} 확인</button>
+                      <button className="bet-action-btn" title={`자동 판정: ${ar === 'win' ? '적중' : ar === 'loss' ? '실패' : '적특'}${b.auto_score ? ` (${b.auto_score.replace('-', ' : ')} 종료)` : ''} — 누르면 최종 처리`}
+                        style={{ width: 22, height: 22, color: '#fff', borderColor: arColor, background: arColor }}
+                        onClick={() => applyResult(b, ar)}>{ar === 'win' ? <CheckCircle size={13} /> : ar === 'loss' ? <XCircle size={13} /> : <MinusCircle size={13} />}</button>
                     )}
                     <button className="bet-action-btn" title="수동처리" onClick={e => { e.stopPropagation(); setManualBetId(manualBetId === b.id ? null : b.id) }}
                       style={{ width: 22, height: 22, color: manualBetId === b.id ? 'var(--gold)' : 'var(--text-secondary)', borderColor: manualBetId === b.id ? 'var(--gold-border)' : 'var(--border)' }}><Ellipsis size={13} /></button>
