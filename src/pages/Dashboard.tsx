@@ -4125,16 +4125,18 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
       style={{ background: 'var(--green-bg)', border: '1px solid var(--green-border)', borderRadius: 4, color: 'var(--green)', cursor: bulkBusy ? 'wait' : 'pointer', padding: '2px 8px', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 800, fontFamily: 'var(--font-body)' }}>
       <CheckCircle size={12} /> {bulkBusy ? '처리 중…' : `자동 판정 일괄 확인 ${n}건`}
     </button>) }
-  // 베팅 모드 진행중·완료 한 건 = 두 줄 (2026-12-15 사용자 요청 — 좁은 화면에서 잘렸다):
-  // ① 종목 · 리그 · 경기 이름(홈 vs 원정) · 시각/스코어 ② 베팅 옵션 · 배당 · 금액 · 처리
-  const COMBO_GRID: CSSProperties = { display: 'grid', gridTemplateColumns: '18px minmax(0, 1fr) auto auto auto', gridTemplateAreas: '"sport info info info info" ". match odds stake act"', columnGap: 8, rowGap: 2, alignItems: 'center', borderTop: '1px solid var(--border-light)', fontSize: 12 }
+  // 베팅 모드 진행중·완료 한 건 = 세 줄 (2026-12-15 사용자 요청 — 좁은 화면에서 잘렸다):
+  // ① 종목 · 리그 · 시각/스코어 ② 경기 이름(홈 vs 원정) ③ 베팅 옵션 · 배당 · 금액 · 처리
+  const COMBO_GRID: CSSProperties = { display: 'grid', gridTemplateColumns: '18px minmax(0, 1fr) auto auto auto', gridTemplateAreas: '"sport info info info info" ". teams teams teams teams" ". match odds stake act"', columnGap: 8, rowGap: 2, alignItems: 'center', borderTop: '1px solid var(--border-light)', fontSize: 12 }
   const comboTop = (b: Bet, legsN: number) => {
     const gi = !b.parlay_group ? gameInfoLine(b) : null
-    return <span style={{ gridArea: 'info', display: 'flex', alignItems: 'baseline', gap: 4, minWidth: 0, fontSize: 10, color: 'var(--text-muted)', fontWeight: 700 }}>
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flexShrink: gi ? 3 : 1, maxWidth: gi ? '40%' : undefined }} title={b.league}>{b.league}{b.parlay_group ? ` · 조합 ${legsN}폴` : ''}</span>
-      {gi && <span style={{ minWidth: 0, flex: '1 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }} title={gi.teams}>{gi.teams}</span>}
-      {gi && <span style={{ flexShrink: 0, whiteSpace: 'nowrap', fontWeight: 500 }}>{gi.tail}</span>}
-    </span>
+    return <>
+      <span style={{ gridArea: 'info', display: 'flex', alignItems: 'baseline', gap: 4, minWidth: 0, fontSize: 10, color: 'var(--text-muted)', fontWeight: 700 }}>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={b.league}>{b.league}{b.parlay_group ? ` · 조합 ${legsN}폴` : ''}</span>
+        {gi && <span style={{ flexShrink: 0, whiteSpace: 'nowrap', fontWeight: 500 }}>· {gi.tail}</span>}
+      </span>
+      {gi && <span style={{ gridArea: 'teams', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }} title={gi.teams}>{gi.teams}</span>}
+    </>
   }
   const renderCombinedStatus = () => {
     const rows = sites.map(site => ({ site, pending: displayPendingBySite(site.id) }))
@@ -4685,7 +4687,7 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
         {betMode && (
           <div className="dashboard-betmode-side">
             <MiningWidget compact />
-            <DailyPnLWidget narrow usdKrwRate={usdKrwRate} refreshKey={(() => { const st = bets.filter(b => b.result !== 'pending'); return `${st.length}:${st.reduce((a, b) => a + b.profit, 0)}` })()} />
+            <DailyPnLWidget usdKrwRate={usdKrwRate} refreshKey={(() => { const st = bets.filter(b => b.result !== 'pending'); return `${st.length}:${st.reduce((a, b) => a + b.profit, 0)}` })()} />
           </div>
         )}
         {betMode && (
