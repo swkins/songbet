@@ -15,7 +15,7 @@ interface Fixed {
   kind: 'var' | 'flat'; cycle: 'monthly' | 'yearly'; pay_month: number | null; start_month: string | null
 }
 
-const EXP_CATS = ['식비', '카페·간식', '교통', '쇼핑', '생활', '의료', '여가', '경조사', '공과금', '통신', '구독', '기타']
+const EXP_CATS = ['식비', '카페·간식', '교통', '쇼핑', '생활', '의료', '여가', '경조사', '공과금', '통신', '구독', '고정비', '기타']
 const INC_CATS = ['급여', '용돈', '부수입', '기타']
 const CAT_COLORS = ['#F5A623', '#FF4D6D', '#3498DB', '#9B59B6', '#1ABC9C', '#E67E22', '#00E87A', '#FFD166', '#5DADE2', '#AF7AC5', '#48C9B0', '#A0AACC']
 const catColor = (c: string) => { const i = EXP_CATS.indexOf(c); return CAT_COLORS[(i < 0 ? EXP_CATS.length - 1 : i) % CAT_COLORS.length] }
@@ -196,27 +196,20 @@ function FixedBox({ month, fixed, entries, prevEntries, onChanged }: {
 }) {
   const [manage, setManage] = useState(false)
   const due = fixed.filter(f => isDue(f, month))
-  const vars = due.filter(f => f.kind !== 'flat')
-  const flats = due.filter(f => f.kind === 'flat')
-  const done = vars.filter(f => entries.some(e => e.fixed_id === f.id)).length
+  const done = due.filter(f => entries.some(e => e.fixed_id === f.id)).length
   const total = entries.filter(e => e.fixed_id != null).reduce((s, e) => s + e.amount, 0)
-  const pending = flats.filter(f => !entries.some(e => e.fixed_id === f.id)).reduce((s, f) => s + (f.default_amount ?? 0), 0)
+  const pending = due.filter(f => f.kind === 'flat' && !entries.some(e => e.fixed_id === f.id)).reduce((s, f) => s + (f.default_amount ?? 0), 0)
   const subs = fixed.filter(f => f.active && f.kind === 'flat' && f.category === '구독')
   const subMonthly = Math.round(subs.reduce((s, f) => s + monthlyAmt(f), 0))
-
-  const head = (t: string, extra?: React.ReactNode) => (
-    <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-      <b style={{ color: 'var(--text-secondary)' }}>{t}</b>{extra}
-    </div>
-  )
 
   return (
     <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span className="card-title" style={{ margin: 0 }}>매달 고정</span>
+        <span style={{ fontSize: 11, color: done === due.length && due.length ? 'var(--green)' : 'var(--text-muted)' }}>{done}/{due.length}</span>
         <span style={{ marginLeft: 'auto', fontSize: 13, fontWeight: 700, color: 'var(--orange)' }}>{fmt(total)}</span>
-        {pending > 0 && <span style={{ fontSize: 11, color: 'var(--text-muted)' }} title="아직 안 나간 정액">+ 예정 {fmt(pending)}</span>}
-        <button className="btn btn-ghost btn-icon" title="고정 항목 관리" onClick={() => setManage(m => !m)}><Settings size={13} /></button>
+        {pending > 0 && <span style={{ fontSize: 11, color: 'var(--text-muted)' }} title="아직 안 나간 금액 고정 항목">+ 예정 {fmt(pending)}</span>}
+        <button className="btn btn-ghost btn-icon" title="이름·분류·나가는 날·매년·끄기" onClick={() => setManage(m => !m)}><Settings size={13} /></button>
       </div>
       {subs.length > 0 && (
         <div style={{ fontSize: 11, color: 'var(--text-secondary)' }} title={subs.map(f => `${f.name} ${fmt(f.default_amount ?? 0)}${f.cycle === 'yearly' ? ' (매년)' : ''}`).join('\n')}>
@@ -225,19 +218,69 @@ function FixedBox({ month, fixed, entries, prevEntries, onChanged }: {
       )}
       {manage
         ? <FixedManage month={month} fixed={fixed} onChanged={onChanged} onClose={() => setManage(false)} />
-        : due.length === 0
-          ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>⚙ 를 눌러 고정 항목을 추가하세요</div>
-          : <>
-            {vars.length > 0 && head('매달 금액 입력', <span style={{ color: done === vars.length ? 'var(--green)' : undefined }}>{done}/{vars.length}</span>)}
-            {vars.map(f => (
-              <FixedRow key={f.id + month} month={month} f={f}
-                entry={entries.find(e => e.fixed_id === f.id)} prev={prevEntries.find(e => e.fixed_id === f.id)} onChanged={onChanged} />
-            ))}
-            {flats.length > 0 && head('정액 · 자동 기록')}
-            {flats.map(f => (
-              <FlatRow key={f.id + month} month={month} f={f} entry={entries.find(e => e.fixed_id === f.id)} onChanged={onChanged} />
-            ))}
-          </>}
+        : <>
+          <QuickAdd month={month} fixed={fixed} onChanged={onChanged} />
+          {due.length > 0 && (
+            <div style={{ display: 'flex', fontSize: 10, color: 'var(--text-muted)', padding: '0 8px' }}>
+              <span style={{ marginLeft: 'auto' }} title="체크하면 다음 달부터 같은 금액으로 자동 기록">금액 고정</span>
+            </div>
+          )}
+          {due.map(f => (
+            <FixedItemRow key={f.id + month} month={month} f={f}
+              entry={entries.find(e => e.fixed_id === f.id)} prev={prevEntries.find(e => e.fixed_id === f.id)} onChanged={onChanged} />
+          ))}
+        </>}
+    </div>
+  )
+}
+
+// 빠른 추가 — '넷플릭스 13500, 유튜브 14900, 관리비'처럼 쉼표·줄바꿈으로 여러 개, 금액은 이름 뒤 숫자(없으면 나중에)
+function QuickAdd({ month, fixed, onChanged }: { month: string; fixed: Fixed[]; onChanged: () => void }) {
+  const [text, setText] = useState('')
+  const [cat, setCat] = useState('고정비')
+  const [flat, setFlat] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const items = text.split(/[,\n]/).map(t => t.trim()).filter(Boolean).map(t => {
+    const m = t.match(/^(.*?)\s*([\d,]{3,})\s*원?$/)
+    return m && m[1].trim() ? { name: m[1].trim(), amount: parseAmt(m[2]) } : { name: t, amount: 0 }
+  })
+
+  async function add() {
+    if (!items.length || busy) return
+    setBusy(true)
+    let order = fixed.reduce((m, f) => Math.max(m, f.sort_order), 0)
+    for (const it of items) {
+      const { data, error } = await supabase.from('household_fixed').insert({
+        name: it.name, category: cat, kind: flat ? 'flat' : 'var',
+        default_amount: flat && it.amount ? it.amount : null, start_month: flat ? month : null, sort_order: ++order,
+      }).select().single()
+      if (error || !data) { alert('추가 실패: ' + (error?.message ?? '')); break }
+      if (it.amount) await supabase.from('household_entries').insert({
+        entry_date: fixedDate(month, flat ? 1 : null), type: 'expense', amount: it.amount, category: cat,
+        memo: it.name, fixed_id: data.id, fixed_month: month,
+      })
+    }
+    setBusy(false); setText(''); onChanged()
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 6, borderRadius: 'var(--radius-sm)', background: 'var(--bg)', border: '1px dashed var(--border)' }}>
+      <div style={{ display: 'flex', gap: 4 }}>
+        <input className="form-input" placeholder="항목 추가 — 넷플릭스 13500, 관리비, 보험 52000" value={text} disabled={busy}
+          onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add() }} style={{ flex: 1, padding: '5px 8px' }} />
+        <button className="btn btn-primary btn-sm" onClick={add} disabled={busy || !items.length}><Plus size={12} />{items.length > 1 ? ` ${items.length}개` : ''}</button>
+      </div>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11, color: 'var(--text-muted)' }}>
+        <select className="form-select" value={cat} onChange={e => setCat(e.target.value)} style={{ width: 'auto', padding: '2px 6px', fontSize: 11 }}>
+          {EXP_CATS.map(c => <option key={c}>{c}</option>)}
+        </select>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+          <input type="checkbox" checked={flat} onChange={e => setFlat(e.target.checked)} /> 금액 고정
+        </label>
+        {items.length > 0 && <span style={{ marginLeft: 'auto', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {items.map(it => it.amount ? `${it.name} ${fmt(it.amount)}` : it.name).join(' · ')}
+        </span>}
+      </div>
     </div>
   )
 }
@@ -251,72 +294,75 @@ async function saveFixedEntry(month: string, f: Fixed, entry: Entry | undefined,
   })).error
 }
 
-function FixedRow({ month, f, entry, prev, onChanged }: { month: string; f: Fixed; entry?: Entry; prev?: Entry; onChanged: () => void }) {
-  const [val, setVal] = useState(entry ? fmt(entry.amount) : '')
-  const [busy, setBusy] = useState(false)
-  useEffect(() => { setVal(entry ? fmt(entry.amount) : '') }, [entry?.id, entry?.amount])
-  const hint = prev?.amount ?? null
-
-  async function save(amountStr = val) {
-    const amount = parseAmt(amountStr)
-    if (busy || (entry && amount === entry.amount) || (!entry && !amount)) return
-    setBusy(true)
-    const error = await saveFixedEntry(month, f, entry, amount, !amount)
-    setBusy(false)
-    if (error) { alert('저장 실패: ' + error.message); return }
-    onChanged()
-  }
-
-  return (
-    <div style={rowStyle(!!entry)}>
-      <span style={{ width: 14, color: 'var(--green)' }}>{entry ? <Check size={13} /> : null}</span>
-      <RowName f={f} sub={hint != null ? `지난달 ${fmt(hint)}` : undefined} />
-      {!entry && hint != null && (
-        <button className="btn btn-ghost btn-xs" title="지난달 금액 그대로" onClick={() => save(String(hint))}><RotateCcw size={10} /> {fmt(hint)}</button>
-      )}
-      <AmtInput val={val} setVal={setVal} busy={busy} onSave={() => save()} />
-    </div>
-  )
-}
-
-function FlatRow({ month, f, entry, onChanged }: { month: string; f: Fixed; entry?: Entry; onChanged: () => void }) {
-  const [val, setVal] = useState(entry && entry.amount ? fmt(entry.amount) : '')
-  const [busy, setBusy] = useState(false)
-  useEffect(() => { setVal(entry && entry.amount ? fmt(entry.amount) : '') }, [entry?.id, entry?.amount])
+// 한 줄 — 금액 입력 + 오른쪽 '금액 고정' 체크
+// 고정 = 이 금액이 다음 달부터 자동 기록 (이번 달 금액을 고치면 고정 금액도 그 금액으로), 고정 아님 = 매달 빈칸
+function FixedItemRow({ month, f, entry, prev, onChanged }: { month: string; f: Fixed; entry?: Entry; prev?: Entry; onChanged: () => void }) {
+  const flat = f.kind === 'flat'
   const skipped = entry?.amount === 0
+  const shown = (e?: Entry) => e && e.amount ? fmt(e.amount) : ''
+  const [val, setVal] = useState(shown(entry))
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { setVal(shown(entry)) }, [entry?.id, entry?.amount])
+  const cur = dayjs().format('YYYY-MM')
   const dueDate = fixedDate(month, f.pay_day ?? 1)
-  const when = `${f.cycle === 'yearly' ? `매년 ${f.pay_month ?? dayjs(dueDate).month() + 1}월 ` : '매달 '}${f.pay_day ?? 1}일`
+  const hint = !flat ? prev?.amount ?? null : null
 
-  async function run(amount: number, del = false) {
+  async function run(fn: () => Promise<{ message: string } | null>) {
     if (busy) return
     setBusy(true)
-    let error = await saveFixedEntry(month, f, entry, amount, del)
-    // 금액을 아직 안 정한 정액 → 처음 쓴 금액이 정액 금액
-    if (!error && !f.default_amount && amount > 0)
-      error = (await supabase.from('household_fixed').update({ default_amount: amount }).eq('id', f.id)).error
+    const error = await fn()
     setBusy(false)
     if (error) { alert('저장 실패: ' + error.message); return }
     onChanged()
   }
-  function blurSave() {
-    const amount = parseAmt(val)
-    if (!amount) { if (entry && !skipped) setVal(fmt(entry.amount)); return }   // 비우면 원래대로 (건너뛰기는 버튼으로)
+  const setDefault = (amount: number | null) => supabase.from('household_fixed').update({ default_amount: amount }).eq('id', f.id).then(r => r.error)
+
+  function blurSave(amountStr = val) {
+    const amount = parseAmt(amountStr)
+    if (!amount) {
+      if (flat) { setVal(shown(entry)); return }          // 고정은 비워도 안 지움 (안 나간 달은 건너뛰기)
+      if (entry) run(() => saveFixedEntry(month, f, entry, 0, true))
+      return
+    }
     if (entry && amount === entry.amount) return
-    if (!entry && amount === f.default_amount) return   // 예정 금액 그대로면 자동 기록에 맡김
-    run(amount)
+    if (flat && !entry && amount === f.default_amount) return     // 예정 금액 그대로면 자동 기록에 맡김
+    run(async () => {
+      const e = await saveFixedEntry(month, f, entry, amount, false)
+      if (e) return e
+      return flat && month >= cur && amount !== f.default_amount ? setDefault(amount) : null
+    })
   }
+  function toggle(on: boolean) {
+    const amount = parseAmt(val) || entry?.amount || f.default_amount || null
+    run(async () => {
+      const r = await supabase.from('household_fixed').update(on
+        ? { kind: 'flat', default_amount: amount, start_month: cur }
+        : { kind: 'var' }).eq('id', f.id)
+      return r.error
+    })
+  }
+
+  const sub = flat
+    ? `${f.cycle === 'yearly' ? `매년 ${f.pay_month ?? 1}월 ` : '매달 '}${f.pay_day ?? 1}일${skipped ? ' · 이번 달 건너뜀' : !entry ? (f.default_amount ? ` · 예정 ${dayjs(dueDate).format('M/D')}` : ' · 금액을 써 주세요') : ''}`
+    : hint != null ? `지난달 ${fmt(hint)}` : undefined
 
   return (
     <div style={{ ...rowStyle(!!entry && !skipped), opacity: skipped ? 0.5 : 1 }}>
       <span style={{ width: 14, color: 'var(--green)' }}>{entry && !skipped ? <Check size={13} /> : null}</span>
-      <RowName f={f} sub={`${when}${skipped ? ' · 이번 달 건너뜀' : !entry ? ` · ${f.default_amount ? '예정 ' + dayjs(dueDate).format('M/D') : '금액을 정해 주세요'}` : ''}${entry && entry.amount && f.default_amount && entry.amount !== f.default_amount ? ` · 평소 ${fmt(f.default_amount)}` : ''}`} />
-      {skipped
-        ? <button className="btn btn-ghost btn-xs" disabled={busy} onClick={() => run(f.default_amount ?? 0, !f.default_amount)}>되살리기</button>
-        : <button className="btn btn-ghost btn-xs" disabled={busy} title="이번 달만 안 나감" onClick={() => run(0)}>건너뛰기</button>}
-      {!skipped && (
-        <AmtInput val={val} setVal={setVal} busy={busy} onSave={blurSave}
-          placeholder={f.default_amount ? fmt(f.default_amount) : '금액'} dim={!entry} />
+      <RowName f={f} sub={sub} />
+      {!entry && hint != null && (
+        <button className="btn btn-ghost btn-xs" title="지난달 금액 그대로" onClick={() => blurSave(String(hint))}><RotateCcw size={10} /> {fmt(hint)}</button>
       )}
+      {flat && (skipped
+        ? <button className="btn btn-ghost btn-xs" disabled={busy} onClick={() => run(() => saveFixedEntry(month, f, entry, f.default_amount ?? 0, !f.default_amount))}>되살리기</button>
+        : <button className="btn btn-ghost btn-xs" disabled={busy} title="이번 달만 안 나감" onClick={() => run(() => saveFixedEntry(month, f, entry, 0, false))}>건너뛰기</button>)}
+      {!skipped && (
+        <AmtInput val={val} setVal={setVal} busy={busy} onSave={() => blurSave()}
+          placeholder={flat && f.default_amount ? fmt(f.default_amount) : '금액'} dim={flat && !entry} />
+      )}
+      <input type="checkbox" checked={flat} disabled={busy} onChange={e => toggle(e.target.checked)}
+        title={flat ? '금액 고정 — 다음 달부터 같은 금액으로 자동 기록 (끄면 매달 빈칸)' : '체크하면 다음 달부터 이 금액으로 자동 기록'}
+        style={{ width: 16, height: 16, cursor: 'pointer', accentColor: 'var(--gold)', flexShrink: 0 }} />
     </div>
   )
 }
@@ -427,8 +473,8 @@ function FixedManage({ month, fixed, onChanged, onClose }: { month: string; fixe
         </div>
       </div>
       <div style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-        정액 = 나가는 날이 지나면 그 금액으로 자동 기록 (금액을 바꾸면 다음부터 새 금액, 지난 기록은 그대로) · 변동 = 매달 금액을 직접 입력.
-        '일'은 나가는 날 (정액은 비우면 1일). 끄면 다음부터 목록에서 빠짐.
+        금액 고정 = 나가는 날이 지나면 그 금액으로 자동 기록 (금액을 바꾸면 다음부터 새 금액, 지난 기록은 그대로) · 매달 입력 = 매달 빈칸.
+        '일'은 나가는 날 (금액 고정은 비우면 1일). 끄면 다음부터 목록에서 빠짐.
       </div>
       <button className="btn btn-ghost btn-sm" onClick={onClose} style={{ alignSelf: 'flex-end' }}>완료</button>
     </div>
@@ -443,7 +489,7 @@ function KindToggle({ kind, onChange }: { kind: 'flat' | 'var'; onChange: (k: 'f
           borderRadius: i ? '0 4px 4px 0' : '4px 0 0 4px',
           background: kind === k ? 'var(--gold-bg)' : 'transparent', color: kind === k ? 'var(--gold)' : 'var(--text-muted)',
           border: `1px solid ${kind === k ? 'var(--gold-border)' : 'var(--border)'}`,
-        }} title={k === 'flat' ? '매달 같은 금액 — 자동 기록' : '매달 금액이 달라 직접 입력'}>{k === 'flat' ? '정액' : '변동'}</button>
+        }} title={k === 'flat' ? '매달 같은 금액 — 자동 기록' : '매달 금액이 달라 직접 입력'}>{k === 'flat' ? '금액 고정' : '매달 입력'}</button>
       ))}
     </div>
   )
