@@ -4126,30 +4126,24 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
       <CheckCircle size={12} /> {bulkBusy ? '처리 중…' : `자동 판정 일괄 확인 ${n}건`}
     </button>) }
   // 베팅 모드 진행중·완료 한 건 = 두 줄 (2026-12-15 사용자 요청 — 좁은 화면에서 잘렸다):
-  // ① 종목 · 리그 · 시각/스코어 | 오른쪽에 경기 이름(홈 vs 원정) ② 베팅 옵션 · 배당 · 금액 · 처리
+  // ① 종목 · 리그 · 시각/스코어 | 경기 이름(홈 vs 원정) | 맨 오른쪽 위 사이트(작게) ② 베팅 옵션 · 배당 · 금액 · 처리
   const COMBO_GRID: CSSProperties = { display: 'grid', gridTemplateColumns: '18px minmax(0, 1fr) auto auto auto', gridTemplateAreas: '"sport info info info info" ". match odds stake act"', columnGap: 8, rowGap: 2, alignItems: 'center', borderTop: '1px solid var(--border-light)', fontSize: 12 }
-  const comboTop = (b: Bet, legsN: number) => {
+  const comboTop = (b: Bet, legsN: number, site: Site) => {
     const gi = !b.parlay_group ? gameInfoLine(b) : null
     return <span style={{ gridArea: 'info', display: 'flex', alignItems: 'baseline', gap: 4, minWidth: 0, fontSize: 10, color: 'var(--text-muted)', fontWeight: 700 }}>
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flexShrink: 3, maxWidth: gi ? '45%' : undefined }} title={b.league}>{b.league}{b.parlay_group ? ` · 조합 ${legsN}폴` : ''}</span>
       {gi && <span style={{ flexShrink: 0, whiteSpace: 'nowrap', fontWeight: 500 }}>· {gi.tail}</span>}
       {gi && <span style={{ minWidth: 0, flex: '1 1 auto', marginLeft: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }} title={gi.teams}>{gi.teams}</span>}
+      <span style={{ marginLeft: 'auto', paddingLeft: 6, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', fontSize: 9, fontWeight: 700, color: 'var(--text-muted)' }} title={site.name}>
+        {site.active && <span className="site-active-dot" />}{site.name}
+      </span>
     </span>
   }
   const renderCombinedStatus = () => {
     const rows = sites.map(site => ({ site, pending: displayPendingBySite(site.id) }))
-    // 사이트별로 묶음 (2026-12-15 사용자 요청 — 사이트 칸 대신 묶음 제목에 한 번만)
-    const siteIdx = new Map(sites.map((st, i) => [st.id, i]))
+    // 사이트 섞어서 최근 베팅이 늘 위 (2026-12-15 사용자 요청 — 사이트는 줄 맨 오른쪽 위에 작게)
     const all = rows.flatMap(r => r.pending.map(b => ({ b, site: r.site })))
-      .sort((x, y) => (siteIdx.get(x.site.id)! - siteIdx.get(y.site.id)!) || y.b.created_at.localeCompare(x.b.created_at))
-    const groupHead = (site: Site, n: number, first: boolean) => (
-      <div className="combo-site-head" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, fontWeight: 800, color: 'var(--text-muted)', padding: first ? '2px 2px' : '8px 2px 2px' }}>
-        {site.active && <span className="site-active-dot" />}
-        <span style={{ color: 'var(--text-secondary)' }}>{site.name}</span>
-        <span>· {n}건</span>
-        <span style={{ flex: 1, borderTop: '1px solid var(--border-light)' }} />
-      </div>
-    )
+      .sort((x, y) => y.b.created_at.localeCompare(x.b.created_at))
     const seenGroups = new Set<string>()
     const num: CSSProperties = { fontFamily: 'var(--font-num)', fontWeight: 700, whiteSpace: 'nowrap' }
     const iconBtn = (title: string, color: string, onClick: () => void, icon: React.ReactNode) => (
@@ -4203,8 +4197,6 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
           {all.length === 0 && <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '6px 0' }}>진행중인 베팅이 없습니다</div>}
           {all.map(({ b, site }, i) => {
             if (b.parlay_group) { if (seenGroups.has(b.parlay_group)) return null; seenGroups.add(b.parlay_group) }
-            const newSite = i === 0 || all[i - 1].site.id !== site.id
-            const siteN = newSite ? new Set(all.filter(x => x.site.id === site.id).map(x => x.b.parlay_group ?? x.b.id)).size : 0
             const legs = b.parlay_group ? all.filter(x => x.b.parlay_group === b.parlay_group).map(x => x.b).sort((p, q) => p.parlay_leg - q.parlay_leg) : [b]
             const isusd = site.currency === 'usd'; const pfx = isusd ? '$' : ''; const sfx = isusd ? '' : '원'
             const held = b.result !== 'pending'
@@ -4213,11 +4205,10 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
             const odds = b.parlay_group ? legs.reduce((m, l) => m * l.odds, 1) : b.odds
             return (
               <Fragment key={b.parlay_group ?? b.id}>
-              {newSite && groupHead(site, siteN, i === 0)}
               <div className={`combo-row${held ? ` combo-held${heldEntryClass(b.result)}` : ''}`}
                 style={{ ...COMBO_GRID, padding: '5px 2px', position: 'relative' }}>
                 <span className="cr-sport" style={{ gridArea: 'sport', fontSize: 14, lineHeight: 1, textAlign: 'center' }}>{sportGlyph(b.sport) ?? SPORT_SHORT[b.sport] ?? '📋'}</span>
-                {comboTop(b, legs.length)}
+                {comboTop(b, legs.length, site)}
                 <span className="cr-match" style={{ gridArea: 'match', display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }} title={[b.league, ...legs.map(l => l.match)].filter(Boolean).join(' · ')}>
                   {legs.map(l => (
                     <span key={l.id} style={{ display: 'flex', minWidth: 0 }}>
@@ -4267,7 +4258,7 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
         {/* 완료된 목록 — 사이트 칸 모드와 같이 다음 마감 처리 때 사라짐, 누르면 펼침 */}
         {(() => {
           const done = sites.flatMap(site => displaySettledBySite(site.id).map(b => ({ b, site })))
-            .sort((x, y) => (siteIdx.get(x.site.id)! - siteIdx.get(y.site.id)!) || (y.b.result_at ?? y.b.created_at).localeCompare(x.b.result_at ?? x.b.created_at))
+            .sort((x, y) => (y.b.result_at ?? y.b.created_at).localeCompare(x.b.result_at ?? x.b.created_at))
           if (!done.length) return null
           const open = !!expandedSettled['__all']
           const seen = new Set<string>()
@@ -4282,17 +4273,14 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
               </div>
               {open && done.map(({ b, site }, i) => {
                 if (b.parlay_group) { if (seen.has(b.parlay_group)) return null; seen.add(b.parlay_group) }
-                const newSite = i === 0 || done[i - 1].site.id !== site.id
-                const siteN = newSite ? new Set(done.filter(x => x.site.id === site.id).map(x => x.b.parlay_group ?? x.b.id)).size : 0
                 const legs = b.parlay_group ? done.filter(x => x.b.parlay_group === b.parlay_group).map(x => x.b).sort((p, q) => p.parlay_leg - q.parlay_leg) : [b]
                 const isusd = site.currency === 'usd'; const pfx = isusd ? '$' : ''; const sfx = isusd ? '' : '원'
                 const rc = b.result === 'win' ? 'var(--green)' : b.result === 'loss' ? 'var(--red)' : 'var(--blue)'
                 return (
                   <Fragment key={b.parlay_group ?? b.id}>
-                  {newSite && groupHead(site, siteN, false)}
                   <div className="combo-row" style={{ ...COMBO_GRID, padding: '4px 2px', opacity: 0.8 }}>
                     <span className="cr-sport" style={{ gridArea: 'sport', fontSize: 14, lineHeight: 1, textAlign: 'center' }}>{sportGlyph(b.sport) ?? SPORT_SHORT[b.sport] ?? '📋'}</span>
-                    {comboTop(b, legs.length)}
+                    {comboTop(b, legs.length, site)}
                     <span className="cr-match" style={{ gridArea: 'match', display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
                       {legs.map(l => (
                         <span key={l.id} style={{ display: 'flex', minWidth: 0 }}>
