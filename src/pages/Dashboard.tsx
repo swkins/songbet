@@ -4154,7 +4154,7 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
         {/* 사이트 요약 — 사이트 하나에 한 줄 */}
         <div className="card" style={{ padding: '6px 10px' }}>
           {/* 모바일(700px 이하)은 사이트마다 카드 두 줄 — index.css .ss-* (2026-11-24 사용자 요청), PC는 한 줄 표 그대로 (display: contents) */}
-          <div className="ss-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr) auto', columnGap: 10, rowGap: 4, alignItems: 'center', fontSize: 12 }}>
+          <div className="ss-grid" style={{ display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr) auto', columnGap: 10, rowGap: 4, alignItems: 'center', fontSize: 12 }}>
             <div className="ss-head" style={{ display: 'contents' }}>
             <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 700 }}>사이트</span>
             <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 700, textAlign: 'right' }}>입금</span>
@@ -4171,7 +4171,7 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
                   {site.active && <span className="site-active-dot" />}
                   <span style={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: site.active ? 'var(--text-primary)' : 'var(--text-secondary)' }}>{site.name}</span>
                   {isusd && <span style={{ fontSize: 9, color: 'var(--blue)', fontWeight: 700 }}>$</span>}
-                  {n > 0 && <span style={{ fontSize: 10, color: 'var(--blue)', fontWeight: 700 }}>· {n}건</span>}
+                  {n > 0 && <span style={{ fontSize: 10, color: 'var(--blue)', fontWeight: 700, whiteSpace: 'nowrap' }}>· {n}건</span>}
                 </span>
                 <span className="ss-dep" style={{ ...num, textAlign: 'right', color: dep > 0 ? 'var(--text-primary)' : 'var(--text-muted)' }}><span className="ss-lbl">입금 </span>{dep > 0 ? `${pfx}${dep.toLocaleString()}${sfx}` : '–'}</span>
                 <span className="ss-roll" style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
