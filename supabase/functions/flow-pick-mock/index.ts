@@ -10,7 +10,6 @@ var SAME_MIN = 1.5;
 var ML_MIN = 2;
 var ML_STRONG = 4.5;
 var STREAK_N = 3;
-var MICRO_P = 0.25;
 var NEAR_P = 1;
 var CLASH_P = 2;
 var GOLD = [
@@ -214,7 +213,7 @@ function nbaFlow(lines, odds, startAt) {
       notes.push("핸디 배당·일반승 둘 다 같은 쪽 → ★+1");
     } else if (microClash) notes.push(`핸디 배당과 일반승이 반대 — 오픈 대비 더 크게 움직인 쪽(${micBest.name})`);
   } else {
-    const nets = [same ? { name: "핸디 배당", net: same.dHome } : null, ml ? { name: "일반승", net: ml.dHome } : null].filter((x) => !!x && Math.abs(x.net) >= MICRO_P);
+    const nets = [same ? { name: "핸디 배당", net: same.dHome } : null, ml ? { name: "일반승", net: ml.dHome } : null].filter((x) => !!x && x.net !== 0);
     if (nets.length) {
       const nb = nets.reduce((a, b) => Math.abs(b.net) > Math.abs(a.net) ? b : a);
       level = 5;

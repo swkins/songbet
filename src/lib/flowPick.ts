@@ -243,10 +243,10 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
     if (microAgree) { stars++; notes.push('핸디 배당·일반승 둘 다 같은 쪽 → ★+1') }
     else if (microClash) notes.push(`핸디 배당과 일반승이 반대 — 오픈 대비 더 크게 움직인 쪽(${micBest.name})`)
   } else {
-    // 오픈과 거의 같음 (라인 그대로·배당 NEAR_P 미만) — 오픈 대비 아주 작은 움직임(MICRO_P+) → 황금 플핸 → 롤링 홈.
+    // 오픈과 거의 같음 (라인 그대로·배당 NEAR_P 미만) — 오픈 대비 조금이라도 움직인 쪽(0.1%p+) → 황금 플핸 → 롤링 홈.
     // 최근 한 번 움직인 것은 안 봄 — 최근 흐름은 아래 '역배 쪽 2번+ 연속'만 (2026-12-15 사용자 요청)
     const nets = [same ? { name: '핸디 배당', net: same.dHome } : null, ml ? { name: '일반승', net: ml.dHome } : null]
-      .filter((x): x is { name: string; net: number } => !!x && Math.abs(x.net) >= MICRO_P)
+      .filter((x): x is { name: string; net: number } => !!x && x.net !== 0)   // 아주 작아도 움직임은 움직임 — 롤링 홈보다 먼저 (2026-12-16 사용자 요청)
     if (nets.length) {
       const nb = nets.reduce((a, b) => (Math.abs(b.net) > Math.abs(a.net) ? b : a))
       level = 5; side = dirSide(nb.net)!; stars = 1
