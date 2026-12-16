@@ -3544,10 +3544,11 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
     if (!depositSite) return
     const before = { ...depositSite }; const isusd = depositSite.currency === 'usd'
     const newTotalDeposit = (depositSite.last_deposit ?? 0) + amount
-    // 이전 목표를 넘겨 롤링한 초과분은 이월하지 않음 — 이번 입금분(× 롤링 목표 %)만큼은 새로 롤링 필요
+    // 마지막 입금이 최우선 (2026-12-16 사용자 요청): 입금하면 남은 롤링 = 이번 입금 × 롤링 % 그대로.
+    //  그 전에 100%를 넘겼든 못 채웠든 이전 남은 롤링은 이어 붙이지 않고, 초과분도 이월하지 않음
+    //  (목표 = 누적 입금 × %이므로 롤링한 금액을 이전 목표로 맞추면 남은 = 이번 입금 × %)
     const prevTarget = rollingTargetOf(depositSite)
-    const currentDone = depositSite.deposit_bet_done ?? 0
-    const newDone = Math.min(currentDone, prevTarget)
+    const newDone = prevTarget
     const { data } = await supabase.from('sites').update({
       balance: depositSite.balance + amount, active: true,
       last_deposit: newTotalDeposit,
