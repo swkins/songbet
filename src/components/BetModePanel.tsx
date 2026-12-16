@@ -12,6 +12,7 @@ import { Arrow, trendColor } from './OddsHistory'
 import { HoverOddsFlow, snapRows, useSoccerFlow } from './HoverOddsFlow'
 import { detectLine, o25Pick, favWinPick } from '../lib/flowSignal'
 import { loadO25, loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
+import { StakeSettingsButton, useStakeDefaults, stakeOf } from './StakeDefaults'
 
 // ─── 대시보드 '베팅' 모드 (초안) ──────────────────────────────────
 // 가져온 경기 일정(game_schedules)을 보고 바로 베팅한다.
@@ -455,7 +456,10 @@ function BetSlip({ game, sites, lastSiteId, options, numeric, registered, onBet,
   const [isLive, setIsLive] = useState(live)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<string | null>(null)
-  useEffect(() => { setAmount(site ? String(site.default_stake > 0 ? site.default_stake : site.currency === 'usd' ? 5 : 10000) : ''); amtFresh.current = true }, [siteId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 기본 금액 = 고른 베팅옵션의 금액 (⚙ 기본 금액, 2026-12-16 사용자 요청), 옵션 없음·안 정함 = 5,000원 / 달러 사이트는 예전 그대로
+  const stakeMap = useStakeDefaults()
+  const stakeKey = opt || null
+  useEffect(() => { setAmount(!site ? '' : site.currency === 'usd' ? String(site.default_stake > 0 ? site.default_stake : 5) : String(stakeOf(stakeMap, game.sport, stakeKey))); amtFresh.current = true }, [siteId, stakeKey, stakeMap]) // eslint-disable-line react-hooks/exhaustive-deps
   // 금액 핫키 (사용자 요청 2026-11-24): 기본 금액 그대로일 때 처음 누르면 그 금액으로 바꾸고, 그다음부터 더한다
   const amtFresh = useRef(true)
   // 화면에는 짧은 이름 (포틀랜드 트레일 블레이저스 → 포틀랜드), 저장 문구는 등록 이름 그대로
@@ -500,7 +504,10 @@ function BetSlip({ game, sites, lastSiteId, options, numeric, registered, onBet,
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: 12, background: 'var(--bg-elevated)' }}>
       <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{game.league} · {when(game.start)}{game.venue ? ` · ${game.venue}` : ''}{live ? ' · ● 경기중' : ''}</div>
-      <div style={{ fontSize: 15, fontWeight: 700, margin: '4px 0 2px' }}>{hShort} <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: 12 }}>vs</span> {aShort}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '4px 0 2px' }}>
+        <div style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700 }}>{hShort} <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: 12 }}>vs</span> {aShort}</div>
+        <StakeSettingsButton sport={game.sport} opts={['승리', ...options.filter(o => o !== '승리')]} />
+      </div>
 
       <div style={label}>대상</div>
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -632,6 +639,26 @@ function presetPick(p?: BetPreset): BPick | null {
   return m ? { kind: 'hcap', side: p.side, line: Number(m[1]) } : null
 }
 
+// 기본 금액 설정에서 쓰는 옵션 이름 (홈·원정 공통) — 슬립 버튼 이름과 같게
+const hName = (l: number) => (l > 0 ? `+${l} 플핸` : `${l} 마핸`)
+function slipOptList(sport: string): string[] {
+  if (sport === 'soccer') return ['승리', ...SOCCER_LINES.map(hName), '2.5 오버']
+  if (sport === 'volleyball') return ['승리', ...VOLLEY_LINES.map(hName), '3.5 세트 오버', '4.5 세트 언더', '총득점 오버', '총득점 언더', '1세트 오버', '1세트 언더']
+  return ['승리', '마핸', '플핸', '오버', '언더']
+}
+function pickKey(p: BPick | null, sport: string, favSide: 'home' | 'away'): string | null {
+  if (!p) return null
+  const ou = (x: 'over' | 'under') => (x === 'over' ? '오버' : '언더')
+  switch (p.kind) {
+    case 'win': return '승리'
+    case 'ou25': return '2.5 오버'
+    case 'hcap': return sport === 'basketball' ? (p.side === favSide ? '마핸' : '플핸') : hName(p.line)
+    case 'sets': return p.ou === 'over' ? '3.5 세트 오버' : '4.5 세트 언더'
+    case 'total': return sport === 'volleyball' ? `총득점 ${ou(p.ou)}` : ou(p.ou)
+    case 'set1': return `1세트 ${ou(p.ou)}`
+  }
+}
+
 function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
   game: Game; sites: Site[]; lastSiteId?: string | null; registered: { league: string; name: string }[]; preset?: BetPreset
   onBet: (site: Site, sport: string, content: string, odds: number, stake: number, isLive: boolean, league: string) => Promise<boolean>
@@ -704,7 +731,10 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
   const [isLive, setIsLive] = useState(live)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<string | null>(null)
-  useEffect(() => { setAmount(site ? String(site.default_stake > 0 ? site.default_stake : site.currency === 'usd' ? 5 : 10000) : ''); amtFresh.current = true }, [siteId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 기본 금액 = 고른 베팅옵션의 금액 (⚙ 기본 금액, 2026-12-16 사용자 요청), 옵션 없음·안 정함 = 5,000원 / 달러 사이트는 예전 그대로
+  const stakeMap = useStakeDefaults()
+  const stakeKey = pickKey(pick, game.sport, favSide)
+  useEffect(() => { setAmount(!site ? '' : site.currency === 'usd' ? String(site.default_stake > 0 ? site.default_stake : 5) : String(stakeOf(stakeMap, game.sport, stakeKey))); amtFresh.current = true }, [siteId, stakeKey, stakeMap]) // eslint-disable-line react-hooks/exhaustive-deps
   // 금액 핫키 (사용자 요청 2026-11-24): 기본 금액 그대로일 때 처음 누르면 그 금액으로 바꾸고, 그다음부터 더한다
   const amtFresh = useRef(true)
   const HOT = isusd ? [5, 10, 20] : [5000, 10000, 20000]
@@ -776,7 +806,10 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: 12, background: 'var(--bg-elevated)' }}>
       <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{game.league} · {when(game.start)}{game.venue ? ` · ${game.venue}` : ''}{live ? ' · ● 경기중' : ''}</div>
-      <div style={{ fontSize: 15, fontWeight: 700, margin: '4px 0 2px' }}>{shortOf('home')} <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: 12 }}>vs</span> {shortOf('away')}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '4px 0 2px' }}>
+        <div style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700 }}>{shortOf('home')} <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: 12 }}>vs</span> {shortOf('away')}</div>
+        <StakeSettingsButton sport={game.sport} opts={slipOptList(game.sport)} />
+      </div>
 
       <div style={label}>{soccer ? '일반승' : '승리팀'}</div>
       <div style={{ display: 'flex', gap: 6 }}>
