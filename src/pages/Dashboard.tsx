@@ -15,7 +15,7 @@ const ANALYSIS_IN_DASHBOARD = false
 import RulebookNotes from './RulebookNotes'
 import BetModePanel, { type BetTarget } from '../components/BetModePanel'
 import type { LayoutMode } from '../App'
-import { loadSchedules, upcomingForBet, leagueNameCompare, type BetPickGame } from '../lib/gameSchedule'
+import { loadSchedules, upcomingForBet, leagueNameCompare, shortTeamName, type BetPickGame } from '../lib/gameSchedule'
 import dayjs from 'dayjs'
 import isoWeek from 'dayjs/plugin/isoWeek'
 dayjs.extend(isoWeek)
@@ -637,9 +637,10 @@ function BetBadgeRow({ sport, match, live, knownOptions = [], numericOptions = [
 // 베팅옵션도 홈/원정과 같은 뱃지(알약) 스타일로 표시 — 평문 글씨 대신 통일된 배지 톤을 유지한다.
 // "승리"(일반승/moneyline)도 다른 옵션과 똑같이 배지로 표시한다.
 // (배당·금액은 이 아래 별도 줄 — BetOddsStakeLine 참고)
-function BetMatchLine({ sport, match, fontSize = 13, teamColor, live, stacked = true, knownOptions = [], numericOptions = [] }: { sport: string; match: string; fontSize?: number; teamColor?: string; live?: boolean; stacked?: boolean; knownOptions?: string[]; numericOptions?: string[] }) {
+function BetMatchLine({ sport, match, fontSize = 13, teamColor, live, stacked = true, knownOptions = [], numericOptions = [], short }: { sport: string; match: string; fontSize?: number; teamColor?: string; live?: boolean; stacked?: boolean; knownOptions?: string[]; numericOptions?: string[]; short?: boolean }) {
   const parts = parseBetMatch(sport, match, knownOptions, numericOptions)
-  const team = parts ? parts.team : match
+  const team0 = parts ? parts.team : match
+  const team = short && parts ? shortTeamName(team0) : team0
   const showOption = !!parts
   if (!stacked) {
     return (
@@ -3469,8 +3470,9 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
   const toKrw = (amount: number, currency: 'krw' | 'usd') => currency === 'usd' ? amount * usdKrwRate : amount
   // 전체 사이트 합산 (달러는 원화로 환산) — 지금 롤링이 얼마나 필요한지 한눈에 보기 위함 (개별 사이트 카드와 동일한 구성: 입금/포인트/남은롤링/진행률)
   const aggRollingTarget = sites.reduce((sum, s) => sum + toKrw(rollingTargetOf(s), s.currency), 0)
-  const aggRollingDone   = sites.reduce((sum, s) => sum + toKrw(s.deposit_bet_done ?? 0, s.currency), 0)
-  const aggRem = Math.max(0, aggRollingTarget - aggRollingDone)
+  // 사이트마다 목표까지만 셈 (2026-12-16 — 유로스타 107% 초과분이 벳38 남은 롤링을 깎아 180,000원으로 보였다)
+  const aggRollingDone   = sites.reduce((sum, s) => sum + toKrw(Math.min(s.deposit_bet_done ?? 0, rollingTargetOf(s)), s.currency), 0)
+  const aggRem = sites.reduce((sum, s) => sum + toKrw(depositRemaining(s), s.currency), 0)
   const aggPct = rollingProgress(aggRollingDone, aggRollingTarget)
   const betsBySite       = (id: string) => bets.filter(b => b.site_id === id)
   const pendingBySite    = (id: string) => betsBySite(id).filter(b => b.result === 'pending')
@@ -4214,7 +4216,7 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
                 <span className="cr-match" style={{ gridArea: 'match', display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }} title={[b.league, ...legs.map(l => l.match)].filter(Boolean).join(' · ')}>
                   {legs.map(l => (
                     <span key={l.id} style={{ display: 'flex', minWidth: 0 }}>
-                      <BetMatchLine sport={l.sport} match={l.match} fontSize={12} stacked={false} live={l.is_live} knownOptions={displayOptionsBySport[l.sport] ?? []} numericOptions={displayNumericBySport[l.sport] ?? []} />
+                      <BetMatchLine sport={l.sport} match={l.match} fontSize={12} stacked={false} live={l.is_live} short knownOptions={displayOptionsBySport[l.sport] ?? []} numericOptions={displayNumericBySport[l.sport] ?? []} />
                     </span>
                   ))}
                   {!held && !ar && b.auto_note?.includes('직접 확인') && <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--orange)' }}>⚠ {b.auto_note}</span>}
@@ -4286,7 +4288,7 @@ export default function Dashboard({ betTarget, onBetTargetDone, layoutMode = 'si
                     <span className="cr-match" style={{ gridArea: 'match', display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
                       {legs.map(l => (
                         <span key={l.id} style={{ display: 'flex', minWidth: 0 }}>
-                          <BetMatchLine sport={l.sport} match={l.match} fontSize={12} stacked={false} live={l.is_live} teamColor={rc} knownOptions={displayOptionsBySport[l.sport] ?? []} numericOptions={displayNumericBySport[l.sport] ?? []} />
+                          <BetMatchLine sport={l.sport} match={l.match} fontSize={12} stacked={false} live={l.is_live} teamColor={rc} short knownOptions={displayOptionsBySport[l.sport] ?? []} numericOptions={displayNumericBySport[l.sport] ?? []} />
                         </span>
                       ))}
                     </span>

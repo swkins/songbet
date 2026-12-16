@@ -49,6 +49,18 @@ const LEAGUE_COUNTRY: Record<string, [string, string?]> = {
 }
 /** "잉글랜드: 프리미어리그" — 나라가 정해진 리그만, 나머지는 그대로 */
 export const leagueLabel = (lg: string) => { const c = LEAGUE_COUNTRY[lg]; return c ? `${c[0]}: ${c[1] ?? lg}` : lg }
+/** 진행중 베팅 목록용 짧은 팀 이름 (2026-12-16 사용자 요청 — 팀 이름이 길어 옵션이 가려졌다).
+ *  NBA 등록 이름 → 도시 이름(포틀랜드 트레일 블레이저스 → 포틀랜드), 그 밖 세 단어 이상은 마지막 단어(닉네임) 뺌
+ *  (부산 KCC 이지스 → 부산 KCC · 서울 삼성 썬더스 → 서울 삼성), 'A vs B'는 양쪽 다. 저장 문구는 그대로. */
+const NBA_SHORT: Record<string, string> = Object.fromEntries(Object.values(NBA).map(([sh, full]) => [full.replace(/\s+/g, ''), sh]))
+export function shortTeamName(name: string): string {
+  if (name.includes(' vs ')) return name.split(' vs ').map(shortTeamName).join(' vs ')
+  const t = name.trim()
+  const nba = NBA_SHORT[t.replace(/\s+/g, '')]
+  if (nba) return nba
+  const w = t.split(/\s+/)
+  return w.length >= 3 ? w.slice(0, -1).join(' ') : t
+}
 /** 화면용 짧은 이름 */
 export const koName = (n?: string) => (n && NBA[n]?.[0]) || n || '?'
 
