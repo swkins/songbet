@@ -11,7 +11,7 @@ import { koName } from '../lib/gameSchedule'
 
 interface Stat { league: string; sport: string | null; strategy: string; timing: string; market: 'spread' | 'total'; label: string | null; note: string | null; sort: number | null
   n: number; hits: number; pushes: number; profit: number | null; n7: number; hits7: number; pending: number }
-interface Bet { id: number; league: string; game_date: string; home: string; away: string; timing: string; side: string; line: number; odds: number; hit: boolean | null; push: boolean | null; result_home: number | null; result_away: number | null }
+interface Bet { id: number; league: string; game_date: string; home: string; away: string; timing: string; market?: string; side: string; line: number; odds: number; hit: boolean | null; push: boolean | null; result_home: number | null; result_away: number | null }
 
 type Sport = 'soccer' | 'basketball' | 'volleyball'
 const SPORTS: [Sport, string][] = [['soccer', '축구'], ['basketball', '농구'], ['volleyball', '배구']]
@@ -44,6 +44,7 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'kbl', title: 'KBL 예전 방법', desc: '평일 14:40 · 주말 09:40 (괄호 = 시작 30분 전 비교)' },
   ],
   volleyball: [
+    { id: 'vb', title: '배구 기본 룰 (시작 4시간 반 전)', desc: '정배·역배 승 · 세트 핸디 · 세트 언오버 · 총득점 · 1세트 — 정배 배당대별. 승 = 피나클 배당, 세트 상품 = 피나클 같은 기준점 없으면 곡선 추정(0.95/p), 득점 = 1.85 가정' },
     { id: 'gen', title: '흐름 공통 방법', desc: '시작 5시간 전 피나클 흐름으로' },
   ],
 }
@@ -64,6 +65,7 @@ function groupOf(sport: Sport, key: string, timing: string): string {
     if (k.startsWith('fl_s_sg_') || k.startsWith('fl_s_dog_')) return 'side'
     return 'gen'
   }
+  if (sport === 'volleyball' && key.startsWith('vb_')) return 'vb'
   if (sport === 'basketball') {
     if (key.startsWith('flow_pick')) return 'pick'
     if (key === 'ov_tier') return 'tier'
@@ -83,10 +85,16 @@ const signedPct = (v: number | null) => v == null ? '–' : `${v > 0 ? '+' : ''}
 const roiColor = (v: number | null) => v == null ? 'var(--text-muted)' : v > 0 ? 'var(--green)' : 'var(--red)'
 
 function sideText(b: Bet, sport: Sport) {
-  if (b.side === 'over' || b.side === 'under') return `${b.side === 'over' ? '오버' : '언더'} ${b.line}`
+  if (b.side === 'over' || b.side === 'under') {
+    const ou = b.side === 'over' ? '오버' : '언더'
+    if (sport === 'volleyball' && b.market === 'total') return `${b.line} 세트 ${ou}`
+    if (b.market === 's1') return `1세트 ${b.line} ${ou}`
+    if (b.market === 'pts') return `총득점 ${b.line} ${ou}`
+    return `${ou} ${b.line}`
+  }
   const l = Number(b.line), home = b.side === 'home', mine = home ? l : -l
   const team = koName(home ? b.home : b.away)
-  if (sport === 'soccer' && mine === -0.5) return `${team} 승`
+  if ((sport === 'soccer' || sport === 'volleyball') && mine === -0.5) return `${team} 승`
   return `${team} ${mine > 0 ? '+' : ''}${mine}${sport === 'volleyball' ? '세트' : ''}`
 }
 
@@ -119,7 +127,7 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
 
   const rows = useMemo(() => {
     const m = new Map<string, Row>()
-    sStats.filter(s => (league === '전체' || s.league === league) && (mkt === 'all' || s.market === mkt)).forEach(s => {
+    sStats.filter(s => (league === '전체' || s.league === league) && (mkt === 'all' || (mkt === 'spread' ? s.market === 'spread' : s.market !== 'spread'))).forEach(s => {
       const g = groupOf(sport, s.strategy, s.timing)
       const id = `${g}|${s.strategy}`
       if (!m.has(id)) m.set(id, { key: s.strategy, group: g, label: s.label ?? s.strategy, note: s.note, market: s.market, sort: s.sort ?? 999,
@@ -137,7 +145,7 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     setBets(null)
     if (!openRow) return
-    let q = supabase.from('mock_bets').select('id,league,game_date,home,away,timing,side,line,odds,hit,push,result_home,result_away')
+    let q = supabase.from('mock_bets').select('id,league,game_date,home,away,timing,market,side,line,odds,hit,push,result_home,result_away')
       .eq('strategy', openRow.key)
     if (['nba', 'nbasub', 'kbl'].includes(openRow.group)) q = q.in('timing', OLD)
     else q = q.eq('sport', sport).neq('timing', 'close')
