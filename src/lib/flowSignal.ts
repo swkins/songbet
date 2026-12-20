@@ -99,6 +99,8 @@ export function plusLineFor(fav: number, dog: number): 0.5 | 1.5 | 2.5 | null {
   return null
 }
 export const PLUS_MIN_UP = 0.5, PLUS_05_MAX_UP = 4, PLUS_DRAW_UP = 1
+// 2026-12-20 사용자 요청 — 추천 경기를 늘림: 신호(역배 0.5%p·무 1%p) 필터를 끄고 룰에 맞는 경기 전부 추천. 모의베팅 룰 전부 fl_s_plus_rule_72 238건 −0.8% vs 필터 fl_s_plus_sig_72 204건 −1.2%, 과거 5시즌(마감) 룰 +0.5 적중 56.2% vs 공정 56.9%로 필터를 써도 차이 없음. 다시 켜려면 true
+export const PLUS_SIG_FILTER = false
 const pr3 = (x: PlusPoint) => {
   const ih = 1 / x.h, ia = 1 / x.a, id = x.d && x.d > 1 ? 1 / x.d : 0, s = ih + ia + id
   return { h: ih / s, a: ia / s, d: id / s }
@@ -123,11 +125,11 @@ export function plusPick(hist: PlusPoint[]): PlusPick | null {
   const rule = !!line && up && down && !same
   const over05 = line === 0.5 && dogUp >= PLUS_05_MAX_UP
   const dogSig = dogUp >= PLUS_MIN_UP, drawSig = drawUp != null && drawUp >= PLUS_DRAW_UP
-  const sig = rule && (dogSig || drawSig)
+  const sig = rule && (!PLUS_SIG_FILTER || dogSig || drawSig)
   // 2026-12-13 사용자 요청: 정배 승(1.30~1.44)과 같이 뜨면 정배 승 하나만 — 과거 5시즌 이 구간 정배 승 75.7% +4.0%, 역배 +1.5 49.9%·+2.5 72.0%(평소보다 낮음)
   const favWin = FW_REC && favNow >= FW_MIN && favNow < FW_MAX
   const pass = sig && !favWin
-  const stars = (pass ? (over05 ? 1 : Math.max(1, (dogSig && drawSig ? 3 : 2) - (recFav ? 1 : 0))) : 0) as 0 | 1 | 2 | 3
+  const stars = (pass ? (over05 ? 1 : Math.max(1, (dogSig && drawSig ? 3 : dogSig || drawSig ? 2 : 1) - (recFav ? 1 : 0))) : 0) as 0 | 1 | 2 | 3
   let why: string
   const mv = `정배 ${favOpen.toFixed(2)} → ${favNow.toFixed(2)} · 역배 ${dogOpen.toFixed(2)} → ${dogNow.toFixed(2)} · 역배 확률 ${dogUp >= 0 ? '+' : ''}${dogUp.toFixed(1)}%p${drawUp != null ? ` · 무 확률 ${drawUp >= 0 ? '+' : ''}${drawUp.toFixed(1)}%p` : ''}`
   if (!line) why = '정배 1.10 미만 — 룰 밖'
@@ -135,7 +137,7 @@ export function plusPick(hist: PlusPoint[]): PlusPick | null {
   else if (!rule) why = `${up ? '' : `정배 안 오름(${favOpen.toFixed(2)} → ${favNow.toFixed(2)})`}${!up && !down ? ' · ' : ''}${down ? '' : `역배 안 떨어짐(${dogOpen.toFixed(2)} → ${dogNow.toFixed(2)})`}`
   else if (!sig) why = `${mv} — 역배 0.5%p·무 1%p 미만 노이즈`
   else if (!pass) why = `${mv} — 정배 ${favNow.toFixed(2)}(1.30~1.44)라 정배 승과 겹침 → 정배 승만 추천`
-  else why = `${mv} · ${dogSig && drawSig ? '역배+무 신호' : dogSig ? '역배 신호' : '무 신호'}${over05 ? ' · 역배 4%p 이상 몰림 — ★ 하나 (테스트)' : recFav ? ' · 최근 움직임 정배 쪽 ★−1' : ''}`
+  else why = `${mv} · ${dogSig && drawSig ? '역배+무 신호' : dogSig ? '역배 신호' : drawSig ? '무 신호' : '신호 약함 (롤링)'}${over05 ? ' · 역배 4%p 이상 몰림 — ★ 하나 (테스트)' : recFav ? ' · 최근 움직임 정배 쪽 ★−1' : ''}`
   return { line, fav, dog, favOpen, favNow, dogOpen, dogNow, dogUp, drawUp, dogSig, drawSig, recFav, rule, ok: pass, stars, why }
 }
 
