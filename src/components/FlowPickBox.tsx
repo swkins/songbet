@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { nbaFlow, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
+import { nbaFlow, wkblRule, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, plusPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
@@ -85,6 +85,26 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou }: { lines?: O
           사이트가 아직 시작 근처(<b>{nm(r.side)} {fmtLine(halfLine(r.sideLineOpen))}</b>)를 주면 더 유리. 지금 기준점({fmtLine(r.betLine)})보다 나쁜 기준점이면 패스.
         </div>
       )}
+      {ou && <OuFlowLine lines={lines} start={start} />}
+    </div>
+  )
+}
+
+// WKBL 고정 룰 (2026-12-20 사용자 요청): 역배 +2.5 이상 → 역배 플핸, +2 이하 → 생역배 (흐름 안 봄)
+export function WkblRuleBox({ lines, odds, hName, aName, start, ou }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean }) {
+  const r = wkblRule(lines, odds, start)
+  const sub = 'WKBL 룰 · 역배 핸디 +2.5 이상 → 역배 플핸 · +2 이하 → 생역배 (흐름 안 봄)'
+  if (!r) return <div style={box}><Title sub={sub} /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div>{ou && <OuFlowLine lines={lines} start={start} />}</div>
+  const nm = r.side === 'home' ? hName : aName
+  return (
+    <div style={box}>
+      <Title sub={`피나클 · ${sub}`} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 16, fontWeight: 800 }}>
+          {nm} {r.win ? '승' : fmtLine(r.betLine!)} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span>
+        </span>
+      </div>
+      <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}{r.lineNow != null ? ` · 지금 기준점 홈 ${fmtLine(r.lineNow)}` : ''}</div>
       {ou && <OuFlowLine lines={lines} start={start} />}
     </div>
   )

@@ -514,3 +514,32 @@ export function ouFlow(lines: OddsLine[] | undefined, startAt?: string): OuFlow 
   ].filter(Boolean).join(' · ')
   return { side, stars, betLine, now: last.line, start: first.line, move, dSame, dt, changes, overOdds: last.home_odds ?? null, underOdds: last.away_odds ?? null, why }
 }
+
+// WKBL 고정 룰 (2026-12-20 사용자 요청 — 흐름 추천 16경기 −42%, 올 플핸 +20% / 2.5부터 플핸, 그 아래는 생역배):
+//  피나클 지금 핸디 기준점(시작 전 마지막)으로 역배를 정하고, 역배 +2.5 이상 → 역배 플핸(정수면 .5 붙임), +2 이하 → 역배 승.
+//  기준점이 없으면 승패 배당 높은 쪽 승. 흐름은 보지 않는다.
+export const WKBL_PLUS_FROM = 2.5
+export interface WkblRule {
+  side: 'home' | 'away'; win: boolean; betLine: number | null; lineNow: number | null
+  dogMl: number | null; stars: Stars; verdict: string; why: string
+}
+export function wkblRule(lines: OddsLine[] | undefined, odds?: OddsSnap[], startAt?: string): WkblRule | null {
+  const cut = startAt ? Date.parse(startAt) : Infinity
+  const sp = (lines ?? []).filter(l => l.market === 'spread' && Date.parse(l.fetched_at) < cut)
+  const ml = (odds ?? []).filter(o => Date.parse(o.fetched_at) < cut && o.home_odds && o.away_odds)
+  const last = sp[sp.length - 1], m = ml[ml.length - 1]
+  if (!last && !m) return null
+  let side: 'home' | 'away'
+  let dogLine: number | null = null
+  if (last && last.line !== 0) { side = last.line > 0 ? 'home' : 'away'; dogLine = Math.abs(last.line) }
+  else if (m) { side = m.home_odds! >= m.away_odds! ? 'home' : 'away'; dogLine = last ? 0 : null }
+  else return null
+  const dogMl = m ? Number(side === 'home' ? m.home_odds : m.away_odds) : null
+  const plus = dogLine != null && dogLine >= WKBL_PLUS_FROM
+  const betLine = plus ? halfLine(dogLine!) : null
+  const why = dogLine == null
+    ? '핸디 기준점 없음 → 승패 배당 높은 쪽 승'
+    : plus ? `역배 핸디 +${dogLine} (2.5 이상) → 역배 플핸${betLine !== dogLine ? ` (정수라 +${betLine})` : ''}`
+      : `역배 핸디 +${dogLine} (2 이하) → 생역배${dogMl ? ` @${dogMl.toFixed(2)}` : ''}`
+  return { side, win: !plus, betLine, lineNow: last ? last.line : null, dogMl, stars: 1, verdict: plus ? '역배 플핸 (WKBL 룰)' : '생역배 (WKBL 룰)', why }
+}
