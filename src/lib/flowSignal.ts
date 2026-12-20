@@ -202,7 +202,7 @@ export function o25Pick(open: { o: number; u: number }, now: { o: number; u: num
 // 그 쪽이 피나클 주력 핸디(양쪽 배당이 가장 비슷한 기준점)에서 플러스를 받는 쪽일 때만 (역배 쪽) → 그 플핸.
 // 근거 11/28~12/19 모의베팅 (5시간 전, 피나클 배당): 24시간 판 102건 59.8% +12.4% · 72시간 판 105건 63.8% +17.5%, 3주 모두 +, 역배 플핸 추천과 겹치지 않는 경기 90~94건 +13~16%.
 // 모의베팅 계산은 supabase/flow_mock_bets.sql fl_side_set (fl_reversal) + mock_derive (역배 쪽).
-export const REV_REC = true
+export const REV_REC = false   // 2026-12-20 사용자 요청으로 추천에서 뺌 — 모의베팅 fl_reversal_*만 계속
 export const REV_MIN = 0.005, REV_STEP = 0.002
 export interface MainAh { line: number; h: number; a: number }   // 홈 기준 핸디 · 홈·원정 배당
 export interface RevPick { ok: boolean; side: Side | null; line: number | null; odds: number | null; why: string }

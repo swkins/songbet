@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { nbaFlow, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
-import { soccerSignal, plusPick, o25Pick, favWinPick, reversalPick, ouFadePick, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
+import { soccerSignal, plusPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
 
 // 배당 흐름 추천 칸 (2026-11-28 사용자 요청 — NBA·축구는 배당 흐름만으로 추천). 계산·근거는 src/lib/flowPick.ts
@@ -289,11 +289,11 @@ export function SoccerRevOuBox({ gameId, H, A }: { gameId: string; H: string; A:
   return (
     <div style={{ ...box, marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 13, fontWeight: 800 }}>흐름 반전 · 언오버 과한 흐름</span>
-        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 흐름 0.5%p↑인데 최근 움직임 반대 → 최근 쪽 주력 핸디(플러스일 때만) · 2.5 오버 확률 5%p↑ 움직이면 반대쪽</span>
+        <span style={{ fontSize: 13, fontWeight: 800 }}>{REV_REC ? '흐름 반전 · 언오버 과한 흐름' : '언오버 과한 흐름'}</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · {REV_REC ? '흐름 0.5%p↑인데 최근 움직임 반대 → 최근 쪽 주력 핸디(플러스일 때만) · ' : ''}2.5 오버 확률 5%p↑ 움직이면 반대쪽</span>
       </div>
       {!pin ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다.</div> : <>
-        {row('흐름 반전', !!rv?.ok, rv?.ok && rv.side ? `${rv.side === 'home' ? H : A} +${rv.line}${rv.odds ? ` (피나클 ${rv.odds.toFixed(2)})` : ''}` : '', rv?.why ?? '배당 변동 없음')}
+        {REV_REC && row('흐름 반전', !!rv?.ok, rv?.ok && rv.side ? `${rv.side === 'home' ? H : A} +${rv.line}${rv.odds ? ` (피나클 ${rv.odds.toFixed(2)})` : ''}` : '', rv?.why ?? '배당 변동 없음')}
         {row('2.5 언오버', !!ou?.ok, ou?.ok ? `2.5 ${ou.pick === 'over' ? '오버' : '언더'}${ou.odds ? ` (피나클 ${ou.odds.toFixed(2)})` : ''}` : '', ou?.why ?? '피나클 2.5 언오버 기록 없음')}
       </>}
     </div>
