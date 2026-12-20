@@ -6,7 +6,7 @@ import type { Site, Bet } from '../types'
 import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, loadPinLines, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
-import { nbaFlow, ouFlow, volleyFlow, wkblRule, OU_FLOW_LEAGUES } from '../lib/flowPick'
+import { nbaFlow, nbaSizeRule, ouFlow, volleyFlow, wkblRule, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, recOdds, ptsStats, ptsOverProb, ptsPick, vbBandLabel, PTS_ASSUME, type PtsStats } from '../lib/volleySets'
 import { Arrow, trendColor } from './OddsHistory'
@@ -153,7 +153,9 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
     const pinOdds = (oddsRaw[g.id] ?? []).filter(x => x.source === 'pinnacle')
     const wk = bFlow && g.league === 'WKBL' ? wkblRule(bLines[g.id], pinOdds, g.start) : null
     const bHcap: { side: 'home' | 'away'; betLine: number | null; stars: number; verdict: string; why: string; win?: boolean } | null =
-      wk ?? (bFlow && g.league !== 'WKBL' ? nbaFlow(bLines[g.id], pinOdds, g.start) : null)
+      wk ?? (bFlow && g.league !== 'WKBL'
+        ? (g.league === 'NBA' ? nbaSizeRule(nbaFlow(bLines[g.id], pinOdds, g.start)) : nbaFlow(bLines[g.id], pinOdds, g.start))  // NBA = 구간 룰 최우선
+        : null)
     const bOu = bFlow && OU_FLOW_LEAGUES.includes(g.league) ? ouFlow(bLines[g.id], g.start) : null
     const vFlow = !live && g.sport === 'volleyball' && bLines[g.id] ? volleyFlow(bLines[g.id], (oddsRaw[g.id] ?? []).filter(x => x.source === 'pinnacle'), g.start) : null
     const over = (() => {

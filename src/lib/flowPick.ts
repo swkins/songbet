@@ -543,3 +543,30 @@ export function wkblRule(lines: OddsLine[] | undefined, odds?: OddsSnap[], start
       : `역배 핸디 +${dogLine} (2 이하) → 생역배${dogMl ? ` @${dogMl.toFixed(2)}` : ''}`
   return { side, win: !plus, betLine, lineNow: last ? last.line : null, dogMl, stars: 1, verdict: plus ? '역배 플핸 (WKBL 룰)' : '생역배 (WKBL 룰)', why }
 }
+
+// NBA 핸디 크기 룰 (2026-12-20 사용자 요청 — 구간 최우선, 배당 흐름은 보조):
+//  지금 피나클 기준점(시작 전 마지막)으로 정배 7점 이상 → 역배 플핸 · 정배 3.5 이하 → 정배 마핸 · 4.5~6.5 → 흐름 추천 그대로.
+//  구간이 정한 쪽과 흐름 추천 쪽이 같으면 ★3, 반대면 ★1. 정수 기준점은 .5 (적특 없음).
+//  근거: 과거 10시즌 플핸 적중 7점↑ 50.6~53.4% · 오픈 −1~2 마핸 54.6% · 이번 시즌 피나클 12시간 전 103경기 +5.3% → +20.3% (같은 자료로 고름)
+export const NBA_PLUS_FROM = 7
+export const NBA_MINUS_TO = 3.5
+export function nbaSizeRule(f: NbaFlow | null): (NbaFlow & { zone: 'big_plus' | 'small_minus' | 'flow' }) | null {
+  if (!f) return null
+  const raw = f.now
+  if (raw == null || raw === 0) return { ...f, zone: 'flow' }
+  const sz = Math.abs(raw)
+  if (sz > NBA_MINUS_TO && sz < NBA_PLUS_FROM) return { ...f, zone: 'flow' }
+  const big = sz >= NBA_PLUS_FROM
+  const homeFav = raw < 0
+  const side: 'home' | 'away' = big ? (homeFav ? 'away' : 'home') : (homeFav ? 'home' : 'away')
+  const sideLine = side === 'home' ? raw : -raw          // 고른 쪽 기준 (플핸 +, 마핸 −)
+  const betLine = halfLine(sideLine)
+  const agree = side === f.side
+  const zoneTxt = big ? `정배 ${fmtL(-sz)} (7점 이상) → 역배 플핸` : `정배 ${fmtL(-sz)} (3.5 이하) → 정배 마핸`
+  return {
+    ...f, zone: big ? 'big_plus' : 'small_minus', side, betLine, stars: (agree ? 3 : 1) as Stars,
+    verdict: `${big ? '역배 플핸' : '정배 마핸'} (구간 룰) · 흐름 ${agree ? '같은 쪽 ★3' : '반대 ★1'}`,
+    why: `${zoneTxt} · 흐름 추천: ${f.verdict}`,
+  }
+}
+const fmtL = (x: number) => `${x > 0 ? '+' : ''}${x}`

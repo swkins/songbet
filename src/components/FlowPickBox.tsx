@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { nbaFlow, wkblRule, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
+import { nbaFlow, nbaSizeRule, wkblRule, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, plusPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
@@ -36,8 +36,9 @@ export function OuFlowLine({ lines, start }: { lines?: OddsLine[]; start?: strin
   )
 }
 
-export function NbaFlowBox({ lines, odds, hName, aName, start, ou }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean }) {
-  const r = nbaFlow(lines, odds, start)
+export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean; sizeRule?: boolean }) {
+  // NBA = 구간 룰 최우선 (정배 7↑ 역배 플핸 · 3.5↓ 정배 마핸), 흐름은 보조 — 2026-12-20 사용자 요청
+  const r = sizeRule ? nbaSizeRule(nbaFlow(lines, odds, start)) : nbaFlow(lines, odds, start)
   if (!r) return <div style={box}><Title sub="라인 변경 → 같은 라인 배당 → 일반승 배당 → 라인 미세 → 배당 미세 → 황금 플핸" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div>{ou && <OuFlowLine lines={lines} start={start} />}</div>
   const nm = (s: 'home' | 'away') => (s === 'home' ? hName : aName)
   const sideTxt = `${nm(r.side)}${r.betLine != null ? ` ${fmtLine(r.betLine)}` : ''}`
@@ -51,7 +52,7 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou }: { lines?: O
   const sig = (v: number | undefined | null, s?: number) => (v == null ? '–' : `홈 ${v > 0 ? '+' : ''}${v}%p${s ? ` · ${s}번 연속` : ''}`)
   return (
     <div style={box}>
-      <Title sub={`${src} · ${sub}${lim}`} />
+      <Title sub={`${src} · ${sizeRule ? '구간 최우선(정배 7↑ 역배 플핸 · 3.5↓ 정배 마핸 · 4.5~6.5 흐름) · ' : ''}${sub}${lim}`} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <StarTag s={r.stars} />
         <span style={{ fontSize: 16, fontWeight: 800 }}>
