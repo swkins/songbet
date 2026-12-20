@@ -4,8 +4,8 @@ import UpdateStatus from '../components/UpdateStatus'
 import LolRanking from '../components/LolRanking'
 import SoccerRulebook from '../components/SoccerRulebook'
 import SoccerPlusList from '../components/SoccerPlusList'
-import { detectLine, o25Pick, favWinPick } from '../lib/flowSignal'
-import { loadO25 } from '../lib/fairOdds'
+import { detectLine, o25Pick, favWinPick, reversalPick, ouFadePick } from '../lib/flowSignal'
+import { loadO25, loadPinAh } from '../lib/fairOdds'
 import { ouFlow, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import type { BetPreset } from '../components/BetModePanel'
 import GameAnalysis from '../components/GameAnalysis'
@@ -70,7 +70,8 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
   const [showPlus, setShowPlus] = useState(false)   // 축구 역배 플핸 추천 (2026-12-05 사용자 룰)
   const [showPast, setShowPast] = useState(false)       // 지난 경기(시작했거나 끝난 경기, 지난 하루) — 맨 위에 접어 둠
   const [now, setNow] = useState(() => Date.now())
-  const [o25, setO25] = useState<Awaited<ReturnType<typeof loadO25>>>({})   // 축구 2.5 오버 흐름 (2026-12-09 사용자 요청)
+  const [o25, setO25] = useState<Awaited<ReturnType<typeof loadO25>>>({})
+  const [ah, setAh] = useState<Awaited<ReturnType<typeof loadPinAh>>>({})   // 피나클 주력 핸디 — 흐름 반전 역배 플핸 (2026-12-20 사용자 요청)   // 축구 2.5 오버 흐름 (2026-12-09 사용자 요청)
   const [ouLines, setOuLines] = useState<Record<string, OddsLine[]>>({})   // 농구 언오버 흐름 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA)
   const [detect, setDetect] = useState(false)   // 일정 전체/필터 (2026-12-06 사용자 요청 — 필터 = 축구, 정배 안 떨어짐 & 역배 안 오름, 역배 플핸 룰 구간)
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t) }, [])   // 시작한 경기가 1분 안에 지난 경기로 넘어가게
@@ -104,6 +105,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     let off = false
     if (!soccerIds) { setO25({}); return }
     loadO25(soccerIds.split(',')).then(m => { if (!off) setO25(m) }).catch(() => {})
+    loadPinAh(soccerIds.split(',')).then(m => { if (!off) setAh(m) }).catch(() => {})
     return () => { off = true }
   }, [soccerIds])
   const basketIds = useMemo(() => items.filter(g => g.sport === 'basketball' && OU_FLOW_LEAGUES.includes(g.league) && gameState(g) === 'pre').map(g => g.id).join(','), [items])
@@ -141,7 +143,19 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     const r = o25Pick(x.open, x.now)
     return r.ok ? r : null
   }
-  const upcoming = items.filter(g => gameState(g, now) === 'pre' && (!detect || detectOf(g) != null || overOf(g) != null || ouOf(g) != null || favOf(g) != null))
+  // 흐름 반전 역배 플핸 · 2.5 언오버 과한 흐름 반대 (2026-12-20 사용자 요청)
+  const revOf = (g: Item) => {
+    if (g.sport !== 'soccer') return null
+    const r = reversalPick(plusHist(odds[g.id]), ah[g.id] ?? null)
+    return r?.ok ? r : null
+  }
+  const oufOf = (g: Item) => {
+    if (g.sport !== 'soccer') return null
+    const x = o25[g.id]; if (!x) return null
+    const r = ouFadePick(x.open, x.now)
+    return r.ok ? r : null
+  }
+  const upcoming = items.filter(g => gameState(g, now) === 'pre' && (!detect || detectOf(g) != null || overOf(g) != null || ouOf(g) != null || favOf(g) != null || revOf(g) != null || oufOf(g) != null))
   const past = items.filter(g => gameState(g, now) !== 'pre' && Date.parse(g.start) >= now - 24 * 3600000)
   let prevDate = ''
   const card = (g: Item) => {
@@ -182,6 +196,8 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
               {st === 'pre' && detectOf(g) != null && <span title={`역배 플핸 ${'★'.repeat(detectOf(g)!.stars)}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700, whiteSpace: 'nowrap' }}>역배 +{detectOf(g)!.line} {'★'.repeat(detectOf(g)!.stars)}</span>}
               {st === 'pre' && (() => { const o = ouOf(g); return o && <span title={`언오버 흐름 따라가기 · ${o.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>추천 {o.side === 'over' ? '오버' : '언더'} {o.betLine} {'★'.repeat(o.stars)}</span> })()}
               {st === 'pre' && (() => { const f = favOf(g); return f && <span title={`롤링 정배 승 · ${f.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--cyan, #38bdf8)', color: 'var(--cyan, #38bdf8)', fontWeight: 700, whiteSpace: 'nowrap' }}>정배 승 {'★'.repeat(f.stars)}</span> })()}
+              {st === 'pre' && (() => { const r = revOf(g); return r && <span title={`흐름 반전 · ${r.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700, whiteSpace: 'nowrap' }}>반전 {koName(r.side === 'home' ? g.home.name : g.away.name)} +{r.line}</span> })()}
+              {st === 'pre' && (() => { const o = oufOf(g); return o && <span title={`2.5 언오버 과한 흐름 반대 · ${o.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>2.5 {o.pick === 'over' ? '오버' : '언더'}</span> })()}
               {st === 'pre' && (() => { const o = overOf(g); return o && <span title={o.why} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>2.5 오버 {'★'.repeat(o.stars)}</span> })()}
               {st === 'ended' && <span style={{ marginLeft: 'auto', padding: '0 6px', borderRadius: 8, border: '1px solid var(--border)', color: 'var(--text-muted)' }}>종료</span>}
               {st === 'live' && <span style={{ marginLeft: 'auto', padding: '0 6px', borderRadius: 8, background: 'var(--gold-bg)', color: 'var(--gold)', fontWeight: 700 }}>● {g.status}</span>}

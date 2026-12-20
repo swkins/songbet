@@ -3,7 +3,7 @@ import PlayerOverall from './PlayerOverall'
 import PinFairBox from './PinFairBox'
 import { OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { FW_REC, O25_REC } from '../lib/flowSignal'
-import { NbaFlowBox, SoccerFavBox, SoccerOverBox, SoccerPlusBox, VolleyFlowBox } from './FlowPickBox'
+import { NbaFlowBox, SoccerFavBox, SoccerOverBox, SoccerPlusBox, SoccerRevOuBox, VolleyFlowBox } from './FlowPickBox'
 import { MockBetsForGame } from './MockBetStats'
 import OddsHistory, { LineHistory } from './OddsHistory'
 import OverallAnalysisView, { type OverallAnalysis } from './OverallAnalysisView'
@@ -65,6 +65,7 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
       {g.sport === 'volleyball' && <VolleyFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {flowOnly ? <>
         {g.sport === 'soccer' && <SoccerPlusBox gameId={g.id} H={koName(g.home.name)} A={koName(g.away.name)} />}
+        {g.sport === 'soccer' && <SoccerRevOuBox gameId={g.id} H={koName(g.home.name)} A={koName(g.away.name)} />}
         {O25_REC && g.sport === 'soccer' && <SoccerOverBox gameId={g.id} />}
         {FW_REC && g.sport === 'soccer' && <SoccerFavBox gameId={g.id} H={koName(g.home.name)} A={koName(g.away.name)} />}
         {/* 예전 '배당 흐름 추천' 칸(SoccerFlowSignal)은 2026-12-10 사용자 요청으로 뺐다 — 구간은 모의베팅 fl_s_sg_* 로 */}

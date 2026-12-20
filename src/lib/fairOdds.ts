@@ -184,3 +184,51 @@ export async function loadO25(gameIds: string[]): Promise<Record<string, { open:
   }
   return out
 }
+
+/** 피나클 주력 아시안 핸디 (2026-12-20 — 흐름 반전 역배 플핸 추천용): 최근 이틀 안 기록 중 기준점마다 마지막 줄, 양쪽 배당이 가장 비슷한 것.
+ *  모의베팅(fl_place_soccer)과 같은 방식. line = 홈 기준 (+0.5 = 홈 플핸), h·a = 홈·원정 배당 */
+export function mainAhOf(f: PinFair | null | undefined, now = Date.now()): { line: number; h: number; a: number } | null {
+  if (!f) return null
+  let best: { line: number; h: number; a: number } | null = null
+  for (const [k, rows] of Object.entries(f.lineHist)) {
+    if (!k.startsWith('spread|') || !rows.length) continue
+    const r = rows[rows.length - 1]
+    if (Date.parse(r.t) < now - 2 * 86400000) continue
+    const c = { line: Number(k.slice(7)), h: r.a, a: r.b }
+    if (!best || Math.abs(c.h - c.a) < Math.abs(best.h - best.a)) best = c
+  }
+  return best
+}
+/** 경기별 피나클 주력 아시안 핸디 — 일정 카드·베팅 모드 뱃지용 (가벼운 버전: 최근 이틀 spread 줄만, 경기 시작 전까지) */
+export async function loadPinAh(gameIds: string[]): Promise<Record<string, { line: number; h: number; a: number }>> {
+  if (!gameIds.length) return {}
+  const mus: { matchup_id: number; game_id: string; start_at: string }[] = []
+  for (let i = 0; i < gameIds.length; i += 200) {
+    const { data } = await supabase.from('pin_matchups').select('matchup_id,game_id,start_at').in('game_id', gameIds.slice(i, i + 200))
+    mus.push(...((data ?? []) as typeof mus))
+  }
+  const byMu = new Map(mus.map(m => [m.matchup_id, m]))
+  if (!byMu.size) return {}
+  const since = new Date(Date.now() - 2 * 86400000).toISOString()
+  const ids = [...byMu.keys()], last = new Map<string, PinRow>()   // `${game}|${line}` → 마지막 줄
+  for (let i = 0; i < ids.length; i += 200) {
+    for (let from = 0; ; from += 1000) {
+      const { data } = await supabase.from('pin_odds').select('matchup_id,market,line,p1,p2,p3,fetched_at')
+        .in('matchup_id', ids.slice(i, i + 200)).eq('market', 'spread').gt('fetched_at', since)
+        .order('fetched_at', { ascending: true }).range(from, from + 999)
+      for (const r of (data ?? []) as PinRow[]) {
+        const m = byMu.get(r.matchup_id)
+        if (!m || r.fetched_at > m.start_at || !(Number(r.p1) > 1 && Number(r.p3) > 1)) continue
+        last.set(`${m.game_id}|${Number(r.line)}`, r)
+      }
+      if (!data || data.length < 1000) break
+    }
+  }
+  const out: Record<string, { line: number; h: number; a: number }> = {}
+  for (const [k, r] of last) {
+    const g = k.slice(0, k.lastIndexOf('|')), c = { line: Number(r.line), h: Number(r.p1), a: Number(r.p3) }
+    const b = out[g]
+    if (!b || Math.abs(c.h - c.a) < Math.abs(b.h - b.a)) out[g] = c
+  }
+  return out
+}

@@ -195,3 +195,51 @@ export function o25Pick(open: { o: number; u: number }, now: { o: number; u: num
     : `${mv}${stars === 1 ? ' · 5%p 이상 — 이미 많이 반영(롤링용)' : ''}`
   return { ok, stars, dp, overOpen: open.o, overNow: now.o, why }
 }
+
+// ─── 흐름 반전 역배 플핸 (2026-12-20 사용자 요청 — 모의베팅 fl_reversal_sx_dog 추천으로) ───
+// 오픈(72시간 전) → 지금 승무패 흐름(마진 뺀 비례, (홈 변화 − 원정 변화)/2)이 한쪽으로 0.5%p 이상인데,
+// 마지막 움직임(홈−원정 확률 차 0.2%p 이상 바뀐 마지막 구간)이 반대쪽이면 → 최근 쪽.
+// 그 쪽이 피나클 주력 핸디(양쪽 배당이 가장 비슷한 기준점)에서 플러스를 받는 쪽일 때만 (역배 쪽) → 그 플핸.
+// 근거 11/28~12/19 모의베팅 (5시간 전, 피나클 배당): 24시간 판 102건 59.8% +12.4% · 72시간 판 105건 63.8% +17.5%, 3주 모두 +, 역배 플핸 추천과 겹치지 않는 경기 90~94건 +13~16%.
+// 모의베팅 계산은 supabase/flow_mock_bets.sql fl_side_set (fl_reversal) + mock_derive (역배 쪽).
+export const REV_REC = true
+export const REV_MIN = 0.005, REV_STEP = 0.002
+export interface MainAh { line: number; h: number; a: number }   // 홈 기준 핸디 · 홈·원정 배당
+export interface RevPick { ok: boolean; side: Side | null; line: number | null; odds: number | null; why: string }
+export function reversalPick(hist: PlusPoint[], main: MainAh | null): RevPick | null {
+  if (hist.length < 2) return null
+  const o = hist[0], n = hist[hist.length - 1]
+  const both = !!(o.d && n.d)
+  const P = (x: PlusPoint) => pr3(both ? x : { h: x.h, a: x.a })
+  const p0 = P(o), p1 = P(n)
+  const dp = ((p1.h - p0.h) - (p1.a - p0.a)) / 2
+  const ms: Side | null = dp >= REV_MIN ? 'home' : dp <= -REV_MIN ? 'away' : null
+  let rec = 0, prev: number | null = null
+  for (const x of hist) { const q = P(x), v = q.h - q.a; if (prev != null && Math.abs(v - prev) >= REV_STEP) rec = Math.sign(v - prev); prev = v }
+  const rs: Side | null = rec > 0 ? 'home' : rec < 0 ? 'away' : null
+  const ko = (s: Side) => (s === 'home' ? '홈' : '원정')
+  const pp = `${dp >= 0 ? '+' : ''}${(dp * 100).toFixed(1)}%p`
+  if (!ms) return { ok: false, side: null, line: null, odds: null, why: `오픈 대비 흐름 ${pp} — 0.5%p 미만` }
+  if (!rs || rs === ms) return { ok: false, side: null, line: null, odds: null, why: `흐름 ${ko(ms)} 쪽 ${pp} · 최근 움직임도 ${rs ? ko(rs) : '없음'} — 반전 아님` }
+  if (!main) return { ok: false, side: rs, line: null, odds: null, why: `흐름 ${ko(ms)} 쪽 → 최근 ${ko(rs)} 쪽 반전 · 피나클 핸디 없음` }
+  const line = rs === 'home' ? main.line : -main.line   // 그 팀 기준
+  const odds = rs === 'home' ? main.h : main.a
+  const ok = REV_REC && line > 0
+  return { ok, side: rs, line, odds, why: `흐름 ${ko(ms)} 쪽 ${pp} → 최근 ${ko(rs)} 쪽으로 반전${ok ? '' : ` · ${ko(rs)} ${line} (마이너스 핸디) — 역배 쪽만 추천`}` }
+}
+
+// ─── 2.5 언오버 과한 흐름 반대 (2026-12-20 사용자 요청 — 모의베팅 fl_t_excess_fade 추천으로) ───
+// 피나클 2.5 오버 확률(마진 뺀 비례, 오픈 72시간 전 → 지금)이 5%p 이상 움직이면 반대쪽: 오버 쪽 5%p↑ → 2.5 언더, 언더 쪽 5%p↑ → 2.5 오버.
+// 근거 11/28~12/19 모의베팅: 24시간 판 52건 63.5% 평균 2.14 +34.2% · 72시간 판 56건 57.1% +15.4% (표본 작음 — 역배 플핸 추천과 같은 경기에선 13~14건 −26~−46%).
+export const OUF_REC = true
+export const OUF_MIN = 0.05
+export interface OuFadePick { ok: boolean; pick: 'over' | 'under' | null; dp: number; odds: number | null; why: string }
+export function ouFadePick(open: { o: number; u: number }, now: { o: number; u: number }): OuFadePick {
+  const pr = (o: number, u: number) => (1 / o) / (1 / o + 1 / u)
+  const dp = pr(now.o, now.u) - pr(open.o, open.u)
+  const pick = dp >= OUF_MIN ? 'under' : dp <= -OUF_MIN ? 'over' : null
+  const ok = OUF_REC && pick != null
+  const mv = `오버 ${open.o.toFixed(2)} → ${now.o.toFixed(2)} (오버 확률 ${dp >= 0 ? '+' : ''}${(dp * 100).toFixed(1)}%p)`
+  const why = !pick ? `${mv} · 5%p 미만` : `${mv} — ${dp > 0 ? '오버' : '언더'} 쪽으로 과하게 몰림 → 반대 ${pick === 'over' ? '오버' : '언더'}`
+  return { ok, pick, dp, odds: pick === 'over' ? now.o : pick === 'under' ? now.u : null, why }
+}
