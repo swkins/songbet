@@ -8,6 +8,7 @@ import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, loadPinLines, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
 import { nbaFlow, ouFlow, volleyFlow, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { volleyPointLine } from '../lib/volleyPredict'
+import { setCountProb, recOdds, ptsStats, ptsOverProb, ptsPick, vbBandLabel, PTS_ASSUME, type PtsStats } from '../lib/volleySets'
 import { Arrow, trendColor } from './OddsHistory'
 import { HoverOddsFlow, snapRows, useSoccerFlow } from './HoverOddsFlow'
 import { detectLine, o25Pick, favWinPick, reversalPick, ouFadePick } from '../lib/flowSignal'
@@ -678,6 +679,8 @@ function pickKey(p: BPick | null, sport: string, favSide: 'home' | 'away'): stri
   }
 }
 
+const vbPct = (p: number) => `${Math.round(p * 100)}%`
+
 function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
   game: Game; sites: Site[]; lastSiteId?: string | null; registered: { league: string; name: string }[]; preset?: BetPreset
   onBet: (site: Site, sport: string, content: string, odds: number, stake: number, isLive: boolean, league: string) => Promise<boolean>
@@ -736,6 +739,15 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
     ? (vbPts ? Array.from({ length: 9 }, (_, i) => vbPts.line - 4 + i) : VOLLEY_TOTALS)
     : totalLn ? (() => { const a = Math.floor(totalLn.line - 3) + 0.5, b = Math.ceil(totalLn.line + 3) - 0.5; return Array.from({ length: Math.round(b - a) + 1 }, (_, i) => a + i) })() : []
   const ouCenter = volley ? vbPts?.line : totalLn?.line
+  // 배구 세트 수·총득점 추천 (2026-12-20 사용자 요청) — 과거 5시즌 정배 배당 구간별 세트 수 + 이번 시즌 세트 수별 총득점
+  const [vbPtsSt, setVbPtsSt] = useState<PtsStats | null>(null)
+  useEffect(() => {
+    if (!volley) return
+    supabase.from('vb_set_scores').select('home_sets,away_sets,home_pts,away_pts').eq('league', game.league).not('home_sets', 'is', null).limit(1000)
+      .then(({ data }) => setVbPtsSt(ptsStats((data ?? []).map(r => ({ home_sets: Number(r.home_sets), away_sets: Number(r.away_sets), home_pts: Number(r.home_pts), away_pts: Number(r.away_pts) })))))
+  }, [volley, game.league])
+  const vbDist = vbFav ? setCountProb(game.league.includes('여자'), vbFav) : null
+  const vbRec = vbDist ? { o35: recOdds(1 - vbDist.p3), u45: recOdds(1 - vbDist.p5) } : null
   const favSide: 'home' | 'away' = est ? (est.favHome ? 'home' : 'away') : 'home'
 
   const [pick, setPick] = useState<BPick | null>(() => presetPick(preset))
@@ -874,18 +886,35 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
       {volley && <>
         <div style={label}>세트 수</div>
         <div style={{ display: 'flex', gap: 6 }}>
-          <button type="button" style={{ ...chip(isSets('over')), flex: 1, padding: '7px 0' }} onClick={() => choose({ kind: 'sets', ou: 'over' })}>3.5 세트 오버</button>
-          <button type="button" style={{ ...chip(isSets('under')), flex: 1, padding: '7px 0' }} onClick={() => choose({ kind: 'sets', ou: 'under' })}>4.5 세트 언더</button>
+          <button type="button" style={{ ...chip(isSets('over')), flex: 1, padding: '7px 0' }} onClick={() => choose({ kind: 'sets', ou: 'over' })}
+            title={vbDist ? `4세트 이상 ${vbPct(1 - vbDist.p3)} · 본전 ${(1 / (1 - vbDist.p3)).toFixed(2)}` : undefined}>
+            3.5 세트 오버{vbRec && <span style={{ marginLeft: 5, fontSize: 10, color: 'var(--green)', fontFamily: 'var(--font-num)' }}>{vbRec.o35.toFixed(2)}↑</span>}
+          </button>
+          <button type="button" style={{ ...chip(isSets('under')), flex: 1, padding: '7px 0' }} onClick={() => choose({ kind: 'sets', ou: 'under' })}
+            title={vbDist ? `5세트 안 감 ${vbPct(1 - vbDist.p5)} · 본전 ${(1 / (1 - vbDist.p5)).toFixed(2)}` : undefined}>
+            4.5 세트 언더{vbRec && <span style={{ marginLeft: 5, fontSize: 10, color: 'var(--green)', fontFamily: 'var(--font-num)' }}>{vbRec.u45.toFixed(2)}↑</span>}
+          </button>
         </div>
-        <div style={label}>총득점 언오버 <span style={{ fontWeight: 400 }}>{vbPts ? `(정배 ${vbFav!.toFixed(2)} 기준 예상 기준점 ${vbPts.line} — 피나클엔 총득점 없음)` : '(배당 없음 — 기본 목록)'}</span></div>
+        {vbDist && <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>
+          정배 {vbFav!.toFixed(2)} ({vbBandLabel(vbFav!)}) 과거 5시즌 {vbDist.n}경기 — 3세트 {vbPct(vbDist.p3)} · 4세트 {vbPct(vbDist.p4)} · 5세트 {vbPct(vbDist.p5)} · 초록 = 이 배당 이상이면 갈 만함
+        </div>}
+        <div style={label}>총득점 언오버 <span style={{ fontWeight: 400 }}>{vbPts ? `(정배 ${vbFav!.toFixed(2)} 기준 예상 기준점 ${vbPts.line} — 피나클엔 총득점 없음 · 추천 = 배당 ${PTS_ASSUME} 가정 본전 이상)` : '(배당 없음 — 기본 목록)'}</span></div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          {ouLines.map(l => (
+          {ouLines.map(l => {
+            const po = vbDist && vbPtsSt ? ptsOverProb(vbDist, vbPtsSt, l) : null
+            const rp = po != null ? ptsPick(po) : null
+            const recSt = (on: boolean): React.CSSProperties => on ? { borderColor: 'var(--green)', color: 'var(--green)' } : {}
+            return (
             <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <span style={{ width: 52, flexShrink: 0, fontSize: 12, fontWeight: 700, fontFamily: 'var(--font-num)', textAlign: 'center', color: l === ouCenter ? 'var(--gold)' : undefined }}>{l}</span>
-              <button type="button" style={{ ...chip(isT(l, 'over')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'over' })}>오버</button>
-              <button type="button" style={{ ...chip(isT(l, 'under')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'under' })}>언더</button>
+              <button type="button" style={{ ...chip(isT(l, 'over')), ...(isT(l, 'over') ? {} : recSt(rp === 'over')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'over' })}>오버{rp === 'over' ? ' 추천' : ''}</button>
+              <button type="button" style={{ ...chip(isT(l, 'under')), ...(isT(l, 'under') ? {} : recSt(rp === 'under')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'under' })}>언더{rp === 'under' ? ' 추천' : ''}</button>
+              {po != null && <span title={`오버 ${vbPct(po)} · 언더 ${vbPct(1 - po)} (배당 ${PTS_ASSUME} 가정 본전 ${vbPct(1 / PTS_ASSUME)})`}
+                style={{ width: 58, flexShrink: 0, fontSize: 10, fontFamily: 'var(--font-num)', textAlign: 'right', color: rp ? 'var(--green)' : 'var(--text-muted)' }}>
+                {rp === 'under' ? `언 ${vbPct(1 - po)}` : `오 ${vbPct(po)}`}
+              </span>}
             </div>
-          ))}
+          )})}
         </div>
         <div style={label}>1세트 득점 언오버</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -915,6 +944,15 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
           <input ref={oddsRef} className="form-input" placeholder="배당 (185=1.85)" value={oddsRaw} inputMode="decimal"
             onChange={e => { const c = e.target.value.replace(/[^0-9.]/g, ''); setOddsRaw(/^\d{3}$/.test(c) ? (Number(c) / 100).toFixed(2) : c) }}
             onKeyDown={e => { if (e.key === 'Enter') submit() }} />
+          {(() => {
+            // 입력 배당 vs 추천 배당 (배구 세트 수 · 총득점)
+            if (!(odds > 0) || !pick) return null
+            const need = pick.kind === 'sets' && vbRec ? (pick.ou === 'over' ? vbRec.o35 : vbRec.u45)
+              : pick.kind === 'total' && volley && vbDist && vbPtsSt ? (() => { const po = ptsOverProb(vbDist, vbPtsSt, pick.line); return recOdds(pick.ou === 'over' ? po : 1 - po) })() : null
+            if (need == null) return null
+            const ok = odds >= need
+            return <div style={{ fontSize: 10, marginTop: 3, color: ok ? 'var(--green)' : 'var(--red)' }}>{ok ? '추천 배당 이상' : '추천 배당 미만'} (기준 {need.toFixed(2)})</div>
+          })()}
         </div>
         <div style={{ flex: 1 }}>
           <div style={{ ...label, marginTop: 0 }}>금액{isusd ? ' ($)' : ' (원)'}</div>
