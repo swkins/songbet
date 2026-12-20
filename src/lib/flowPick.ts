@@ -300,6 +300,14 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
       }
     }
   }
+  // 5순위 미세 신호가 정배 쪽이면 역배 플핸 (2026-12-20 사용자 요청 — 모의 flow_pick 5순위 정배 쪽 40건 38% −28.0% vs 역배 쪽 36건 50% −4.3%)
+  if (level === 5 && !flipped && fav && side === fav) {
+    notes.unshift(`처음 판단: ${sideTxt(side)} 5순위 배당 미세 신호 (정배 쪽)`)
+    notes.push('미세 신호가 정배 쪽 — 모의베팅 40건 38% → 역배 플핸으로')
+    side = fav === 'home' ? 'away' : 'home'; stars = 1
+    verdict = '5순위 미세 신호 정배 쪽 → 역배 플핸'
+    lower.length = 0
+  }
   if (level >= 1 && level <= 5 && recent) {
     const sg = side === 'home' ? 1 : -1
     const opp = r1([recHc, recMl].reduce((a, w) => a - (w ? sg * w.d : 0), 0))
