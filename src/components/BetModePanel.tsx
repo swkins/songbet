@@ -11,7 +11,7 @@ import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, recOdds, ptsStats, ptsOverProb, ptsPick, vbBandLabel, PTS_ASSUME, type PtsStats } from '../lib/volleySets'
 import { Arrow, trendColor } from './OddsHistory'
 import { HoverOddsFlow, snapRows, useSoccerFlow } from './HoverOddsFlow'
-import { detectLine, o25Pick, favWinPick, reversalPick, ouFadePick } from '../lib/flowSignal'
+import { detectLine, o25Pick, favWinPick, reversalPick, ouFadePick, favSteamPick } from '../lib/flowSignal'
 import { loadO25, loadPinAh, loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
 import { StakeSettingsButton, useStakeDefaults, stakeOf } from './StakeDefaults'
 
@@ -171,20 +171,28 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
       const r = reversalPick(o.hist, ah[g.id] ?? null)
       return r?.ok ? r : null
     })()
+    // 정배 쪽 돈 → 역배 주력 핸디 (2026-12-21 사용자 요청 — 롤링)
+    const fs = (() => {
+      const o = odds[g.id]
+      if (live || g.sport !== 'soccer' || !o) return null
+      const r = favSteamPick(o.hist, ah[g.id] ?? null)
+      return r?.ok ? r : null
+    })()
     const ouf = (() => {
       const x = !live && g.sport === 'soccer' ? o25[g.id] : null
       if (!x) return null
       const r = ouFadePick(x.open, x.now)
       return r.ok ? r : null
     })()
-    return { rec, favW, bHcap, bOu, vFlow, over, rev, ouf }
+    return { rec, favW, bHcap, bOu, vFlow, over, rev, fs, ouf }
   }
   // 추천이 있는 경기를 고르면 슬립에 그 옵션 하나를 미리 고른다 (2026-12-13 사용자 요청) — 여러 개면 승 → 핸디 → 언오버 순으로 하나만
   const recPreset = (g: Game): BetPreset | null => {
-    const { rec, favW, bHcap, bOu, vFlow, over, rev, ouf } = recOf(g)
+    const { rec, favW, bHcap, bOu, vFlow, over, rev, fs, ouf } = recOf(g)
     if (g.sport === 'soccer') {
       if (favW) return { side: favW.fav, opt: '승리', odds: null }
       if (rec) { const o = odds[g.id]; const favHome = (o?.home_odds ?? 0) <= (o?.away_odds ?? 0); return { side: favHome ? 'away' : 'home', opt: `${rec.line} H`, odds: null } }
+      if (fs?.side && fs.line) return { side: fs.side, opt: `${fs.line} H`, odds: null }
       if (rev?.side && rev.line) return { side: rev.side, opt: `${rev.line} H`, odds: null }
       if (over) return { side: 'home', opt: '2.5 오버', odds: null }
       if (ouf?.pick) return { side: 'home', opt: ouf.pick === 'over' ? '2.5 오버' : '2.5 언더', odds: null }
@@ -342,9 +350,9 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                   const tag = ds === today ? '오늘' : ds === tomorrow ? '내일' : ''
                   const mine = betsByGame.get(g.id), myBets = mine?.bets
                   const sel = gameId === g.id
-                  const { rec, favW, bHcap, bOu, vFlow, over, rev, ouf } = recOf(g)
+                  const { rec, favW, bHcap, bOu, vFlow, over, rev, fs, ouf } = recOf(g)
                   // 추천만 보기 (2026-12-11 사용자 요청): 추천 뱃지가 하나라도 붙은 경기만
-                  if (recOnly && !(rec || favW || bHcap || bOu || vFlow || over || rev || ouf)) return null
+                  if (recOnly && !(rec || favW || bHcap || bOu || vFlow || over || rev || fs || ouf)) return null
                   shown++
                   const header = ds !== prev ? (prev = ds, (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '6px 0 2px', fontSize: 11, fontWeight: 800,
@@ -376,6 +384,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                           {vFlow && <span title={`배구 배당 흐름 · ${vFlow.verdict} · ${vFlow.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {koName(vFlow.side === 'home' ? g.home.name : g.away.name)} {vFlow.option.replace(' 세트 핸디', '')} {'★'.repeat(vFlow.stars)}</span>}
                           {vFlow?.ou?.pick && <span title={`세트 수 언오버 흐름 · ${vFlow.ou.pick === 'over' ? '오버' : '언더'} 쪽 +${vFlow.ou.pp}%p (피나클 ${vFlow.ou.line}세트)`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>{vFlow.ou.betLine} 세트 {vFlow.ou.pick === 'over' ? '오버' : '언더'} {'★'.repeat(vFlow.ou.stars)}</span>}
                           {rev && <span title={`흐름 반전 역배 플핸 · ${rev.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>반전 {koName(rev.side === 'home' ? g.home.name : g.away.name)} +{rev.line}</span>}
+                          {fs && <span title={`정배 쪽 돈 → 역배 핸디 (롤링) · ${fs.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>역배 핸디 {koName(fs.side === 'home' ? g.home.name : g.away.name)} +{fs.line}</span>}
                           {ouf && <span title={`2.5 언오버 과한 흐름 반대 · ${ouf.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>2.5 {ouf.pick === 'over' ? '오버' : '언더'}</span>}
                           {over && <span title={`2.5 오버 흐름 · ${over.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>2.5 오버 {'★'.repeat(over.stars)}</span>}
                           {/* 진행중 베팅이 있는 경기 = '베팅함' 도장 (완료 처리하면 사라짐) */}

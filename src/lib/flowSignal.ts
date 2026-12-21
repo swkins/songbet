@@ -230,10 +230,37 @@ export function reversalPick(hist: PlusPoint[], main: MainAh | null): RevPick | 
   return { ok, side: rs, line, odds, why: `흐름 ${ko(ms)} 쪽 ${pp} → 최근 ${ko(rs)} 쪽으로 반전${ok ? '' : ` · ${ko(rs)} ${line} (마이너스 핸디) — 역배 쪽만 추천`}` }
 }
 
+// ─── 정배 쪽 돈 → 역배 주력 핸디 (2026-12-21 사용자 요청 — 롤링용, 모의베팅 fl_fade2_sx_dog를 추천으로) ───
+// 오픈(72시간 전) → 지금 승무패 흐름(마진 뺀 비례, (홈 변화 − 원정 변화)/2)이 한쪽으로 2%p 이상이면 반대쪽,
+// 그 반대쪽이 피나클 주력 핸디에서 플러스를 받는 쪽(역배)일 때만 → 그 플핸 (정배 쪽으로 몰린 돈의 반대). 역배 쪽으로 몰렸으면 추천 없음(정배 마핸은 과거·모의 모두 마이너스).
+// 근거: football-data 17개 리그 5시즌 (피나클 1~3일 전 → 마감, 주력 .5 핸디 실제 마감 배당) 2,920경기 +1.3% (시즌 +2.6·−3.1·−2.0·+4.8·+8.5),
+//   모의베팅(5시간 전, 피나클) 24시간 판 153건 59.5% +8.5% · 72시간 판 194건 60.8% +11.5% (전·후반 모두 +). 역배 플핸 룰(정배 배당 그대로·↑)과는 거의 안 겹침.
+export const FS_REC = true
+export const FS_MIN = 0.02
+export interface FavSteamPick { ok: boolean; side: Side | null; line: number | null; odds: number | null; dp: number; why: string }
+export function favSteamPick(hist: PlusPoint[], main: MainAh | null): FavSteamPick | null {
+  if (hist.length < 2) return null
+  const o = hist[0], n = hist[hist.length - 1]
+  const both = !!(o.d && n.d)
+  const P = (x: PlusPoint) => pr3(both ? x : { h: x.h, a: x.a })
+  const p0 = P(o), p1 = P(n)
+  const dp = ((p1.h - p0.h) - (p1.a - p0.a)) / 2
+  const ko = (s: Side) => (s === 'home' ? '홈' : '원정')
+  const pp = `${(Math.abs(dp) * 100).toFixed(1)}%p`
+  const ms: Side | null = dp >= FS_MIN ? 'home' : dp <= -FS_MIN ? 'away' : null
+  if (!ms) return { ok: false, side: null, line: null, odds: null, dp, why: `오픈 대비 흐름 ${pp} — 2%p 미만` }
+  const os: Side = ms === 'home' ? 'away' : 'home'
+  if (!main) return { ok: false, side: os, line: null, odds: null, dp, why: `${ko(ms)} 쪽으로 ${pp} 몰림 · 피나클 핸디 없음` }
+  const line = os === 'home' ? main.line : -main.line
+  const odds = os === 'home' ? main.h : main.a
+  const ok = FS_REC && line > 0
+  return { ok, side: os, line, odds, dp, why: ok ? `${ko(ms)}(정배) 쪽으로 ${pp} 몰림 → 반대 ${ko(os)} +${line} — 롤링` : `${ko(ms)} 쪽으로 ${pp} 몰림 · 반대쪽이 마이너스 핸디 — 역배 쪽만 추천` }
+}
+
 // ─── 2.5 언오버 과한 흐름 반대 (2026-12-20 사용자 요청 — 모의베팅 fl_t_excess_fade 추천으로) ───
 // 피나클 2.5 오버 확률(마진 뺀 비례, 오픈 72시간 전 → 지금)이 5%p 이상 움직이면 반대쪽: 오버 쪽 5%p↑ → 2.5 언더, 언더 쪽 5%p↑ → 2.5 오버.
 // 근거 11/28~12/19 모의베팅: 24시간 판 52건 63.5% 평균 2.14 +34.2% · 72시간 판 56건 57.1% +15.4% (표본 작음 — 역배 플핸 추천과 같은 경기에선 13~14건 −26~−46%).
-export const OUF_REC = true
+export const OUF_REC = false   // 2026-12-21 사용자 요청으로 끔 — 과거 5시즌(17개 리그 마감 배당) 오버 5%p↑ → 언더 −7.6%(1,073) · 언더 5%p↑ → 오버 −6.9%(1,252), 모의베팅 fl_t_excess_fade만 계속
 export const OUF_MIN = 0.05
 export interface OuFadePick { ok: boolean; pick: 'over' | 'under' | null; dp: number; odds: number | null; why: string }
 export function ouFadePick(open: { o: number; u: number }, now: { o: number; u: number }): OuFadePick {
