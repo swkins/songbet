@@ -347,11 +347,91 @@ function ouFlow(lines, startAt) {
   ].filter(Boolean).join(" · ");
   return { side, stars, betLine, now: last.line, start: first.line, move, dSame, dt, changes, overOdds: last.home_odds ?? null, underOdds: last.away_odds ?? null, why };
 }
+var NBA_PLUS_FROM = 7;
+var NBA_MINUS_TO = 3.5;
+function nbaSizeRule(f) {
+  if (!f) return null;
+  const raw = f.now;
+  if (raw == null || raw === 0) return { ...f, zone: "flow" };
+  const sz = Math.abs(raw);
+  if (sz > NBA_MINUS_TO && sz < NBA_PLUS_FROM) return { ...f, zone: "flow" };
+  const big = sz >= NBA_PLUS_FROM;
+  const homeFav = raw < 0;
+  const side = big ? homeFav ? "away" : "home" : homeFav ? "home" : "away";
+  const sideLine = side === "home" ? raw : -raw;
+  const betLine = halfLine(sideLine);
+  const agree = side === f.side;
+  const zoneTxt = big ? `정배 ${fmtL(-sz)} (7점 이상) → 역배 플핸` : `정배 ${fmtL(-sz)} (3.5 이하) → 정배 마핸`;
+  return {
+    ...f,
+    zone: big ? "big_plus" : "small_minus",
+    side,
+    betLine,
+    stars: agree ? 3 : 1,
+    verdict: `${big ? "역배 플핸" : "정배 마핸"} (구간 룰) · 흐름 ${agree ? "같은 쪽 ★3" : "반대 ★1"}`,
+    why: `${zoneTxt} · 흐름 추천: ${f.verdict}`
+  };
+}
+var fmtL = (x) => `${x > 0 ? "+" : ""}${x}`;
 
 // supabase/functions/flow-pick-mock/src/main.ts
 var LEAD_H = { NBA: 12, KBL: 4, WKBL: 4, CBA: 4 };
+var LEAD_HOURS = Array.from({ length: 15 }, (_, i) => i + 1);
+var LEAD_FROM = "2026-12-22";
+var leadKey = (h) => `nba_lead_${String(h).padStart(2, "0")}`;
 var sb = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
 var kst = (ms) => new Date(ms + 9 * 36e5).toISOString().slice(0, 10);
+var num = (r) => ({ ...r, line: r.line == null ? null : Number(r.line), home_odds: r.home_odds == null ? null : Number(r.home_odds), away_odds: r.away_odds == null ? null : Number(r.away_odds) });
+async function placeLeads(now) {
+  const { data: sch } = await sb.from("game_schedules").select("game_date, games").eq("sport", "basketball").eq("league", "NBA").gte("game_date", kst(now - 864e5));
+  const games = [];
+  for (const s of sch ?? []) for (const g of s.games ?? []) {
+    const st = Date.parse(g.start);
+    if (!st || st <= now || kst(st) < LEAD_FROM) continue;
+    games.push({ id: g.id, st, start: g.start, home: g.home?.name, away: g.away?.name, date: kst(st) });
+  }
+  const due = games.flatMap((g) => LEAD_HOURS.filter((h) => g.st - h * 36e5 <= now).map((h) => ({ g, h })));
+  if (!due.length) return 0;
+  const ids = [...new Set(due.map((d) => d.g.id))];
+  const { data: done } = await sb.from("mock_bets").select("game_id, strategy").eq("timing", "lead").in("game_id", ids);
+  const have = new Set((done ?? []).map((r) => `${r.game_id}|${r.strategy}`));
+  const todo = due.filter((d) => !have.has(`${d.g.id}|${leadKey(d.h)}`));
+  if (!todo.length) return 0;
+  const tids = [...new Set(todo.map((d) => d.g.id))];
+  const { data: L } = await sb.from("odds_lines").select("*").eq("source", "pinnacle").eq("market", "spread").in("game_id", tids).order("fetched_at").order("id");
+  const { data: M } = await sb.from("odds_snapshots").select("*").eq("source", "pinnacle").in("game_id", tids).order("fetched_at").order("id");
+  const rows = [];
+  for (const { g, h } of todo) {
+    const iso = new Date(g.st - h * 36e5).toISOString();
+    const lines = (L ?? []).filter((r) => r.game_id === g.id && r.fetched_at <= iso).map(num);
+    const odds = (M ?? []).filter((r) => r.game_id === g.id && r.fetched_at <= iso).map(num);
+    const f = nbaSizeRule(nbaFlow(lines, odds, g.start));
+    if (!f || f.betLine == null) continue;
+    const last = lines[lines.length - 1];
+    const hl = f.side === "home" ? f.betLine : -f.betLine;
+    const exact = last && last.line === hl;
+    rows.push({
+      sport: "basketball",
+      league: "NBA",
+      game_id: g.id,
+      game_date: g.date,
+      start_at: g.start,
+      home: g.home,
+      away: g.away,
+      timing: "lead",
+      strategy: leadKey(h),
+      market: "spread",
+      side: f.side,
+      line: hl,
+      odds: exact ? f.side === "home" ? last.home_odds : last.away_odds : 1.91,
+      placed_at: iso,
+      ctx: { lead_h: h, zone: f.zone, stars: f.stars, verdict: f.verdict, why: f.why, open: f.open, start: f.start, now: f.now, line_at: last?.fetched_at, odds_est: !exact }
+    });
+  }
+  if (!rows.length) return 0;
+  const { error } = await sb.from("mock_bets").upsert(rows, { onConflict: "game_id,timing,strategy", ignoreDuplicates: true });
+  return error ? `error: ${error.message}` : rows.length;
+}
 Deno.serve(async (req) => {
   let body = {};
   try {
@@ -370,13 +450,14 @@ Deno.serve(async (req) => {
     if (!body.from && st <= now) continue;
     games.push({ league: s.league, id: g.id, st, betT, start: g.start, home: g.home?.name, away: g.away?.name, date: kst(st) });
   }
-  if (!games.length) return Response.json({ placed: 0 });
+  const leadPlaced = await placeLeads(now);
+  if (!games.length) return Response.json({ placed: 0, lead: leadPlaced });
   const ids = games.map((g) => g.id);
   const { data: done } = await sb.from("mock_bets").select("game_id, strategy").in("strategy", ["flow_pick", "flow_pick_ou"]).in("game_id", ids);
   const have = new Set((done ?? []).filter((r) => r.strategy === "flow_pick").map((r) => r.game_id));
   const haveOu = new Set((done ?? []).filter((r) => r.strategy === "flow_pick_ou").map((r) => r.game_id));
   const todo = games.filter((g) => !have.has(g.id) || OU_FLOW_LEAGUES.includes(g.league) && !haveOu.has(g.id));
-  if (!todo.length) return Response.json({ placed: 0 });
+  if (!todo.length) return Response.json({ placed: 0, lead: leadPlaced });
   const tids = todo.map((g) => g.id);
   const all = async (q) => {
     const out = [];
@@ -445,5 +526,5 @@ Deno.serve(async (req) => {
     const { error } = await sb.from("mock_bets").upsert(rows, { onConflict: "game_id,timing,strategy", ignoreDuplicates: true });
     if (error) return Response.json({ error: error.message }, { status: 500 });
   }
-  return Response.json({ placed: rows.length, skipped: skipped.length });
+  return Response.json({ placed: rows.length, skipped: skipped.length, lead: leadPlaced });
 });

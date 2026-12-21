@@ -24,6 +24,7 @@ interface Group { id: string; title: string; desc: string }
 const GROUPS: Record<Sport, Group[]> = {
   soccer: [
     { id: 'rec', title: '지금 쓰는 추천 룰', desc: '분석 칸 추천과 같은 조건 — 역배 플핸 · 2.5 오버 · 롤링 정배 승' },
+    { id: 'lead', title: '베팅 시각 비교 (지금 룰 · 시작 1~24시간 전)', desc: '같은 룰을 매시간 하나씩 — 그 시각까지 받은 피나클 기록만 (2026-12-21~). 시간 순' },
     { id: 'plus', title: '역배 플핸 — 비교 · 구간', desc: '예전 룰과 역배·무 확률 변화 구간별' },
     { id: 'fav', title: '정배 승 — 비교 · 구간', desc: '정배 배당대 · 정배 확률 변화 구간별' },
     { id: 'o25', title: '2.5 오버 — 비교', desc: '' },
@@ -34,6 +35,7 @@ const GROUPS: Record<Sport, Group[]> = {
   ],
   basketball: [
     { id: 'pick', title: '배당 흐름 추천 (실제 픽)', desc: '분석 칸 추천을 그대로 — NBA 12시간 전 · 국내 4시간 전' },
+    { id: 'lead', title: 'NBA 베팅 시각 비교 (지금 룰 · 시작 1~15시간 전)', desc: '핸디 크기 구간 + 배당 흐름을 매시간 하나씩 — 그 시각까지 받은 피나클 기록만 (2026-12-22 경기~). 시간 순' },
     { id: 'gen', title: '흐름 공통 방법', desc: '시작 5시간 전 피나클 흐름으로' },
     { id: 'tier', title: '체급 높은 팀', desc: '예측 저장 시각 기준점' },
     { id: 'nba', title: 'NBA 예전 방법', desc: '21:45 (괄호 = 시작 30분 전 비교)' },
@@ -54,6 +56,7 @@ function groupOf(sport: Sport, key: string, timing: string): string {
     if (key.startsWith('kbl_')) return 'kbl'
     return key.startsWith('nx_') || /_rv$/.test(key) ? 'nbasub' : 'nba'
   }
+  if (key.startsWith('nba_lead_') || key.startsWith('soc_lead_')) return 'lead'
   if (key.includes('_sx_')) return 'sub'
   if (/_rv(_72)?$/.test(key)) return 'rv'
   if (sport === 'soccer') {
@@ -159,7 +162,7 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
   const td: React.CSSProperties = { padding: '6px 8px', borderBottom: '1px solid var(--border)', fontSize: 12, textAlign: 'right', fontFamily: 'var(--font-num)', whiteSpace: 'nowrap' }
 
   const groups = GROUPS[sport].map(g => ({ ...g, rows: rows.filter(r => r.group === g.id)
-    .sort((a, b) => (roi(b.p, b.n + b.pu) ?? -999) - (roi(a.p, a.n + a.pu) ?? -999) || a.sort - b.sort) })).filter(g => g.rows.length)
+    .sort((a, b) => g.id === 'lead' ? a.sort - b.sort : (roi(b.p, b.n + b.pu) ?? -999) - (roi(a.p, a.n + a.pu) ?? -999) || a.sort - b.sort) })).filter(g => g.rows.length)
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 200, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', padding: '40px 12px', overflowY: 'auto' }}>
