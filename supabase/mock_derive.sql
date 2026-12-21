@@ -20,6 +20,8 @@ insert into public.mock_derive (parent, sport, kind, dims) values
  ('fl_s_sg_fav_2_x','soccer','sub','{ha}'), ('fl_s_sg_fav_2_x_72','soccer','sub','{ha}'),
  ('fl_reversal','soccer','sub','{ha,df,sz}'), ('fl_reversal_72','soccer','sub','{ha,df,sz}'),
  ('fl_t_excess_fade','soccer','sub','{ou}'), ('fl_t_excess_fade_72','soccer','sub','{ou}'),
+ -- 2026-12-21: 강한 흐름 반대를 역배/정배 쪽으로 (정배 쪽 돈 → 역배 주력 핸디 = 롤링 후보, 과거 5시즌 마감 +1.3%)
+ ('fl_fade2','soccer','sub','{df}'), ('fl_fade2_72','soccer','sub','{df}'),
  -- 농구 세분화 (st = 추천 별 수)
  ('fl_t_follow','basketball','sub','{ou}'), ('fl_t_follow2','basketball','sub','{ou}'),
  ('fl_follow','basketball','sub','{ha,df}'), ('fl_follow2','basketball','sub','{ha,df}'),
