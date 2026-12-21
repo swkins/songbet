@@ -53,7 +53,7 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
   const sig = (v: number | undefined | null, s?: number) => (v == null ? '–' : `홈 ${v > 0 ? '+' : ''}${v}%p${s ? ` · ${s}번 연속` : ''}`)
   return (
     <div style={box}>
-      <Title sub={`${src} · ${sizeRule ? '구간 최우선(정배 7↑ 역배 플핸 — 9↑ 역배 백투백+800km↑ & 라인 안 커지면 정배 마핸 · 3.5↓ 정배 마핸 · 4.5~6.5 흐름) · ' : ''}${sub}${lim}`} />
+      <Title sub={`${src} · ${sizeRule ? '구간 최우선(정배 7↑ 역배 플핸 — 9↑ 역배 백투백+800km↑ & 라인 안 커지면 · 7~8.5 정배 쪽 3점↑ 커지면 정배 마핸 · 3.5↓ 정배 마핸 · 4.5~6.5 흐름) · ' : ''}${sub}${lim}`} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <StarTag s={r.stars} />
         <span style={{ fontSize: 16, fontWeight: 800 }}>

@@ -1,7 +1,7 @@
 -- NBA 크기 룰 피로 예외 (2026-12-21 사용자 요청, 근거 scripts/nba_bigline_fatigue.py — 화면 nbaSizeRule과 같은 계산):
 --  ① 역배 백투백 + 전날 800km↑ 이동 · 정배 백투백 아님 · 정배 9점↑ · 처음 받은 피나클 대비 정배 기준점이 안 커짐 → 정배 마핸 (zone 'tired_minus')
 --  ② 정배 백투백 · 역배 아님 · 정배 11점↑ → 역배 플핸 ★+1
---  보류(모의베팅만) nba_steam_minus: 역배 백투백 아님 · 정배 7~8.5 · 처음 받은 피나클 대비 정배 쪽으로 3점↑ → 정배 마핸
+--  ③ (2026-12-21 사용자 요청으로 추천에 넣음, zone 'steam_minus') · 모의베팅 nba_steam_minus도 계속: 역배 백투백 아님 · 정배 7~8.5 · 처음 받은 피나클 대비 정배 쪽으로 3점↑ → 정배 마핸
 -- 백투백 = 미국 동부 날짜로 전날 경기, 이동 = 직전 경기 홈 구장 → 오늘 홈 구장 (game_schedules — 7일만 남아서 그 전 경기는 피로 모름)
 
 create or replace function public.nba_fat(p_game_id text) returns jsonb
@@ -37,7 +37,7 @@ returns public.mock_bets language plpgsql stable security definer set search_pat
 declare
   r public.mock_bets := b;
   ol record; o0 record; raw numeric; sz numeric; ns text; nl numeric; no numeric; v numeric;
-  fat jsonb; fs text; ds text; fav_open numeric; tired boolean := false; fav_b2b boolean := false; st int;
+  fat jsonb; fs text; ds text; fav_open numeric; tired boolean := false; steam boolean := false; fav_b2b boolean := false; st int;
 begin
   select line, home_odds, away_odds into ol from public.odds_lines
    where game_id = b.game_id and market = 'spread' and source = 'pinnacle' and fetched_at <= b.placed_at
@@ -57,8 +57,9 @@ begin
   fat := public.nba_fat(b.game_id);
   if sz >= 9 and fat ? ds and fat ? fs and (fat->ds->>'b2b')::boolean and coalesce((fat->ds->>'km')::numeric, 0) >= 800
      and not (fat->fs->>'b2b')::boolean and fav_open >= sz then tired := true; end if;
+  if not tired and sz >= 7 and sz < 9 and fat ? ds and not (fat->ds->>'b2b')::boolean and fav_open <= sz - 3 then steam := true; end if;
   if sz >= 11 and fat ? ds and fat ? fs and (fat->fs->>'b2b')::boolean and not (fat->ds->>'b2b')::boolean then fav_b2b := true; end if;
-  if sz >= 7 and not tired then          -- 역배 플핸
+  if sz >= 7 and not tired and not steam then          -- 역배 플핸
     ns := case when raw > 0 then 'home' else 'away' end;
     nl := case when raw = trunc(raw) then raw + sign(raw) * 0.5 else raw end;
   else                                   -- 정배 마핸 (3.5 이하 · 피로 예외)
@@ -67,9 +68,9 @@ begin
   end if;
   no := case when nl = raw then (case when ns = 'home' then ol.home_odds else ol.away_odds end) end;
   if no is null then no := case when ns = b.side and nl = b.line then b.odds else 1.91 end; end if;
-  st := least(5, (case when tired then (case when ns = b.side then 3 else 2 end) when ns = b.side then 3 else 1 end) + (case when fav_b2b then 1 else 0 end));
+  st := least(5, (case when tired or steam then (case when ns = b.side then 3 else 2 end) when ns = b.side then 3 else 1 end) + (case when fav_b2b then 1 else 0 end));
   r.side := ns; r.line := nl; r.odds := no;
-  r.ctx := jsonb_build_object('zone', case when tired then 'tired_minus' when sz >= 7 then 'big_plus' else 'small_minus' end, 'raw', raw, 'open', o0.line,
+  r.ctx := jsonb_build_object('zone', case when tired then 'tired_minus' when steam then 'steam_minus' when sz >= 7 then 'big_plus' else 'small_minus' end, 'raw', raw, 'open', o0.line,
                       'flow_side', b.side, 'flow_line', b.line, 'stars', st, 'fat', fat, 'fav_b2b', fav_b2b);
   if b.result_home is not null then
     v := (b.result_home - b.result_away) + nl;

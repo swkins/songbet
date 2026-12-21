@@ -421,20 +421,22 @@ function nbaSizeRule(f, fat) {
   const favOpen = o == null ? null : homeFav ? -o : o;
   const dF = fat?.[dogSide] ?? null, fF = fat?.[favSide] ?? null;
   const tired = big && sz >= NBA_TIRED_FROM && !!dF?.b2b && (dF.km ?? 0) >= NBA_TIRED_KM && !!fF && !fF.b2b && favOpen != null && favOpen >= sz;
+  const steam = big && !tired && sz < NBA_TIRED_FROM && !!dF && !dF.b2b && favOpen != null && favOpen <= sz - 3;
   const favB2b = big && sz >= 11 && !!fF?.b2b && !!dF && !dF.b2b;
-  const side = big && !tired ? dogSide : favSide;
+  const minus = tired || steam;
+  const side = big && !minus ? dogSide : favSide;
   const sideLine = side === "home" ? raw : -raw;
   const betLine = halfLine(sideLine);
   const agree = side === f.side;
-  const stars = clampS((tired ? agree ? 3 : 2 : agree ? 3 : 1) + (favB2b ? 1 : 0));
-  const zoneTxt = tired ? `정배 ${fmtL(-sz)} · 역배 백투백 + 전날 ${dF.km}km 이동 · 오픈 ${fmtL(-favOpen)}에서 안 커짐 → 정배 마핸 (피로 예외)` : big ? `정배 ${fmtL(-sz)} (7점 이상) → 역배 플핸${favB2b ? " · 정배 백투백 ★+1" : ""}` : `정배 ${fmtL(-sz)} (3.5 이하) → 정배 마핸`;
+  const stars = clampS((minus ? agree ? 3 : 2 : agree ? 3 : 1) + (favB2b ? 1 : 0));
+  const zoneTxt = tired ? `정배 ${fmtL(-sz)} · 역배 백투백 + 전날 ${dF.km}km 이동 · 오픈 ${fmtL(-favOpen)}에서 안 커짐 → 정배 마핸 (피로 예외)` : steam ? `정배 ${fmtL(-sz)} · 처음 ${fmtL(-favOpen)}에서 정배 쪽으로 ${r1(sz - favOpen)}점 커짐 · 역배 백투백 아님 → 정배 마핸 (7~8.5 쏠림 예외)` : big ? `정배 ${fmtL(-sz)} (7점 이상) → 역배 플핸${favB2b ? " · 정배 백투백 ★+1" : ""}` : `정배 ${fmtL(-sz)} (3.5 이하) → 정배 마핸`;
   return {
     ...f,
-    zone: tired ? "tired_minus" : big ? "big_plus" : "small_minus",
+    zone: tired ? "tired_minus" : steam ? "steam_minus" : big ? "big_plus" : "small_minus",
     side,
     betLine,
     stars,
-    verdict: `${tired ? "정배 마핸 (피로 예외)" : big ? "역배 플핸" : "정배 마핸"} (구간 룰) · 흐름 ${agree ? "같은 쪽" : "반대"} ★${stars}`,
+    verdict: `${tired ? "정배 마핸 (피로 예외)" : steam ? "정배 마핸 (쏠림 예외)" : big ? "역배 플핸" : "정배 마핸"} (구간 룰) · 흐름 ${agree ? "같은 쪽" : "반대"} ★${stars}`,
     why: `${zoneTxt} · 흐름 추천: ${f.verdict}`
   };
 }
