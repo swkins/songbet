@@ -11,7 +11,7 @@ import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, recOdds, ptsStats, ptsOverProb, ptsPick, vbBandLabel, PTS_ASSUME, type PtsStats } from '../lib/volleySets'
 import { Arrow, trendColor } from './OddsHistory'
 import { HoverOddsFlow, snapRows, useSoccerFlow } from './HoverOddsFlow'
-import { detectLine, o25Pick, favWinPick, reversalPick, ouFadePick, favSteamPick } from '../lib/flowSignal'
+import { detectLine, o25Pick, favWinPick, fwSiteMin, FW_REC, FW_MIN, FW_MAX, reversalPick, ouFadePick, favSteamPick } from '../lib/flowSignal'
 import { loadO25, loadPinAh, loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
 import { StakeSettingsButton, useStakeDefaults, stakeOf } from './StakeDefaults'
 
@@ -593,6 +593,19 @@ function BetSlip({ game, sites, lastSiteId, options, numeric, registered, onBet,
           </div>
         </div>
       </div>
+
+      {FW_REC && game.sport === 'soccer' && optLabel === '승리' && pin?.ml && pick !== 'game' && (() => {
+        // 롤링 정배 승 (2026-12-21 사용자 요청): 피나클 정배 1.30~1.44면 사이트 최소 배당 = 피나클 × 0.96 (기대수익 −2%까지)
+        const me = pin.ml[pick].odds, other = pin.ml[pick === 'home' ? 'away' : 'home'].odds
+        if (!(me <= other && me >= FW_MIN && me < FW_MAX)) return null
+        const min = fwSiteMin(me), pass = odds > 0 ? odds >= min - 1e-9 : null
+        return (
+          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-secondary)' }} title="피나클 정배 배당 × 0.96 (최소 1.30) — 과거 5시즌 1.30~1.44 정배 적중률 기준 기대수익 −2%">
+            롤링 정배 승 · 피나클 {me.toFixed(2)} → 사이트 최소 배당 <b style={{ color: 'var(--gold)' }}>{min.toFixed(2)}</b>
+            {pass != null && <b style={{ marginLeft: 6, color: pass ? 'var(--green)' : 'var(--red)' }}>{pass ? '갈 만함' : '미달 — 패스'}</b>}
+          </div>
+        )
+      })()}
 
       {fairP && (() => {
         const ev = odds > 0 ? evOf(fairP.p, odds) : null
