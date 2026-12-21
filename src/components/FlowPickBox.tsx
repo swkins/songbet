@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { nbaFlow, nbaSizeRule, wkblRule, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
+import { nbaFlow, nbaSizeRule, type NbaFatPair, wkblRule, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, plusPick, o25Pick, favWinPick, reversalPick, ouFadePick, favSteamPick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
@@ -36,9 +36,9 @@ export function OuFlowLine({ lines, start }: { lines?: OddsLine[]; start?: strin
   )
 }
 
-export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean; sizeRule?: boolean }) {
+export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean; sizeRule?: boolean; fat?: NbaFatPair | null }) {
   // NBA = 구간 룰 최우선 (정배 7↑ 역배 플핸 · 3.5↓ 정배 마핸), 흐름은 보조 — 2026-12-20 사용자 요청
-  const r = sizeRule ? nbaSizeRule(nbaFlow(lines, odds, start)) : nbaFlow(lines, odds, start)
+  const r = sizeRule ? nbaSizeRule(nbaFlow(lines, odds, start), fat) : nbaFlow(lines, odds, start)
   if (!r) return <div style={box}><Title sub="라인 변경 → 같은 라인 배당 → 일반승 배당 → 라인 미세 → 배당 미세 → 황금 플핸" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div>{ou && <OuFlowLine lines={lines} start={start} />}</div>
   const nm = (s: 'home' | 'away') => (s === 'home' ? hName : aName)
   const sideTxt = `${nm(r.side)}${r.betLine != null ? ` ${fmtLine(r.betLine)}` : ''}`
@@ -46,13 +46,14 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule }: {
   const sub = [
     r.now != null ? `기준점 홈 ${r.open != null && r.open !== r.start ? `오픈 ${fmtLine(r.open)} · ` : ''}시작 ${fmtLine(r.start!)} → ${fmtLine(r.now)} (${r.changes}번 바뀜)` : '기준점 기록 없음',
     ml ? `일반승 ${ml.openH.toFixed(2)}/${ml.openA.toFixed(2)} → ${ml.nowH.toFixed(2)}/${ml.nowA.toFixed(2)}` : '일반승 기록 없음',
+    ...(sizeRule && fat ? [`피로 ${(['home', 'away'] as const).map(s => { const x = fat[s]; return `${nm(s)} ${x ? `${x.b2b ? '백투백' : '휴식'}${x.km ? ` ${x.km.toLocaleString()}km` : ''}` : '–'}` }).join(' / ')}`] : []),
   ].join(' · ')
   const src = [...(lines ?? []), ...(odds ?? [])].some(l => l.source === 'pinnacle') ? '피나클' : 'Action Network'
   const lim = r.stake ? ` · 한도 ${'$'}${r.stake.first.toLocaleString()}${r.stake.now !== r.stake.first ? ` → ${'$'}${r.stake.now.toLocaleString()}` : ''}` : ''
   const sig = (v: number | undefined | null, s?: number) => (v == null ? '–' : `홈 ${v > 0 ? '+' : ''}${v}%p${s ? ` · ${s}번 연속` : ''}`)
   return (
     <div style={box}>
-      <Title sub={`${src} · ${sizeRule ? '구간 최우선(정배 7↑ 역배 플핸 · 3.5↓ 정배 마핸 · 4.5~6.5 흐름) · ' : ''}${sub}${lim}`} />
+      <Title sub={`${src} · ${sizeRule ? '구간 최우선(정배 7↑ 역배 플핸 — 9↑ 역배 백투백+800km↑ & 라인 안 커지면 정배 마핸 · 3.5↓ 정배 마핸 · 4.5~6.5 흐름) · ' : ''}${sub}${lim}`} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <StarTag s={r.stars} />
         <span style={{ fontSize: 16, fontWeight: 800 }}>

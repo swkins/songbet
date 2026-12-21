@@ -101,6 +101,16 @@ export async function loadSchedules(sport?: string, from?: string): Promise<Sche
   return (data ?? []) as ScheduleRow[]
 }
 
+/** NBA 최근 일정 (백투백·이동 계산용, 4일 전부터 — 5분 캐시) */
+let nbaRecent: { at: number; p: Promise<ScheduleGame[]> } | null = null
+export function loadNbaRecent(): Promise<ScheduleGame[]> {
+  if (nbaRecent && Date.now() - nbaRecent.at < 300e3) return nbaRecent.p
+  const p = loadSchedules('basketball', dayjs().subtract(4, 'day').format('YYYY-MM-DD'))
+    .then(rs => rs.filter(r => r.league === 'NBA').flatMap(r => r.games ?? []))
+  nbaRecent = { at: Date.now(), p }
+  return p
+}
+
 /** 베팅추가용: 끝나지 않은 경기(경기 전·경기 중)만, 팀 이름은 등록 팀 이름으로 */
 export interface BetPickGame { id: string; sport: string; league: string; start: string; state: GameState; status?: string | null; home: string; away: string }
 export function upcomingForBet(rows: ScheduleRow[], registered: { league: string; name: string; sport?: string }[]): BetPickGame[] {

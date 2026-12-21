@@ -70,7 +70,7 @@ function groupOf(sport: Sport, key: string, timing: string): string {
   }
   if (sport === 'volleyball' && key.startsWith('vb_')) return 'vb'
   if (sport === 'basketball') {
-    if (key.startsWith('flow_pick') || key === 'wkbl_rule' || key === 'nba_size_rule') return 'pick'
+    if (key.startsWith('flow_pick') || key === 'wkbl_rule' || key === 'nba_size_rule' || key === 'nba_steam_minus') return 'pick'
     if (key === 'ov_tier') return 'tier'
     if (OLD.includes(timing)) return key.startsWith('kbl_') ? 'kbl' : 'nba'
   }

@@ -4,6 +4,50 @@
 // supabase/functions/flow-pick-mock/src/main.ts
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 
+// src/lib/fatigue.ts
+var NBA_ARENA = {
+  "Atlanta Hawks": [33.757, -84.396, 0],
+  "Boston Celtics": [42.366, -71.062, 0],
+  "Brooklyn Nets": [40.683, -73.976, 0],
+  "Charlotte Hornets": [35.225, -80.839, 0],
+  "Chicago Bulls": [41.881, -87.674, -1],
+  "Cleveland Cavaliers": [41.497, -81.688, 0],
+  "Dallas Mavericks": [32.79, -96.81, -1],
+  "Denver Nuggets": [39.749, -105.008, -2],
+  "Detroit Pistons": [42.341, -83.055, 0],
+  "Golden State Warriors": [37.768, -122.388, -3],
+  "Houston Rockets": [29.751, -95.362, -1],
+  "Indiana Pacers": [39.764, -86.155, 0],
+  "LA Clippers": [33.945, -118.343, -3],
+  "Los Angeles Lakers": [34.043, -118.267, -3],
+  "Memphis Grizzlies": [35.138, -90.051, -1],
+  "Miami Heat": [25.781, -80.188, 0],
+  "Milwaukee Bucks": [43.045, -87.917, -1],
+  "Minnesota Timberwolves": [44.979, -93.276, -1],
+  "New Orleans Pelicans": [29.949, -90.082, -1],
+  "New York Knicks": [40.751, -73.993, 0],
+  "Oklahoma City Thunder": [35.463, -97.515, -1],
+  "Orlando Magic": [28.539, -81.384, 0],
+  "Philadelphia 76ers": [39.901, -75.172, 0],
+  "Phoenix Suns": [33.446, -112.071, -2],
+  "Portland Trail Blazers": [45.532, -122.667, -3],
+  "Sacramento Kings": [38.58, -121.5, -3],
+  "San Antonio Spurs": [29.427, -98.438, -1],
+  "Toronto Raptors": [43.643, -79.379, 0],
+  "Utah Jazz": [40.768, -111.901, -2],
+  "Washington Wizards": [38.898, -77.021, 0]
+};
+function km(a, b) {
+  const R = 6371, rad = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * rad, dLon = (b[1] - a[1]) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function nbaArenaKm(a, b) {
+  const x = NBA_ARENA[a], y = NBA_ARENA[b];
+  return x && y ? Math.round(km(x, y)) : null;
+}
+
 // src/lib/flowPick.ts
 var LINE_MIN = 1;
 var SAME_MIN = 1.5;
@@ -347,9 +391,24 @@ function ouFlow(lines, startAt) {
   ].filter(Boolean).join(" · ");
   return { side, stars, betLine, now: last.line, start: first.line, move, dSame, dt, changes, overOdds: last.home_odds ?? null, underOdds: last.away_odds ?? null, why };
 }
+var etDay = (iso) => new Date(Date.parse(iso) - 5 * 36e5).toISOString().slice(0, 10);
+function nbaFatigue(games, id) {
+  const g = games.find((x) => x.id === id);
+  if (!g) return null;
+  const t0 = Date.parse(g.start), day = etDay(g.start), host = g.home.name ?? "";
+  const one = (team) => {
+    const prev = games.filter((x) => x.id !== id && Date.parse(x.start) < t0 && (x.home.name === team || x.away.name === team)).sort((a, b) => Date.parse(b.start) - Date.parse(a.start))[0];
+    if (!prev) return null;
+    const gap = Math.round((Date.parse(day) - Date.parse(etDay(prev.start))) / 864e5);
+    return { b2b: gap === 1, km: nbaArenaKm(prev.home.name ?? "", host), prev: prev.start };
+  };
+  return { home: g.home.name ? one(g.home.name) : null, away: g.away.name ? one(g.away.name) : null };
+}
 var NBA_PLUS_FROM = 7;
 var NBA_MINUS_TO = 3.5;
-function nbaSizeRule(f) {
+var NBA_TIRED_FROM = 9;
+var NBA_TIRED_KM = 800;
+function nbaSizeRule(f, fat) {
   if (!f) return null;
   const raw = f.now;
   if (raw == null || raw === 0) return { ...f, zone: "flow" };
@@ -357,18 +416,25 @@ function nbaSizeRule(f) {
   if (sz > NBA_MINUS_TO && sz < NBA_PLUS_FROM) return { ...f, zone: "flow" };
   const big = sz >= NBA_PLUS_FROM;
   const homeFav = raw < 0;
-  const side = big ? homeFav ? "away" : "home" : homeFav ? "home" : "away";
+  const favSide = homeFav ? "home" : "away", dogSide = homeFav ? "away" : "home";
+  const o = f.open ?? f.start;
+  const favOpen = o == null ? null : homeFav ? -o : o;
+  const dF = fat?.[dogSide] ?? null, fF = fat?.[favSide] ?? null;
+  const tired = big && sz >= NBA_TIRED_FROM && !!dF?.b2b && (dF.km ?? 0) >= NBA_TIRED_KM && !!fF && !fF.b2b && favOpen != null && favOpen >= sz;
+  const favB2b = big && sz >= 11 && !!fF?.b2b && !!dF && !dF.b2b;
+  const side = big && !tired ? dogSide : favSide;
   const sideLine = side === "home" ? raw : -raw;
   const betLine = halfLine(sideLine);
   const agree = side === f.side;
-  const zoneTxt = big ? `정배 ${fmtL(-sz)} (7점 이상) → 역배 플핸` : `정배 ${fmtL(-sz)} (3.5 이하) → 정배 마핸`;
+  const stars = clampS((tired ? agree ? 3 : 2 : agree ? 3 : 1) + (favB2b ? 1 : 0));
+  const zoneTxt = tired ? `정배 ${fmtL(-sz)} · 역배 백투백 + 전날 ${dF.km}km 이동 · 오픈 ${fmtL(-favOpen)}에서 안 커짐 → 정배 마핸 (피로 예외)` : big ? `정배 ${fmtL(-sz)} (7점 이상) → 역배 플핸${favB2b ? " · 정배 백투백 ★+1" : ""}` : `정배 ${fmtL(-sz)} (3.5 이하) → 정배 마핸`;
   return {
     ...f,
-    zone: big ? "big_plus" : "small_minus",
+    zone: tired ? "tired_minus" : big ? "big_plus" : "small_minus",
     side,
     betLine,
-    stars: agree ? 3 : 1,
-    verdict: `${big ? "역배 플핸" : "정배 마핸"} (구간 룰) · 흐름 ${agree ? "같은 쪽 ★3" : "반대 ★1"}`,
+    stars,
+    verdict: `${tired ? "정배 마핸 (피로 예외)" : big ? "역배 플핸" : "정배 마핸"} (구간 룰) · 흐름 ${agree ? "같은 쪽" : "반대"} ★${stars}`,
     why: `${zoneTxt} · 흐름 추천: ${f.verdict}`
   };
 }
@@ -383,9 +449,10 @@ var sb = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVI
 var kst = (ms) => new Date(ms + 9 * 36e5).toISOString().slice(0, 10);
 var num = (r) => ({ ...r, line: r.line == null ? null : Number(r.line), home_odds: r.home_odds == null ? null : Number(r.home_odds), away_odds: r.away_odds == null ? null : Number(r.away_odds) });
 async function placeLeads(now) {
-  const { data: sch } = await sb.from("game_schedules").select("game_date, games").eq("sport", "basketball").eq("league", "NBA").gte("game_date", kst(now - 864e5));
-  const games = [];
+  const { data: sch } = await sb.from("game_schedules").select("game_date, games").eq("sport", "basketball").eq("league", "NBA").gte("game_date", kst(now - 4 * 864e5));
+  const games = [], all = [];
   for (const s of sch ?? []) for (const g of s.games ?? []) {
+    all.push(g);
     const st = Date.parse(g.start);
     if (!st || st <= now || kst(st) < LEAD_FROM) continue;
     games.push({ id: g.id, st, start: g.start, home: g.home?.name, away: g.away?.name, date: kst(st) });
@@ -405,7 +472,7 @@ async function placeLeads(now) {
     const iso = new Date(g.st - h * 36e5).toISOString();
     const lines = (L ?? []).filter((r) => r.game_id === g.id && r.fetched_at <= iso).map(num);
     const odds = (M ?? []).filter((r) => r.game_id === g.id && r.fetched_at <= iso).map(num);
-    const f = nbaSizeRule(nbaFlow(lines, odds, g.start));
+    const f = nbaSizeRule(nbaFlow(lines, odds, g.start), nbaFatigue(all, g.id));
     if (!f || f.betLine == null) continue;
     const last = lines[lines.length - 1];
     const hl = f.side === "home" ? f.betLine : -f.betLine;

@@ -23,6 +23,11 @@ function km(a: [number, number, number], b: [number, number, number]): number {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLon / 2) ** 2
   return 2 * R * Math.asin(Math.sqrt(h))
 }
+/** NBA 두 구장 사이 거리 (km, 팀 영어 이름) — 모르는 팀이면 null */
+export function nbaArenaKm(a: string, b: string): number | null {
+  const x = NBA_ARENA[a], y = NBA_ARENA[b]
+  return x && y ? Math.round(km(x, y)) : null
+}
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000)
 
 export interface PastGame { game_date: string; is_home: boolean | null; opp: string | null; game_id?: string; team_min?: number | null; team_score?: number | null; opp_score?: number | null }

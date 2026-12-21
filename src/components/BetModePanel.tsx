@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import dayjs from 'dayjs'
-import { loadSchedules, gameState, resolveTeamName, koName, leagueLabel, sortLeagues, type ScheduleRow, type ScheduleGame } from '../lib/gameSchedule'
+import { loadSchedules, loadNbaRecent, gameState, resolveTeamName, koName, leagueLabel, sortLeagues, type ScheduleRow, type ScheduleGame } from '../lib/gameSchedule'
 import { applyNumericTemplate } from '../lib/betOptions'
 import type { Site, Bet } from '../types'
 import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, loadPinLines, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
-import { nbaFlow, nbaSizeRule, ouFlow, volleyFlow, wkblRule, OU_FLOW_LEAGUES } from '../lib/flowPick'
+import { nbaFlow, nbaSizeRule, nbaFatigue, ouFlow, volleyFlow, wkblRule, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, recOdds, ptsStats, ptsOverProb, ptsPick, vbBandLabel, PTS_ASSUME, type PtsStats } from '../lib/volleySets'
 import { Arrow, trendColor } from './OddsHistory'
@@ -116,6 +116,9 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   // 농구·배구 배당 흐름 추천 (2026-12-10 사용자 요청 — 분석 칸 NbaFlowBox·VolleyFlowBox와 같은 계산, 피나클만): 핸디·승은 늘 한쪽, 언오버는 흐름 있을 때만 · 5분마다 다시
   const FLOW_BASKET = ['NBA', 'KBL', 'WKBL']
   const [bLines, setBLines] = useState<Record<string, OddsLine[]>>({})
+  // NBA 백투백·이동 (크기 룰 피로 예외용, 2026-12-21) — 최근 4일 일정
+  const [nbaRec, setNbaRec] = useState<ScheduleGame[]>([])
+  useEffect(() => { let off = false; const f = () => loadNbaRecent().then(x => { if (!off) setNbaRec(x) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [])
   const basketIds = useMemo(() => games.filter(g => ((g.sport === 'basketball' && FLOW_BASKET.includes(g.league)) || g.sport === 'volleyball') && gameState(g) === 'pre').map(g => g.id).join(','), [games]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!basketIds) { setBLines({}); return }
@@ -154,7 +157,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
     const wk = bFlow && g.league === 'WKBL' ? wkblRule(bLines[g.id], pinOdds, g.start) : null
     const bHcap: { side: 'home' | 'away'; betLine: number | null; stars: number; verdict: string; why: string; win?: boolean } | null =
       wk ?? (bFlow && g.league !== 'WKBL'
-        ? (g.league === 'NBA' ? nbaSizeRule(nbaFlow(bLines[g.id], pinOdds, g.start)) : nbaFlow(bLines[g.id], pinOdds, g.start))  // NBA = 구간 룰 최우선
+        ? (g.league === 'NBA' ? nbaSizeRule(nbaFlow(bLines[g.id], pinOdds, g.start), nbaFatigue(nbaRec, g.id)) : nbaFlow(bLines[g.id], pinOdds, g.start))  // NBA = 구간 룰 최우선
         : null)
     const bOu = bFlow && OU_FLOW_LEAGUES.includes(g.league) ? ouFlow(bLines[g.id], g.start) : null
     const vFlow = !live && g.sport === 'volleyball' && bLines[g.id] ? volleyFlow(bLines[g.id], (oddsRaw[g.id] ?? []).filter(x => x.source === 'pinnacle'), g.start) : null

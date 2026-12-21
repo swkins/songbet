@@ -5,7 +5,7 @@
 // 언오버 흐름 따라가기 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA): 같은 시점 ouFlow → strategy 'flow_pick_ou' (market total, 총점 2.5~4.5점 이동일 때만 — 2026-12-10, 그 밖은 안 걸음).
 // 묶기: node supabase/functions/flow-pick-mock/build.mjs → index.ts
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
-import { nbaFlow, nbaSizeRule, ouFlow, OU_FLOW_LEAGUES } from '../../../../src/lib/flowPick'
+import { nbaFlow, nbaSizeRule, nbaFatigue, ouFlow, OU_FLOW_LEAGUES } from '../../../../src/lib/flowPick'
 
 const LEAD_H: Record<string, number> = { NBA: 12, KBL: 4, WKBL: 4, CBA: 4 }
 // NBA 베팅 시각 비교 (2026-12-21 사용자 요청 — 지금 룰(nbaSizeRule: 핸디 크기 구간 + 배당 흐름)로 시작 1~15시간 전 매시간 하나씩):
@@ -20,9 +20,10 @@ const num = (r: any) => ({ ...r, line: r.line == null ? null : Number(r.line), h
 
 // NBA 시작 n시간 전 베팅 (시작 전 경기만, 그 시각이 지난 칸만 — 10분마다 돌아서 실제 기록은 그 시각 기준으로 자름)
 async function placeLeads(now: number): Promise<number | string> {
-  const { data: sch } = await sb.from('game_schedules').select('game_date, games').eq('sport', 'basketball').eq('league', 'NBA').gte('game_date', kst(now - 86400e3))
-  const games: any[] = []
+  const { data: sch } = await sb.from('game_schedules').select('game_date, games').eq('sport', 'basketball').eq('league', 'NBA').gte('game_date', kst(now - 4 * 86400e3))
+  const games: any[] = [], all: any[] = []                                  // all = 백투백·이동 계산용 최근 일정 (크기 룰 피로 예외)
   for (const s of sch ?? []) for (const g of s.games ?? []) {
+    all.push(g)
     const st = Date.parse(g.start); if (!st || st <= now || kst(st) < LEAD_FROM) continue
     games.push({ id: g.id, st, start: g.start, home: g.home?.name, away: g.away?.name, date: kst(st) })
   }
@@ -41,7 +42,7 @@ async function placeLeads(now: number): Promise<number | string> {
     const iso = new Date(g.st - h * 3600e3).toISOString()
     const lines = (L ?? []).filter((r: any) => r.game_id === g.id && r.fetched_at <= iso).map(num)
     const odds = (M ?? []).filter((r: any) => r.game_id === g.id && r.fetched_at <= iso).map(num)
-    const f = nbaSizeRule(nbaFlow(lines, odds, g.start))
+    const f = nbaSizeRule(nbaFlow(lines, odds, g.start), nbaFatigue(all, g.id))
     if (!f || f.betLine == null) continue                                  // 그 시각 피나클 기준점 없음 — 그 칸은 안 검
     const last = lines[lines.length - 1]
     const hl = f.side === 'home' ? f.betLine : -f.betLine                  // 홈 기준
