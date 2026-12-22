@@ -141,6 +141,26 @@ export function plusPick(hist: PlusPoint[]): PlusPick | null {
   return { line, fav, dog, favOpen, favNow, dogOpen, dogNow, dogUp, drawUp, dogSig, drawSig, recFav, rule, ok: pass, stars, why }
 }
 
+// ─── 역배 플핸 사이트 최소 배당 (2026-12-22 사용자 요청 — 경기를 빼지 않고, 적중률이 낮은 만큼 받아야 할 배당을 올린다) ───
+// 적중률 = a + x·정배 확률 + z·2.5 오버 확률 (둘 다 피나클 지금 배당에서 마진 뺀 비례 확률), 최소 배당 = 0.98 / 적중률 (기대수익 −2%까지), 최소 1.30.
+// football-data 17개 리그 5시즌 피나클 마감 선형회귀 — +0.5 18,090경기 · +1.5 6,267 · +2.5 2,522. 앞 3시즌으로 맞춰 뒤 2시즌 예측 → 실제: 56.0 → 56.5 · 64.7 → 66.4 · 67.9 → 70.4%.
+// 오버 배당이 낮을수록(골이 많을수록) +1.5·+2.5 적중률이 떨어진다. +0.5는 거의 영향 없음(승무패에 이미 반영) — 오버 배당이 없어도 계산.
+// 맞춘 구간(plusLineFor)과 다른 핸디(예: 정배 1.90에 +1.5)는 값이 없다.
+const PLUS_FIT: Record<string, [number, number, number]> = { '0.5': [0.9920, -0.9782, -0.0105], '1.5': [1.4176, -0.9279, -0.3902], '2.5': [1.4691, -0.7672, -0.3133] }
+export const PLUS_LOSS = 0.02, PLUS_SITE_MIN = 1.3
+export interface PlusMin { p: number; min: number; even: number }   // 적중률 · 사이트 최소 배당 · 본전 배당
+export function plusSiteMin(line: number | null | undefined, now: PlusPoint | null | undefined, ou: { o: number; u: number } | null | undefined): PlusMin | null {
+  if (!line || !now || !(now.h > 1) || !(now.a > 1) || !now.d || !(now.d > 1)) return null
+  const fav = Math.min(now.h, now.a)
+  if (plusLineFor(fav, Math.max(now.h, now.a)) !== line) return null
+  const hasOu = !!ou && ou.o > 1 && ou.u > 1
+  if (!hasOu && line !== 0.5) return null
+  const x = (1 / fav) / (1 / now.h + 1 / now.d + 1 / now.a), z = hasOu ? (1 / ou!.o) / (1 / ou!.o + 1 / ou!.u) : 0.5
+  const [a, bx, bz] = PLUS_FIT[String(line)]
+  const p = a + bx * x + bz * z, up = (v: number) => Math.ceil(v * 100 - 1e-9) / 100
+  return { p, min: Math.max(PLUS_SITE_MIN, up((1 - PLUS_LOSS) / p)), even: up(1 / p) }
+}
+
 // ─── 일정 '필터' (2026-12-06 사용자 요청) — 역배 플핸 추천과 같은 기준 (`plusPick`, 2026-12-10 확률 필터 포함). 축구만.
 export function detectLine(hist: PlusPoint[]): { line: 0.5 | 1.5 | 2.5; stars: number } | null {
   const r = plusPick(hist)

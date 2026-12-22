@@ -3,7 +3,7 @@ import dayjs from 'dayjs'
 import { loadSchedules, gameState, leagueLabel, koName } from '../lib/gameSchedule'
 import { loadPinFair, type PinFair } from '../lib/fairOdds'
 import { plusPick, type PlusPick } from '../lib/flowSignal'
-import { PlusLineOdds } from './FlowPickBox'
+import { PlusLineOdds, PlusMinTag } from './FlowPickBox'
 import type { RulebookBet } from './SoccerRulebook'
 
 // ─── 역배 플핸 추천 목록 (2026-12-05 사용자 룰) ─────────────────────────────
@@ -64,7 +64,7 @@ export default function SoccerPlusList({ onGoBet }: { onGoBet?: (t: RulebookBet)
                   <td style={cell}>{x.home} vs {x.away}</td>
                   <td style={cell}>
                     <b style={{ color: 'var(--green)', fontSize: 13 }}>{nm(x, x.r!.dog)} +{x.r!.line} <span style={{ color: 'var(--gold)' }}>{'★'.repeat(x.r!.stars)}</span></b>
-                    <div><PlusLineOdds f={x.f} side={x.r!.dog} line={x.r!.line!} /></div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'baseline' }}><PlusMinTag f={x.f} line={x.r!.line!} /><PlusLineOdds f={x.f} side={x.r!.dog} line={x.r!.line!} /></div>
                   </td>
                   <td style={{ ...cell, fontSize: 11 }}>{flow(x)}</td>
                   <td style={{ ...cell, textAlign: 'right' }}>

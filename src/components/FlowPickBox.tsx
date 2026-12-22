@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { nbaFlow, nbaV4, type NbaFatPair, wkblRule, kblFlow, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
-import { soccerSignal, plusPick, o25Pick, favWinPick, reversalPick, ouFadePick, favSteamPick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
+import { soccerSignal, plusPick, plusSiteMin, o25Pick, favWinPick, reversalPick, ouFadePick, favSteamPick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
 import { loadVbOv, vbOvRule, VB_OV_GAP, VB_FAV_MIN, type VbOv } from '../lib/vbRule'
 
@@ -242,6 +242,16 @@ export function PlusLineOdds({ f, side, line }: { f?: PinFair | null; side: 'hom
   const sp = f?.spread[String(side === 'home' ? line : -line)]?.[side]
   return sp ? <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'var(--font-num)' }}>피나클 +{line} {sp.open && sp.open !== sp.odds ? `${sp.open.toFixed(2)} → ` : ''}{sp.odds.toFixed(2)}</span> : null
 }
+/** 피나클 지금 배당으로 그 역배 플핸의 사이트 최소 배당 */
+export function plusMinOf(f: PinFair | null | undefined, line: number | null | undefined) {
+  const t = f?.total['2.5']
+  return f ? plusSiteMin(line, f.history[f.history.length - 1], t ? { o: t.over.odds, u: t.under.odds } : null) : null
+}
+export function PlusMinTag({ f, line }: { f?: PinFair | null; line: number }) {
+  const m = plusMinOf(f, line)
+  return m ? <span title={`정배 배당·2.5 오버 배당으로 본 과거 적중률 ${(m.p * 100).toFixed(1)}% · 본전 ${m.even.toFixed(2)} · 최소 = 기대수익 −2%까지`}
+    style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold)', fontFamily: 'var(--font-num)', whiteSpace: 'nowrap' }}>사이트 {m.min.toFixed(2)}↑</span> : null
+}
 export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: string }) {
   const [pin, setPin] = useState<PinFair | null | undefined>(undefined)
   useEffect(() => {
@@ -262,6 +272,7 @@ export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: 
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
           {r.ok ? <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--green)' }}>추천 · {nm(r.dog)} +{r.line} <StarTag s={r.stars as Stars} /></span>
             : <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>해당 없음{r.line ? ` (구간 +${r.line})` : ''}</span>}
+          {r.ok && r.line && <PlusMinTag f={pin} line={r.line} />}
           {r.ok && r.line && <PlusLineOdds f={pin} side={r.dog} line={r.line} />}
           <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{r.why}</span>
         </div>

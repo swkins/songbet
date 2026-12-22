@@ -13,7 +13,7 @@ import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, recOdds, ptsShift, ptsOverProb, ptsPick, ptsBounds, PTS_ASSUME } from '../lib/volleySets'
 import { Arrow, trendColor } from './OddsHistory'
 import { HoverOddsFlow, snapRows, useSoccerFlow } from './HoverOddsFlow'
-import { detectLine, o25Pick, favWinPick, fwSiteMin, FW_REC, FW_MIN, FW_MAX, reversalPick, ouFadePick, favSteamPick } from '../lib/flowSignal'
+import { detectLine, plusSiteMin, type PlusPoint, o25Pick, favWinPick, fwSiteMin, FW_REC, FW_MIN, FW_MAX, reversalPick, ouFadePick, favSteamPick } from '../lib/flowSignal'
 import { loadO25, loadPinAh, loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
 import { StakeSettingsButton, useStakeDefaults, stakeOf } from './StakeDefaults'
 
@@ -151,7 +151,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
       const r = detectLine(o.hist)
       if (r == null || o.home_odds == null || o.away_odds == null) return null
       const favHome = o.home_odds <= o.away_odds
-      return { line: r.line, stars: r.stars, dogName: koName(favHome ? g.away.name : g.home.name) }
+      return { line: r.line, stars: r.stars, min: plusSiteMin(r.line, o.hist[o.hist.length - 1], o25[g.id]?.now), dogName: koName(favHome ? g.away.name : g.home.name) }
     })()
     const favW = (() => {
       const o = odds[g.id]
@@ -393,7 +393,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                           ...(sel ? { borderColor: 'var(--cyan)', background: 'var(--cyan-bg)', boxShadow: 'inset 0 0 0 1px var(--cyan)', color: 'var(--text-primary)' } : {}) }}>
                         <span style={{ fontSize: 10, fontWeight: 700, color: live ? 'var(--gold)' : 'var(--text-muted)', fontFamily: 'var(--font-num)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0, rowGap: 2, paddingRight: 10 }}>
                           <span>{live ? '● 경기중' : d.format('HH:mm')}{!league && <span style={{ fontWeight: 600, fontFamily: 'var(--font-body)', marginLeft: 6 }}>{leagueLabel(g.league)}</span>}</span>
-                          {rec && <span title={`정배 배당 안 떨어짐 · 역배 배당 안 오름 (오픈 대비) → ${rec.dogName} +${rec.line}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {rec.dogName} +{rec.line} {'★'.repeat(rec.stars)}</span>}
+                          {rec && <span title={`정배 배당 안 떨어짐 · 역배 배당 안 오름 (오픈 대비) → ${rec.dogName} +${rec.line}${rec.min ? ` · 과거 적중 ${(rec.min.p * 100).toFixed(1)}% · 사이트 배당 ${rec.min.min.toFixed(2)} 이상이면 감 (본전 ${rec.min.even.toFixed(2)})` : ''}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {rec.dogName} +{rec.line} {'★'.repeat(rec.stars)}{rec.min ? ` · ${rec.min.min.toFixed(2)}↑` : ''}</span>}
                           {favW && <span title={`롤링 정배 승 · ${favW.why} · 사이트 배당 ${fwSiteMin(favW.favNow).toFixed(2)} 이상이면 감`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--cyan, #38bdf8)', color: 'var(--cyan, #38bdf8)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>정배 승 {'★'.repeat(favW.stars)} · {fwSiteMin(favW.favNow).toFixed(2)}↑</span>}
                           {bHcap && <span title={`핸디 배당 흐름 · ${bHcap.verdict} · ${bHcap.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>{bHcap.wait ? '박빙 · 오버롤 대기' : <>추천 {koName(bHcap.side === 'home' ? g.home.name : g.away.name)}{bHcap.win ? ' 승' : bHcap.betLine != null ? ` ${bHcap.betLine > 0 ? '+' : ''}${bHcap.betLine}` : ''} {'★'.repeat(bHcap.stars)}{bHcap.ovGap != null ? ` · 차 ${bHcap.ovGap}` : ''}</>}</span>}
                           {bOu && <span title={`언오버 흐름 따라가기 · ${bOu.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>{bOu.side === 'over' ? '오버' : '언더'} {bOu.betLine} {'★'.repeat(bOu.stars)}</span>}
@@ -455,7 +455,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
             {addSite && renderAddForm ? renderAddForm(addSite, () => setAddSiteId(null))
               : !game ? <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: 6 }}>경기를 고르면 여기서 베팅합니다</div>
               : game.sport === 'basketball' || game.sport === 'volleyball' || game.sport === 'soccer'
-                ? <BasketSlip key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId} registered={teamsBySport[game.sport] ?? []} onBet={onBet} />
+                ? <BasketSlip soc={game.sport === 'soccer' ? { now: odds[game.id]?.hist.slice(-1)[0], ou: o25[game.id]?.now } : undefined} key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId} registered={teamsBySport[game.sport] ?? []} onBet={onBet} />
                 : <BetSlip key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId}
                   options={betOptionsBySport[game.sport] ?? []} numeric={numericBetOptionsBySport[game.sport] ?? []}
                   registered={teamsBySport[game.sport] ?? []} onBet={onBet} />}
@@ -728,7 +728,8 @@ function pickKey(p: BPick | null, sport: string, favSide: 'home' | 'away'): stri
 
 const vbPct = (p: number) => `${Math.round(p * 100)}%`
 
-function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
+function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc }: {
+  soc?: { now?: PlusPoint; ou?: { o: number; u: number } }   // 축구 피나클 지금 승무패·2.5 언오버 (사이트 최소 배당용)
   game: Game; sites: Site[]; lastSiteId?: string | null; registered: { league: string; name: string }[]; preset?: BetPreset
   onBet: (site: Site, sport: string, content: string, odds: number, stake: number, isLive: boolean, league: string) => Promise<boolean>
 }) {
@@ -797,6 +798,15 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
   const vbDist = vbFav && ml ? setCountProb(vbWomen, ml.home, ml.away) : null
   const rng = (a: number, b: number) => (a === b ? `${a}` : `${a}~${b}`)
   const vbBd = vbDist && vbShift != null ? ptsBounds(vbWomen, vbDist, vbShift) : null
+  // 축구 사이트 최소 배당: 역배 플핸 (2026-12-22 사용자 요청 — plusSiteMin) · 롤링 정배 승 (2026-12-21 — fwSiteMin)
+  const socMin = (p: BPick | null): number | null => {
+    const n = soc?.now
+    if (!soccer || !p || !n) return null
+    const favS = n.h <= n.a ? 'home' : 'away', fav = Math.min(n.h, n.a)
+    if (p.kind === 'hcap' && p.side !== favS) return plusSiteMin(p.line, n, soc?.ou)?.min ?? null
+    if (p.kind === 'win' && FW_REC && p.side === favS && fav >= FW_MIN && fav < FW_MAX) return fwSiteMin(fav)
+    return null
+  }
   const vbRec = vbDist ? { o35: recOdds(1 - vbDist.p3), u45: recOdds(1 - vbDist.p5) } : null
   const favSide: 'home' | 'away' = est ? (est.favHome ? 'home' : 'away') : 'home'
 
@@ -1003,6 +1013,10 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
             onChange={e => { const c = e.target.value.replace(/[^0-9.]/g, ''); setOddsRaw(/^\d{3}$/.test(c) ? (Number(c) / 100).toFixed(2) : c) }}
             onKeyDown={e => { if (e.key === 'Enter') submit() }} />
           {(() => {
+            const sm = socMin(pick)
+            if (sm != null) return <div style={{ fontSize: 11, marginTop: 3, color: 'var(--text-secondary)' }}>
+              사이트 최소 배당 <b style={{ color: 'var(--gold)' }}>{sm.toFixed(2)}</b>
+              {odds > 0 && <b style={{ marginLeft: 6, color: odds >= sm - 1e-9 ? 'var(--green)' : 'var(--red)' }}>{odds >= sm - 1e-9 ? '갈 만함' : '미달 — 패스'}</b>}</div>
             // 입력 배당 vs 추천 배당 (배구 세트 수 · 총득점)
             if (!(odds > 0) || !pick) return null
             if (pick.kind === 'total' && volley && vbDist && vbShift != null) {
