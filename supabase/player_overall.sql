@@ -103,3 +103,15 @@ begin
   return new;
 end $$;
 create trigger kovo_fill_team_name before insert or update on public.kovo_player_snapshots for each row execute function public.kovo_fill_team_name();
+
+-- KBL·WKBL 최근 6경기(팀 기준, 팀이 7경기 이상일 때만) 합 — 체급에서 최근 6경기를 3배로 (2026-12-22 사용자 요청, 배구와 같게)
+create or replace view public.v_player_recent6 with (security_invoker = on) as
+with tg as (
+  select league, season, team, game_id, row_number() over w as rn, count(*) over (partition by league, season, team) as n
+  from public.v_team_games where league in ('KBL', 'WKBL') window w as (partition by league, season, team order by game_date desc, game_id desc)
+)
+select g.league, g.season, g.player_id, count(*)::int as n6, round(sum(g.minutes), 1) as min6, round(sum(g.gmsc), 2) as gmsc6
+from public.v_player_games g join tg on tg.league = g.league and tg.season = g.season and tg.team = g.team and tg.game_id = g.game_id
+where tg.rn <= 6 and tg.n > 6 and g.minutes > 0
+group by 1, 2, 3;
+grant select on public.v_player_recent6 to anon, authenticated, service_role;
