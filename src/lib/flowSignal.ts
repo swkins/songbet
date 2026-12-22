@@ -161,12 +161,6 @@ export function plusSiteMin(line: number | null | undefined, now: PlusPoint | nu
   return { p, min: Math.max(PLUS_SITE_MIN, up((1 - PLUS_LOSS) / p)), even: up(1 / p) }
 }
 
-// ─── 일정 '필터' (2026-12-06 사용자 요청) — 역배 플핸 추천과 같은 기준 (`plusPick`, 2026-12-10 확률 필터 포함). 축구만.
-export function detectLine(hist: PlusPoint[]): { line: 0.5 | 1.5 | 2.5; stars: number } | null {
-  const r = plusPick(hist)
-  return r?.ok && r.line ? { line: r.line, stars: r.stars } : null
-}
-
 // ─── 롤링 정배 승 (2026-12-10 사용자 요청 — 롤링용) ───
 // 지금 정배(홈·원정 중 낮은 배당) 1.30~1.44 & 정배 승무패 확률(마진 뺀 비례) 오픈 대비 0~5%p ↑ → 정배 승 ★, 2~4%p ★★
 // 근거 football-data 17개 리그 5시즌 (피나클 1~3일 전 → 마감, 마감 배당, 1.30~1.44): 0~5%p 928건 +2.7% (5시즌 모두 +, 사이트 −0.03이면 +0.5%)
@@ -283,6 +277,21 @@ export function favSteamPick(hist: PlusPoint[], main: MainAh | null): FavSteamPi
   const odds = os === 'home' ? main.h : main.a
   const ok = FS_REC && line > 0
   return { ok, side: os, line, odds, dp, why: ok ? `${ko(ms)}(정배) 쪽으로 ${pp} 몰림 → 반대 ${ko(os)} +${line} — 롤링` : `${ko(ms)} 쪽으로 ${pp} 몰림 · 반대쪽이 마이너스 핸디 — 역배 쪽만 추천` }
+}
+
+// ─── 역배 플핸 추천 하나로 (2026-12-22 사용자 요청 — '역배 플핸'·'역배 핸디' 두 개라 헷갈림) ───
+// 뜨는 조건 = ① plusPick(정배 그대로·↑ & 역배 그대로·↓ → 정배 구간 핸디) 또는 ② favSteamPick(정배 쪽으로 2%p↑ 몰림 → 피나클 주력 핸디), 둘 다면 ① 하나.
+// 별점은 화면에서 뺐다 — 갈지 말지는 사이트 최소 배당(plusSiteMin)으로. 모의베팅은 두 방법 따로 계속.
+export interface DogPick { side: Side; line: number; min: PlusMin | null; from: 'plus' | 'steam'; why: string }
+export function dogPick(hist: PlusPoint[], main: MainAh | null | undefined, ou: { o: number; u: number } | null | undefined): DogPick | null {
+  const now = hist[hist.length - 1], a = plusPick(hist)
+  if (a?.ok && a.line) return { side: a.dog, line: a.line, min: plusSiteMin(a.line, now, ou), from: 'plus', why: `역배 쪽 흐름 · ${a.why}` }
+  const b = favSteamPick(hist, main ?? null)
+  if (b?.ok && b.side && b.line) return { side: b.side, line: b.line, min: plusSiteMin(b.line, now, ou), from: 'steam', why: `정배 쪽 쏠림 반대 · ${b.why}` }
+  return null
+}
+export function dogTip(d: DogPick, team: string): string {
+  return `${team} +${d.line} · ${d.why}${d.min ? ` · 과거 적중 ${(d.min.p * 100).toFixed(1)}% · 사이트 배당 ${d.min.min.toFixed(2)} 이상이면 감 (본전 ${d.min.even.toFixed(2)})` : ''}`
 }
 
 // ─── 2.5 언오버 과한 흐름 반대 (2026-12-20 사용자 요청 — 모의베팅 fl_t_excess_fade 추천으로) ───

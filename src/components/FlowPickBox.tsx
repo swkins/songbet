@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { nbaFlow, nbaV4, type NbaFatPair, wkblRule, kblFlow, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
-import { soccerSignal, plusPick, plusSiteMin, o25Pick, favWinPick, reversalPick, ouFadePick, favSteamPick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
+import { soccerSignal, plusPick, plusSiteMin, dogPick, o25Pick, favWinPick, reversalPick, ouFadePick, favSteamPick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
 import { loadVbOv, vbOvRule, VB_OV_GAP, VB_FAV_MIN, type VbOv } from '../lib/vbRule'
 
@@ -260,21 +260,23 @@ export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: 
     return () => { off = true }
   }, [gameId])
   if (pin === undefined) return null
-  const r = pin ? plusPick(pin.history) : null
+  const t = pin?.total['2.5']
+  const d = pin ? dogPick(pin.history, mainAhOf(pin), t ? { o: t.over.odds, u: t.under.odds } : null) : null
+  const no = pin ? [plusPick(pin.history)?.why, favSteamPick(pin.history, mainAhOf(pin))?.why].filter(Boolean).join(' · ') : ''
   const nm = (s: 'home' | 'away') => (s === 'home' ? H : A)
   return (
     <div style={{ ...box, marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 800 }}>역배 플핸 추천</span>
-        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 정배 그대로·↑ & 역배 그대로·↓ · +0.5 정배 1.80↑ · +1.5 정배 1.40~1.79 · +2.5 정배 1.10~1.39 · 역배 0.5%p↑·무 1%p↑ 둘 다 ★★★ · 하나 ★★ · 없음 ★ · 최근 정배 쪽 ★−1</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 역배 쪽 흐름(정배 그대로·↑ & 역배 그대로·↓) 또는 정배 쪽 2%p↑ 쏠림의 반대 · 사이트 최소 배당 이상일 때만</span>
       </div>
-      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다.</div> : (
+      {!pin?.history.length ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다.</div> : (
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-          {r.ok ? <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--green)' }}>추천 · {nm(r.dog)} +{r.line} <StarTag s={r.stars as Stars} /></span>
-            : <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>해당 없음{r.line ? ` (구간 +${r.line})` : ''}</span>}
-          {r.ok && r.line && <PlusMinTag f={pin} line={r.line} />}
-          {r.ok && r.line && <PlusLineOdds f={pin} side={r.dog} line={r.line} />}
-          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{r.why}</span>
+          {d ? <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--green)' }}>추천 · {nm(d.side)} +{d.line}</span>
+            : <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>해당 없음</span>}
+          {d && <PlusMinTag f={pin} line={d.line} />}
+          {d && <PlusLineOdds f={pin} side={d.side} line={d.line} />}
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{d ? d.why : no}</span>
         </div>
       )}
     </div>
@@ -346,8 +348,6 @@ export function SoccerRevOuBox({ gameId, H, A }: { gameId: string; H: string; A:
   }, [gameId])
   if (pin === undefined) return null
   const rv = pin ? reversalPick(pin.history, mainAhOf(pin)) : null
-  const fs = pin ? favSteamPick(pin.history, mainAhOf(pin)) : null
-  const fsMin = fs?.ok ? plusMinOf(pin, fs.line) : null   // 구간에 맞는 핸디일 때만
   const t = pin?.lineHist['total|2.5']
   const ou = t?.length ? ouFadePick({ o: t[0].a, u: t[0].b }, { o: t[t.length - 1].a, u: t[t.length - 1].b }) : null
   const row = (name: string, ok: boolean, label: string, why: string) => (
@@ -361,11 +361,10 @@ export function SoccerRevOuBox({ gameId, H, A }: { gameId: string; H: string; A:
   return (
     <div style={{ ...box, marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 13, fontWeight: 800 }}>정배 쪽 돈 → 역배 핸디{REV_REC ? ' · 흐름 반전' : ''}{OUF_REC ? ' · 언오버 과한 흐름' : ''}</span>
-        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 정배 쪽으로 2%p↑ 몰리면 반대쪽 주력 핸디(플러스일 때만, 롤링){REV_REC ? ' · 흐름 0.5%p↑인데 최근 움직임 반대 → 최근 쪽 주력 핸디(플러스일 때만)' : ''}{OUF_REC ? ' · 2.5 오버 확률 5%p↑ 움직이면 반대쪽' : ''}</span>
+        <span style={{ fontSize: 13, fontWeight: 800 }}>{[REV_REC && '흐름 반전', OUF_REC && '언오버 과한 흐름'].filter(Boolean).join(' · ')}</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금{REV_REC ? ' · 흐름 0.5%p↑인데 최근 움직임 반대 → 최근 쪽 주력 핸디(플러스일 때만)' : ''}{OUF_REC ? ' · 2.5 오버 확률 5%p↑ 움직이면 반대쪽' : ''}</span>
       </div>
       {!pin ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다.</div> : <>
-        {row('역배 핸디', !!fs?.ok, fs?.ok && fs.side ? `${fs.side === 'home' ? H : A} +${fs.line}${fs.odds ? ` (피나클 ${fs.odds.toFixed(2)})` : ''}${fsMin ? ` · 사이트 ${fsMin.min.toFixed(2)}↑` : ''}` : '', fs?.why ?? '배당 변동 없음')}
         {REV_REC && row('흐름 반전', !!rv?.ok, rv?.ok && rv.side ? `${rv.side === 'home' ? H : A} +${rv.line}${rv.odds ? ` (피나클 ${rv.odds.toFixed(2)})` : ''}` : '', rv?.why ?? '배당 변동 없음')}
         {OUF_REC && row('2.5 언오버', !!ou?.ok, ou?.ok ? `2.5 ${ou.pick === 'over' ? '오버' : '언더'}${ou.odds ? ` (피나클 ${ou.odds.toFixed(2)})` : ''}` : '', ou?.why ?? '피나클 2.5 언오버 기록 없음')}
       </>}

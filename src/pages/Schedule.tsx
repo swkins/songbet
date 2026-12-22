@@ -4,7 +4,7 @@ import UpdateStatus from '../components/UpdateStatus'
 import LolRanking from '../components/LolRanking'
 import SoccerRulebook from '../components/SoccerRulebook'
 import SoccerPlusList from '../components/SoccerPlusList'
-import { detectLine, plusSiteMin, o25Pick, o25SiteMin, favWinPick, reversalPick, ouFadePick, favSteamPick } from '../lib/flowSignal'
+import { dogPick, dogTip, o25Pick, o25SiteMin, favWinPick, reversalPick, ouFadePick } from '../lib/flowSignal'
 import { loadO25, loadPinAh } from '../lib/fairOdds'
 import B2bTag from '../components/B2bTag'
 import { ouFlow, OU_FLOW_LEAGUES, nbaFatigue } from '../lib/flowPick'
@@ -130,11 +130,8 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
   const muted: React.CSSProperties = { color: 'var(--text-muted)', fontSize: 13 }
 
   // 경기 전만 목록에, 시작했거나 끝난 경기는 '지난 경기'로 (사용자 요청) — 지난 하루치만
-  const detectOf = (g: Item) => {
-    if (g.sport !== 'soccer') return null
-    const hist = plusHist(odds[g.id]), r = detectLine(hist)
-    return r && { ...r, min: plusSiteMin(r.line, hist[hist.length - 1], o25[g.id]?.now) }
-  }
+  // 역배 플핸 (역배 쪽 흐름 + 정배 쪽 쏠림 반대를 하나로, 2026-12-22 사용자 요청)
+  const dogOf = (g: Item) => (g.sport === 'soccer' ? dogPick(plusHist(odds[g.id]), ah[g.id], o25[g.id]?.now) : null)
   const favOf = (g: Item) => {
     if (g.sport !== 'soccer') return null
     const r = favWinPick(plusHist(odds[g.id]))
@@ -153,19 +150,13 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     const r = reversalPick(plusHist(odds[g.id]), ah[g.id] ?? null)
     return r?.ok ? r : null
   }
-  // 정배 쪽 돈 → 역배 주력 핸디 (2026-12-21 사용자 요청 — 롤링)
-  const fsOf = (g: Item) => {
-    if (g.sport !== 'soccer') return null
-    const hist = plusHist(odds[g.id]), r = favSteamPick(hist, ah[g.id] ?? null)
-    return r?.ok ? { ...r, min: plusSiteMin(r.line, hist[hist.length - 1], o25[g.id]?.now) } : null
-  }
   const oufOf = (g: Item) => {
     if (g.sport !== 'soccer') return null
     const x = o25[g.id]; if (!x) return null
     const r = ouFadePick(x.open, x.now)
     return r.ok ? r : null
   }
-  const upcoming = items.filter(g => gameState(g, now) === 'pre' && (!detect || detectOf(g) != null || overOf(g) != null || ouOf(g) != null || favOf(g) != null || revOf(g) != null || fsOf(g) != null || oufOf(g) != null))
+  const upcoming = items.filter(g => gameState(g, now) === 'pre' && (!detect || dogOf(g) != null || overOf(g) != null || ouOf(g) != null || favOf(g) != null || revOf(g) != null || oufOf(g) != null))
   const past = items.filter(g => gameState(g, now) !== 'pre' && Date.parse(g.start) >= now - 24 * 3600000)
   let prevDate = ''
   const card = (g: Item) => {
@@ -205,11 +196,10 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
               <span style={{ fontWeight: 700, color: st === 'ended' ? 'var(--text-muted)' : 'var(--gold)' }}>{dayjs(g.start).format('HH:mm')}</span>
               <span style={{ color: 'var(--text-muted)' }}>{g.league}</span>
               {tr?.last.draw_odds != null && <span style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-num)' }}>무 {tr.last.draw_odds.toFixed(2)}</span>}
-              {st === 'pre' && detectOf(g) != null && <span title={`역배 플핸 ${'★'.repeat(detectOf(g)!.stars)}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700, whiteSpace: 'nowrap' }}>역배 +{detectOf(g)!.line} {'★'.repeat(detectOf(g)!.stars)}{detectOf(g)!.min ? ` · ${detectOf(g)!.min!.min.toFixed(2)}↑` : ''}</span>}
+              {st === 'pre' && (() => { const r = dogOf(g); return r && <span title={dogTip(r, koName(r.side === 'home' ? g.home.name : g.away.name))} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700, whiteSpace: 'nowrap' }}>역배 +{r.line}{r.min ? ` · ${r.min.min.toFixed(2)}↑` : ''}</span> })()}
               {st === 'pre' && (() => { const o = ouOf(g); return o && <span title={`언오버 흐름 따라가기 · ${o.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>추천 {o.side === 'over' ? '오버' : '언더'} {o.betLine} {'★'.repeat(o.stars)}</span> })()}
               {st === 'pre' && (() => { const f = favOf(g); return f && <span title={`롤링 정배 승 · ${f.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--cyan, #38bdf8)', color: 'var(--cyan, #38bdf8)', fontWeight: 700, whiteSpace: 'nowrap' }}>정배 승 {'★'.repeat(f.stars)}</span> })()}
               {st === 'pre' && (() => { const r = revOf(g); return r && <span title={`흐름 반전 · ${r.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700, whiteSpace: 'nowrap' }}>반전 {koName(r.side === 'home' ? g.home.name : g.away.name)} +{r.line}</span> })()}
-              {st === 'pre' && (() => { const r = fsOf(g); return r && <span title={`정배 쪽 돈 → 역배 핸디 (롤링) · ${r.why}${r.min ? ` · 과거 적중 ${(r.min.p * 100).toFixed(1)}% · 사이트 배당 ${r.min.min.toFixed(2)} 이상이면 감` : ''}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700, whiteSpace: 'nowrap' }}>역배 핸디 {koName(r.side === 'home' ? g.home.name : g.away.name)} +{r.line}{r.min ? ` · ${r.min.min.toFixed(2)}↑` : ''}</span> })()}
               {st === 'pre' && (() => { const o = oufOf(g); return o && <span title={`2.5 언오버 과한 흐름 반대 · ${o.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>2.5 {o.pick === 'over' ? '오버' : '언더'}</span> })()}
               {st === 'pre' && (() => { const o = overOf(g); return o && <span title={o.why} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>2.5 오버 {'★'.repeat(o.stars)} · {o25SiteMin(o.overNow).toFixed(2)}↑</span> })()}
               {st === 'ended' && <span style={{ marginLeft: 'auto', padding: '0 6px', borderRadius: 8, border: '1px solid var(--border)', color: 'var(--text-muted)' }}>종료</span>}
