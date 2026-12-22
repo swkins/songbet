@@ -8,6 +8,8 @@ insert into public.mock_strategies (key, label, market, source, note, sort) valu
  ('nba_cl_v3', '[박빙] v3 — 정배 마핸 (비교)', 'spread', 'pinnacle', '기준점 3.5 이하 경기만 v3', 646),
  ('nba_cl_flow', '[박빙] 역배 쪽 1점↑ → 역배 승', 'spread', 'pinnacle', '2011-21 737건 47.4% +4.1%', 647),
  ('nba_cl_ov', '[박빙] 오버롤 높은 팀 승', 'spread', 'pinnacle', '박빙 경기 전부, 결장 반영 오버롤', 648),
+ ('nba_cl_ov2', '[박빙] 오버롤 차 2점 이상 → 높은 팀 승', 'spread', 'pinnacle', '2026-12-23 경기부터 새로 기록 (소급 없음)', 648),
+ ('nba_cl_ov0', '[박빙] 오버롤 차 2점 미만 → 높은 팀 승', 'spread', 'pinnacle', '2026-12-23 경기부터 새로 기록 (소급 없음)', 648),
  ('nba_cl_drop', '[박빙] 라인 그대로 · 배당 떨어진 쪽 승 (비교)', 'spread', 'pinnacle', '일반승 배당(없으면 핸디 배당) 처음 대비 조금이라도 하락', 649)
 on conflict (key) do update set label = excluded.label, note = excluded.note, sort = excluded.sort;
 update public.mock_strategies set label = 'NBA v3 · v2 + 백투백' where key = 'nba_v3';
@@ -48,13 +50,15 @@ begin
       if m0.home_odds is not null then mv := (1/m1.home_odds)/(1/m1.home_odds + 1/m1.away_odds) - (1/m0.home_odds)/(1/m0.home_odds + 1/m0.away_odds);
       else mv := (1/l1.home_odds)/(1/l1.home_odds + 1/l1.away_odds) - (1/l0.home_odds)/(1/l0.home_odds + 1/l0.away_odds); end if;
     end if;
-    foreach k in array array['nba_cl_v3', 'nba_cl_flow', 'nba_cl_ov', 'nba_cl_drop', 'nba_cl_v4', 'nba_v4'] loop
+    foreach k in array array['nba_cl_v3', 'nba_cl_flow', 'nba_cl_ov', 'nba_cl_ov2', 'nba_cl_ov0', 'nba_cl_drop', 'nba_cl_v4', 'nba_v4'] loop
       if k = 'nba_cl_v3' then
         r := v3; r.strategy := k;
       else
         sd := case k when 'nba_cl_flow' then case when todog >= 1 then ds end
                      when 'nba_cl_drop' then case when mv > 0.0005 then 'home' when mv < -0.0005 then 'away' end
                      when 'nba_cl_ov' then case when ov > 0 then 'home' when ov < 0 then 'away' end
+                     when 'nba_cl_ov2' then case when b.game_date >= '2026-12-23' and abs(round(ov, 1)) >= 2 then case when ov > 0 then 'home' else 'away' end end
+                     when 'nba_cl_ov0' then case when b.game_date >= '2026-12-23' and abs(round(ov, 1)) < 2 then case when ov > 0 then 'home' when ov < 0 then 'away' end end
                      else case when todog >= 1 then ds when ov > 0 then 'home' when ov < 0 then 'away' else fs end end;
         if sd is null then continue; end if;
         z := case when k in ('nba_v4', 'nba_cl_v4') then case when todog >= 1 then 'close_flow' else 'close_ov' end else k end;

@@ -637,7 +637,8 @@ export function nbaSizeRule(f: NbaFlow | null, fat?: NbaFatPair | null, ver: 2 |
 //  배당만 떨어진 쪽(라인 그대로)은 33건 36% −32%라 안 쓴다 (모의베팅 nba_cl_drop으로 비교). DB 같은 계산 `supabase/nba_v4.sql`
 export const NBA_CLOSE_MOVE = 1
 export const NBA_CLOSE_DOG_ODDS = 2.2
-export type NbaPick = NbaFlow & { zone: string; win: boolean; wait: boolean }
+export type NbaPick = NbaFlow & { zone: string; win: boolean; wait: boolean; ovGap?: number }   // ovGap = 오버롤 차 (박빙 오버롤 추천만)
+export const NBA_OV_GAP = 2   // 오버롤 차 2점↑/미만 — 표시·모의베팅(nba_cl_ov2·nba_cl_ov0)만, 추천은 그대로
 export function nbaV4(f: NbaFlow | null, fat?: NbaFatPair | null, ov?: number | null): NbaPick | null {
   const r = nbaSizeRule(f, fat)
   if (!f || !r) return null
@@ -658,7 +659,8 @@ export function nbaV4(f: NbaFlow | null, fat?: NbaFatPair | null, ov?: number | 
   const mvTxt = toDog < 0 ? `기준점 정배 쪽 ${-toDog}점` : toDog > 0 ? `기준점 역배 쪽 ${toDog}점(1점 미만)` : '기준점 그대로'
   if (ov == null) return { ...base, zone: 'close_wait', side: favSide, stars: 1, wait: true, verdict: '오버롤 저장 전 — 매일 20:50쯤 나옴', why: `${head} · ${mvTxt} → 오버롤 높은 팀 승` }
   const side = ov === 0 ? favSide : ov > 0 ? 'home' : 'away'
-  return { ...base, zone: 'close_ov', side, stars: 1, verdict: `오버롤 높은 팀 승${at(side)} (박빙 · 소액)`,
-    why: `${head} · ${mvTxt} → 오버롤 차 ${Math.abs(r1(ov))} (결장 반영)${raw === 0 ? '' : side === favSide ? ' · 정배' : ' · 역배'}` }
+  const ovGap = Math.abs(r1(ov))
+  return { ...base, zone: 'close_ov', side, stars: 1, ovGap, verdict: `오버롤 높은 팀 승${at(side)} (박빙 · 소액) · 오버롤 차 ${ovGap}${ovGap < NBA_OV_GAP ? ' (2점 미만)' : ''}`,
+    why: `${head} · ${mvTxt} → 오버롤 차 ${ovGap} (결장 반영)${raw === 0 ? '' : side === favSide ? ' · 정배' : ' · 역배'}` }
 }
 const fmtL = (x: number) => `${x > 0 ? '+' : ''}${x}`
