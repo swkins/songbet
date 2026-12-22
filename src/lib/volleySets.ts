@@ -1,26 +1,42 @@
-// 배구 세트 수·총득점 추천 기준 (2026-12-20 사용자 요청)
-//  - 세트 수 확률 = 과거 V리그 5시즌(krMenGames·krWomenGames, BetExplorer 평균 배당)을 정배 배당 구간으로 나눈 실제 비율
+// 배구 세트 수·총득점 추천 기준 (2026-12-20 사용자 요청, 2026-12-22 고침)
+//  - 세트 수 확률 = 과거 V리그 5시즌(krMenGames·krWomenGames) 전체 배당대로 맞춘 곡선 (남녀 따로, 3세트·5세트 로지스틱, x = 마진 뺀 정배 확률의 logit)
+//    예전 배당 구간별 비율은 표본이 작아 튀었다 (남자 1.75↑ 88경기 3세트 22.7% vs 바로 아래 구간 37.8%)
 //  - 추천 배당(갈 만한 배당) = 본전(1/p)보다 3% 높게, 0.05 단위 올림, 최소 1.30
-//  - 총득점 = 위 세트 수 확률 × 이번 시즌 세트 수별 총득점 분포(vb_set_scores, 정규분포로 근사)
+//  - 총득점 = 세트 수 확률 × 과거 5시즌 세트 수별 실제 총득점 분포(vbTotalHist) + 이번 시즌 득점 차이(적은 경기 수만큼 줄여서)
+//    예전엔 이번 시즌 44경기 정규 근사만 써서 남자 189.5를 오버 55%로 봤다 (실제 5시즌 189.5 오버 35.6%)
+//  DB 모의베팅 vb_place_rule(supabase/vb_rule_mock_v2.sql)과 같은 계산 — 바꾸면 같이 바꾼다.
 import { KRMEN_GAMES } from '../data/krMenGames'
 import { KRWOMEN_GAMES } from '../data/krWomenGames'
-
-export const VB_BANDS = [1.25, 1.50, 1.75]   // 1.25 미만 · 1.25~1.49 · 1.50~1.74 · 1.75↑
-export function vbBand(fav: number): number { return VB_BANDS.filter(b => fav >= b).length }
-export function vbBandLabel(fav: number): string {
-  return ['1.25 미만', '1.25~1.49', '1.50~1.74', '1.75↑'][vbBand(fav)]
-}
+import { VB_TOTAL_HIST_M, VB_TOTAL_HIST_W } from '../data/vbTotalHist'
 
 export interface SetDist { p3: number; p4: number; p5: number; n: number }
-const cache: Record<string, SetDist> = {}
-export function setCountProb(women: boolean, fav: number): SetDist {
-  const b = vbBand(fav), key = `${women ? 'W' : 'M'}${b}`
+const logitFav = (a: number, b: number) => { const x = 1 / a, y = 1 / b; return Math.log(Math.max(x, y) / Math.min(x, y)) }
+
+/** 로지스틱 회귀 (뉴턴) → [절편, 기울기] */
+function fitLogit(x: number[], y: number[]): [number, number] {
+  let a = 0, b = 0
+  for (let it = 0; it < 40; it++) {
+    let g0 = 0, g1 = 0, h0 = 1e-9, h1 = 0, h2 = 1e-6
+    x.forEach((v, i) => { const p = 1 / (1 + Math.exp(-a - b * v)), w = p * (1 - p); g0 += y[i] - p; g1 += (y[i] - p) * v; h0 += w; h1 += w * v; h2 += w * v * v })
+    const d = h0 * h2 - h1 * h1
+    a += (h2 * g0 - h1 * g1) / d; b += (h0 * g1 - h1 * g0) / d
+  }
+  return [a, b]
+}
+const cache: Record<string, { c3: [number, number]; c5: [number, number]; n: number }> = {}
+export function setCurve(women: boolean) {
+  const key = women ? 'W' : 'M'
   if (cache[key]) return cache[key]
   const games = (women ? KRWOMEN_GAMES : KRMEN_GAMES) as number[][]
-  const s = games.filter(g => vbBand(Math.min(g[0], g[1])) === b)
-  const n = s.length || 1
-  const c = (k: number) => s.filter(g => g[2] + g[3] === k).length / n
-  return (cache[key] = { p3: c(3), p4: c(4), p5: c(5), n: s.length })
+  const x = games.map(g => logitFav(g[0], g[1]))
+  const f = (k: number) => fitLogit(x, games.map(g => (g[2] + g[3] === k ? 1 : 0)))
+  return (cache[key] = { c3: f(3), c5: f(5), n: games.length })
+}
+export function setCountProb(women: boolean, home: number, away: number): SetDist {
+  const { c3, c5, n } = setCurve(women), v = logitFav(home, away)
+  const p = (c: [number, number]) => 1 / (1 + Math.exp(-c[0] - c[1] * v))
+  const p3 = p(c3), p5 = p(c5)
+  return { p3, p4: 1 - p3 - p5, p5, n }
 }
 
 /** 갈 만한 배당 = 본전보다 3% 높게, 0.05 단위 올림, 최소 1.30 */
@@ -29,31 +45,25 @@ export function recOdds(p: number): number {
   return Math.max(1.30, Math.ceil((1.03 / p) * 20 - 1e-9) / 20)
 }
 
-// 이번 시즌 세트 수별 총득점 (평균·표준편차·경기 수)
-export type PtsStats = Record<3 | 4 | 5, { mu: number; sd: number; n: number }>
-export function ptsStats(rows: { home_sets: number; away_sets: number; home_pts: number; away_pts: number }[]): PtsStats | null {
-  const out: Partial<PtsStats> = {}
-  for (const k of [3, 4, 5] as const) {
-    const v = rows.filter(r => r.home_sets + r.away_sets === k).map(r => r.home_pts + r.away_pts)
-    if (v.length < 3) return null
-    const mu = v.reduce((a, b) => a + b, 0) / v.length
-    const sd = Math.sqrt(v.reduce((a, b) => a + (b - mu) ** 2, 0) / (v.length - 1))
-    // 표본이 적으면 표준편차를 넉넉히 (최소 6 · 8경기 미만이면 최소 10)
-    out[k] = { mu, sd: Math.max(sd, v.length < 8 ? 10 : 6), n: v.length }
+// 이번 시즌 득점 차이 = 같은 세트 수 과거 평균 대비 평균 차이, 경기 수가 적으면 0 쪽으로 (n / (n + 60))
+const PTS_K = 60
+const histOf = (women: boolean) => (women ? VB_TOTAL_HIST_W : VB_TOTAL_HIST_M)
+export function ptsShift(women: boolean, rows: { home_sets: number; away_sets: number; home_pts: number; away_pts: number }[]): number {
+  const h = histOf(women)
+  let dev = 0, n = 0
+  for (const r of rows) {
+    const k = r.home_sets + r.away_sets
+    if (k !== 3 && k !== 4 && k !== 5) continue
+    const mu = h[k].reduce((s, [t, c]) => s + t * c, 0) / h[k].reduce((s, [, c]) => s + c, 0)
+    dev += r.home_pts + r.away_pts - mu; n++
   }
-  return out as PtsStats
-}
-
-function normCdf(z: number): number {
-  // Abramowitz-Stegun 7.1.26
-  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2)
-  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z / 2)
-  return z >= 0 ? (1 + y) / 2 : (1 - y) / 2
+  return dev / (n + PTS_K)
 }
 
 /** 총득점 기준점 오버 확률 */
-export function ptsOverProb(d: SetDist, st: PtsStats, line: number): number {
-  const over = (k: 3 | 4 | 5) => 1 - normCdf((line - st[k].mu) / st[k].sd)
+export function ptsOverProb(women: boolean, d: SetDist, shift: number, line: number): number {
+  const h = histOf(women)
+  const over = (k: 3 | 4 | 5) => { let a = 0, n = 0; for (const [t, c] of h[k]) { n += c; if (t + shift > line) a += c } return a / n }
   return d.p3 * over(3) + d.p4 * over(4) + d.p5 * over(5)
 }
 
