@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import DataSources from './DataSources'
 import LeagueCards from './LeagueCards'
 import ClaudeTasks from './ClaudeTasks'
+import DbSize from './DbSize'
 
 // ─── 분석 탭 '업데이트 현황' — Supabase가 자동으로 모으는 것들의 주기·마지막·다음 실행·결과 ─────
 // 데이터: rpc analysis_update_status (supabase/cron_collect.sql). pg_cron 작업 일정은 UTC '분 시 * * *'.
@@ -109,6 +110,8 @@ export default function UpdateStatus({ onClose }: { onClose: () => void }) {
         </div>
         {err && <div style={{ fontSize: 12, color: 'var(--red)', marginBottom: 10 }}>{/analysis_update_status|function/i.test(err) ? 'Supabase 쪽 자동 수집 설정이 아직 반영되지 않았어요 (supabase/cron_collect.sql).' : `현황을 못 불러왔어요: ${err}`}</div>}
         {!s && !err && <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>불러오는 중…</div>}
+        {/* DB 용량 — Supabase · 네온 (2026-12-22 사용자 요청) */}
+        <DbSize reloadKey={reloadKey} />
         {/* Claude 예약 작업 — 맨 위 (2026-11-24 사용자 요청) */}
         <ClaudeTasks reloadKey={reloadKey} />
         {/* 출처별 신뢰도 그리드 — 맨 위 (2026-11-22 사용자 요청) */}
