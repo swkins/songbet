@@ -943,7 +943,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc }:
           </button>
         </div>
         {vbDist && <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>
-          정배 {vbFav!.toFixed(2)} · 과거 5시즌 {vbDist.n}경기 곡선 — 3세트 {vbPct(vbDist.p3)} · 4세트 {vbPct(vbDist.p4)} · 5세트 {vbPct(vbDist.p5)} · 초록 = 이 배당 이상이면 갈 만함
+          정배 {vbFav!.toFixed(2)} · 과거 5시즌 {vbDist.n}경기 곡선 — 3세트 {vbPct(vbDist.p3)} · 4세트 {vbPct(vbDist.p4)} · 5세트 {vbPct(vbDist.p5)} · 초록 = 이 배당 이상이면 갈 만함 (기대 −2%까지, 롤링용)
         </div>}
         <div style={label}>총득점 언오버 <span style={{ fontWeight: 400 }}>{vbPts ? `(정배 ${vbFav!.toFixed(2)} 기준 예상 기준점 ${vbPts.line} — 피나클엔 총득점 없음 · 배당 ${PTS_ASSUME} 가정 · 강추 = 본전 이상 · 약추 = 롤링용)` : '(배당 없음 — 기본 목록)'}</span></div>
         {vbBd && <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--green)', marginBottom: 4 }}>
@@ -1014,8 +1014,9 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc }:
             }
             const need = pick.kind === 'sets' && vbRec ? (pick.ou === 'over' ? vbRec.o35 : vbRec.u45) : null
             if (need == null) return null
-            const ok = odds >= need
-            return <div style={{ fontSize: 10, marginTop: 3, color: ok ? 'var(--green)' : 'var(--red)' }}>{ok ? '추천 배당 이상' : '추천 배당 미만'} (기준 {need.toFixed(2)})</div>
+            const p = 1 - (pick.kind === 'sets' && pick.ou === 'over' ? vbDist!.p3 : vbDist!.p5), ev = (p * odds - 1) * 100, ok = odds >= need - 1e-9
+            return <div style={{ fontSize: 10, marginTop: 3, color: !ok ? 'var(--red)' : ev >= 0 ? 'var(--green)' : 'var(--gold)' }}>
+              {!ok ? '추천 배당 미만 — 패스' : ev >= 0 ? '갈 만함 · 본전 이상' : '갈 만함 · 롤링용'} (기준 {need.toFixed(2)} · 기대 {ev >= 0 ? '+' : ''}{ev.toFixed(1)}%)</div>
           })()}
         </div>
         <div style={{ flex: 1 }}>
