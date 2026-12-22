@@ -111,6 +111,22 @@ export function loadNbaRecent(): Promise<ScheduleGame[]> {
   return p
 }
 
+/** NBA 오버롤 차 (홈 − 원정, 결장 반영) — 경기 전 예측 저장값 (20:50·21:30 KST), v4 박빙 룰용. 5분 캐시 */
+let nbaOv: { at: number; p: Promise<Record<string, number>> } | null = null
+export function loadNbaOv(): Promise<Record<string, number>> {
+  if (nbaOv && Date.now() - nbaOv.at < 290e3) return nbaOv.p
+  const p = (async () => {
+    const { data, error } = await supabase.from('predictions').select('game_id,raw').eq('league', 'NBA').gte('game_date', dayjs().subtract(3, 'day').format('YYYY-MM-DD'))
+    if (error) { nbaOv = null; throw new Error(error.message) }
+    const m: Record<string, number> = {}
+    for (const x of (data ?? []) as { game_id: string; raw: { ovDiff?: number; injDiff?: number } | null }[])
+      if (x.raw?.ovDiff != null) m[x.game_id] = Math.round((Number(x.raw.ovDiff) + Number(x.raw.injDiff ?? 0)) * 10) / 10
+    return m
+  })()
+  nbaOv = { at: Date.now(), p }
+  return p
+}
+
 /** 베팅추가용: 끝나지 않은 경기(경기 전·경기 중)만, 팀 이름은 등록 팀 이름으로 */
 export interface BetPickGame { id: string; sport: string; league: string; start: string; state: GameState; status?: string | null; home: string; away: string }
 export function upcomingForBet(rows: ScheduleRow[], registered: { league: string; name: string; sport?: string }[]): BetPickGame[] {

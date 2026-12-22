@@ -8,7 +8,7 @@ import { NbaFlowBox, WkblRuleBox, SoccerFavBox, SoccerOverBox, SoccerPlusBox, So
 import { MockBetsForGame } from './MockBetStats'
 import OddsHistory, { LineHistory } from './OddsHistory'
 import OverallAnalysisView, { type OverallAnalysis } from './OverallAnalysisView'
-import { gameState, koName, loadNbaRecent, type ScheduleGame, type ScheduleTeam } from '../lib/gameSchedule'
+import { gameState, koName, loadNbaRecent, loadNbaOv, type ScheduleGame, type ScheduleTeam } from '../lib/gameSchedule'
 import { lastLine, type OddsSnap, type OddsLine } from '../lib/odds'
 
 // 경기 분석 화면 — 분석 탭 오른쪽 칸과 대시보드 베팅슬립 '분석 보기' 창(GameAnalysisModal)이 같이 쓴다.
@@ -26,6 +26,8 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
   // CBA도 같음 (2026-12-07 사용자 요청 — 일정·결과 365Scores, 배당 피나클)
   const isFlowBasket = isNba || g.league === 'KBL' || g.league === 'WKBL'
   const [fat, setFat] = useState<NbaFatPair | null>(null)   // NBA 백투백·이동 (크기 룰 피로 예외, 2026-12-21)
+  const [ov, setOv] = useState<number | null>(null)   // v4 박빙 일반승용 오버롤 차
+  useEffect(() => { setOv(null); if (!isNba) return; let off = false; loadNbaOv().then(x => { if (!off) setOv(x[g.id] ?? null) }).catch(() => {}); return () => { off = true } }, [g.id, isNba])
   useEffect(() => { setFat(null); if (!isNba) return; let off = false; loadNbaRecent().then(x => { if (!off) setFat(nbaFatigue(x, g.id)) }).catch(() => {}); return () => { off = true } }, [g.id, isNba])
   // 배구(V리그): 피나클 기록이 있으면 피나클만, 없으면 예전 출처 기록 (2026-12-02 사용자 요청 — 피나클 = 기준, 샤프머니 추적)
   // NBA·KBL·WKBL은 늘 피나클만 — 다른 출처로 채우지 않음 (2026-12-03 사용자 요청: 같은 곳 배당이어야 흐름이 진짜)
@@ -63,7 +65,7 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
         {side(g.away, '원정')}
       </div>
       {/* 축구 = 배당 흐름만 (2026-11-28 사용자 요청). NBA는 배당 흐름 + 선수 오버롤 (2026-12-02 사용자 요청으로 오버롤 되살림). 국내 리그는 PlayerOverall 그대로 */}
-      {isFlowBasket && g.league !== 'WKBL' && <NbaFlowBox sizeRule={g.league === 'NBA'} fat={fat} ou={OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
+      {isFlowBasket && g.league !== 'WKBL' && <NbaFlowBox sizeRule={g.league === 'NBA'} fat={fat} ov={ov} ou={OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {g.league === 'WKBL' && <WkblRuleBox ou={OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {/* V리그 = 배당 흐름 추천 맨 위 (2026-12-03 사용자 요청 — 배당 위주, 초안) */}
       {g.sport === 'volleyball' && <VolleyFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}

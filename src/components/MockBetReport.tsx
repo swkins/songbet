@@ -34,7 +34,7 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'rv', title: '반대 (나쁜 방법의 반대쪽)', desc: '반대 방법이 없던 나쁜 방법을 뒤집음 — 배당은 마진 3.5% 가정 추정' },
   ],
   basketball: [
-    { id: 'nbaver', title: 'NBA v1 · v2 · v3 비교', desc: '같은 경기 · 같은 시점(시작 12시간 전) — 실제 추천은 v3' },
+    { id: 'nbaver', title: 'NBA v1 ~ v4 비교', desc: '같은 경기 · 같은 시점(시작 12시간 전) — 실제 추천은 v4 (박빙 3.5 이하 일반승, 소액 테스트). [박빙] = 3.5 이하 경기만' },
     { id: 'pick', title: '배당 흐름 추천 (실제 픽)', desc: '분석 칸 추천을 그대로 — NBA 12시간 전 · 국내 4시간 전' },
     { id: 'lead', title: 'NBA 베팅 시각 비교 (지금 룰 · 시작 1~15시간 전)', desc: '핸디 크기 구간 + 배당 흐름을 매시간 하나씩 — 그 시각까지 받은 피나클 기록만 (2026-12-22 경기~). 시간 순' },
     { id: 'gen', title: '흐름 공통 방법', desc: '시작 5시간 전 피나클 흐름으로' },
@@ -71,7 +71,7 @@ function groupOf(sport: Sport, key: string, timing: string): string {
   }
   if (sport === 'volleyball' && key.startsWith('vb_')) return 'vb'
   if (sport === 'basketball') {
-    if (/^nba_v\d$/.test(key)) return 'nbaver'
+    if (/^nba_v\d$/.test(key) || key.startsWith('nba_cl_')) return 'nbaver'
     if (key.startsWith('flow_pick') || key === 'wkbl_rule' || key === 'nba_steam_minus' || key === 'nba_weak_b2b') return 'pick'
     if (key === 'ov_tier') return 'tier'
     if (OLD.includes(timing)) return key.startsWith('kbl_') ? 'kbl' : 'nba'
@@ -100,6 +100,7 @@ function sideText(b: Bet, sport: Sport) {
   const l = Number(b.line), home = b.side === 'home', mine = home ? l : -l
   const team = koName(home ? b.home : b.away)
   if ((sport === 'soccer' || sport === 'volleyball') && mine === -0.5) return `${team} 승`
+  if (sport === 'basketball' && l === 0 && b.market === 'spread') return `${team} 승`   // NBA v4 박빙 일반승 (line 0)
   return `${team} ${mine > 0 ? '+' : ''}${mine}${sport === 'volleyball' ? '세트' : ''}`
 }
 
