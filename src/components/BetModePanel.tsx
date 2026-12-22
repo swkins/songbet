@@ -13,7 +13,7 @@ import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, recOdds, ptsShift, ptsOverProb, ptsPick, ptsBounds, PTS_ASSUME } from '../lib/volleySets'
 import { Arrow, trendColor } from './OddsHistory'
 import { HoverOddsFlow, snapRows, useSoccerFlow } from './HoverOddsFlow'
-import { dogPick, dogTip, plusSiteMin, type PlusPoint, o25Pick, o25SiteMin, favWinPick, fwSiteMin, FW_REC, FW_MIN, FW_MAX, reversalPick, ouFadePick } from '../lib/flowSignal'
+import { dogPick, dogTip, dogMin, ahPair, type AhLines, type PlusPoint, o25Pick, o25SiteMin, favWinPick, fwSiteMin, FW_REC, FW_MIN, FW_MAX, reversalPick, ouFadePick } from '../lib/flowSignal'
 import { loadO25, loadPinAh, loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
 import { StakeSettingsButton, useStakeDefaults, stakeOf } from './StakeDefaults'
 
@@ -145,8 +145,8 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   const recOf = (g: Game) => {
     const live = gameState(g) === 'live'
     // 축구 추천 표시 (2026-12-06 사용자 요청 — 검토용): 일정 '필터'와 같은 기준 — 오픈 대비 정배 그대로·오름 & 역배 그대로·떨어짐 + 역배 플핸 룰 구간
-    // 2026-12-22 사용자 요청: 역배 플핸·역배 핸디 추천을 하나로 (dogPick)
-    const rec = !live && g.sport === 'soccer' && odds[g.id] ? dogPick(odds[g.id].hist, ah[g.id], o25[g.id]?.now) : null
+    // 역배 플핸 — 구간 + 사이트 최소 배당, 흐름 안 봄 (2026-12-22 사용자 요청)
+    const rec = !live && g.sport === 'soccer' && odds[g.id] ? dogPick(odds[g.id].hist, ah[g.id]?.lines, o25[g.id]?.now) : null
     const favW = (() => {
       const o = odds[g.id]
       if (live || g.sport !== 'soccer' || !o) return null
@@ -440,7 +440,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
             {addSite && renderAddForm ? renderAddForm(addSite, () => setAddSiteId(null))
               : !game ? <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: 6 }}>경기를 고르면 여기서 베팅합니다</div>
               : game.sport === 'basketball' || game.sport === 'volleyball' || game.sport === 'soccer'
-                ? <BasketSlip soc={game.sport === 'soccer' ? { now: odds[game.id]?.hist.slice(-1)[0], ou: o25[game.id]?.now, over: recOf(game).over?.overNow } : undefined} key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId} registered={teamsBySport[game.sport] ?? []} onBet={onBet} />
+                ? <BasketSlip soc={game.sport === 'soccer' ? { now: odds[game.id]?.hist.slice(-1)[0], ou: o25[game.id]?.now, over: recOf(game).over?.overNow, lines: ah[game.id]?.lines } : undefined} key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId} registered={teamsBySport[game.sport] ?? []} onBet={onBet} />
                 : <BetSlip key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId}
                   options={betOptionsBySport[game.sport] ?? []} numeric={numericBetOptionsBySport[game.sport] ?? []}
                   registered={teamsBySport[game.sport] ?? []} onBet={onBet} />}
@@ -714,7 +714,7 @@ function pickKey(p: BPick | null, sport: string, favSide: 'home' | 'away'): stri
 const vbPct = (p: number) => `${Math.round(p * 100)}%`
 
 function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc }: {
-  soc?: { now?: PlusPoint; ou?: { o: number; u: number }; over?: number }   // 축구 피나클 지금 승무패·2.5 언오버 (사이트 최소 배당용)
+  soc?: { now?: PlusPoint; ou?: { o: number; u: number }; over?: number; lines?: AhLines }   // 축구 피나클 지금 승무패·2.5 언오버 (사이트 최소 배당용)
   game: Game; sites: Site[]; lastSiteId?: string | null; registered: { league: string; name: string }[]; preset?: BetPreset
   onBet: (site: Site, sport: string, content: string, odds: number, stake: number, isLive: boolean, league: string) => Promise<boolean>
 }) {
@@ -783,13 +783,13 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc }:
   const vbDist = vbFav && ml ? setCountProb(vbWomen, ml.home, ml.away) : null
   const rng = (a: number, b: number) => (a === b ? `${a}` : `${a}~${b}`)
   const vbBd = vbDist && vbShift != null ? ptsBounds(vbWomen, vbDist, vbShift) : null
-  // 축구 사이트 최소 배당: 역배 플핸 (2026-12-22 사용자 요청 — plusSiteMin) · 롤링 정배 승 (2026-12-21 — fwSiteMin)
+  // 축구 사이트 최소 배당: 역배 플핸 (2026-12-22 사용자 요청 — dogMin, 피나클 핸디 기준) · 롤링 정배 승 (2026-12-21 — fwSiteMin)
   const socMin = (p: BPick | null): number | null => {
     const n = soc?.now
     if (p?.kind === 'ou25' && p.ou !== 'under') return soc?.over ? o25SiteMin(soc.over) : null   // 2.5 오버 흐름 추천 경기만
     if (!soccer || !p || !n) return null
     const favS = n.h <= n.a ? 'home' : 'away', fav = Math.min(n.h, n.a)
-    if (p.kind === 'hcap' && p.side !== favS) return plusSiteMin(p.line, n, soc?.ou)?.min ?? null
+    if (p.kind === 'hcap' && p.side !== favS) return p.line > 0 ? dogMin(p.line, n, ahPair(soc?.lines, p.side, p.line), soc?.ou)?.min ?? null : null
     if (p.kind === 'win' && FW_REC && p.side === favS && fav >= FW_MIN && fav < FW_MAX) return fwSiteMin(fav)
     return null
   }

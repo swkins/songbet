@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { nbaFlow, nbaV4, type NbaFatPair, wkblRule, kblFlow, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
-import { soccerSignal, plusPick, plusSiteMin, dogPick, o25Pick, favWinPick, reversalPick, ouFadePick, favSteamPick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
+import { soccerSignal, dogPick, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
 import { loadVbOv, vbOvRule, VB_OV_GAP, VB_FAV_MIN, type VbOv } from '../lib/vbRule'
 
@@ -237,19 +237,20 @@ export function SoccerFlowSignal({ gameId, league, odds, H, A }: { gameId: strin
   )
 }
 
-// 역배 플핸 추천 (2026-12-05 사용자 룰 — 피나클 오픈 대비 정배 ↑ · 역배 ↓, 구간별 +0.5·+1.5·+2.5). 계산 src/lib/flowSignal.ts plusPick
+// 역배 플핸 추천 (2026-12-22 사용자 요청 — 정배 구간 + 사이트 최소 배당, 흐름 안 봄). 계산 src/lib/flowSignal.ts dogPick
 export function PlusLineOdds({ f, side, line }: { f?: PinFair | null; side: 'home' | 'away'; line: number }) {
   const sp = f?.spread[String(side === 'home' ? line : -line)]?.[side]
   return sp ? <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'var(--font-num)' }}>피나클 +{line} {sp.open && sp.open !== sp.odds ? `${sp.open.toFixed(2)} → ` : ''}{sp.odds.toFixed(2)}</span> : null
 }
-/** 피나클 지금 배당으로 그 역배 플핸의 사이트 최소 배당 */
-export function plusMinOf(f: PinFair | null | undefined, line: number | null | undefined) {
-  const t = f?.total['2.5']
-  return f ? plusSiteMin(line, f.history[f.history.length - 1], t ? { o: t.over.odds, u: t.under.odds } : null) : null
+/** 피나클 구간으로 고른 역배 플핸 (일정·베팅 모드와 같은 dogPick) */
+export function dogOfPin(f: PinFair | null | undefined) {
+  if (!f) return null
+  const t = f.total['2.5']
+  return dogPick(f.history, Object.fromEntries(Object.entries(f.spread).map(([k, v]) => [k, { h: v.home.odds, a: v.away.odds }])), t ? { o: t.over.odds, u: t.under.odds } : null)
 }
-export function PlusMinTag({ f, line }: { f?: PinFair | null; line: number }) {
-  const m = plusMinOf(f, line)
-  return m ? <span title={`정배 배당·2.5 오버 배당으로 본 과거 적중률 ${(m.p * 100).toFixed(1)}% · 본전 ${m.even.toFixed(2)} · 최소 = 기대수익 −2%까지`}
+export function PlusMinTag({ d }: { d: DogPick }) {
+  const m = d.min
+  return m ? <span title={`적중 확률 ${(m.p * 100).toFixed(1)}% (${d.pin ? '피나클 핸디 배당에서 마진 뺀 값' : '과거 적중률'}) · 본전 ${m.even.toFixed(2)} · 최소 = 기대수익 −2%까지`}
     style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold)', fontFamily: 'var(--font-num)', whiteSpace: 'nowrap' }}>사이트 {m.min.toFixed(2)}↑</span> : null
 }
 export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: string }) {
@@ -260,23 +261,22 @@ export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: 
     return () => { off = true }
   }, [gameId])
   if (pin === undefined) return null
-  const t = pin?.total['2.5']
-  const d = pin ? dogPick(pin.history, mainAhOf(pin), t ? { o: t.over.odds, u: t.under.odds } : null) : null
-  const no = pin ? [plusPick(pin.history)?.why, favSteamPick(pin.history, mainAhOf(pin))?.why].filter(Boolean).join(' · ') : ''
+  const d = dogOfPin(pin)
+  const nw = pin?.history[pin.history.length - 1], fv = nw ? Math.min(nw.h, nw.a) : null
   const nm = (s: 'home' | 'away') => (s === 'home' ? H : A)
   return (
     <div style={{ ...box, marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 800 }}>역배 플핸 추천</span>
-        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 역배 쪽 흐름(정배 그대로·↑ & 역배 그대로·↓) 또는 정배 쪽 2%p↑ 쏠림의 반대 · 사이트 최소 배당 이상일 때만</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>정배 배당 구간으로만 (배당 흐름 안 봄) · 1.80↑ +0.5 · 1.45~1.79 +1.5 · 1.10~1.29 +2.5 · 사이트 최소 배당 이상일 때만</span>
       </div>
       {!pin?.history.length ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다.</div> : (
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
           {d ? <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--green)' }}>추천 · {nm(d.side)} +{d.line}</span>
             : <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>해당 없음</span>}
-          {d && <PlusMinTag f={pin} line={d.line} />}
+          {d && <PlusMinTag d={d} />}
           {d && <PlusLineOdds f={pin} side={d.side} line={d.line} />}
-          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{d ? d.why : no}</span>
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{d ? `정배 ${d.fav.toFixed(2)}${d.min ? ` · 적중 확률 ${(d.min.p * 100).toFixed(1)}%` : ''}` : fv == null ? '' : fv < 1.1 ? '정배 1.10 미만 — 구간 밖' : `정배 ${fv.toFixed(2)} (1.30~1.44) — 정배 승만 추천`}</span>
         </div>
       )}
     </div>

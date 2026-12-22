@@ -24,7 +24,8 @@ interface Group { id: string; title: string; desc: string }
 const GROUPS: Record<Sport, Group[]> = {
   soccer: [
     { id: 'rec', title: '지금 쓰는 추천 룰', desc: '분석 칸 추천과 같은 조건 — 역배 플핸 · 2.5 오버 · 롤링 정배 승' },
-    { id: 'lead', title: '베팅 시각 비교 (지금 룰 · 시작 1~24시간 전)', desc: '같은 룰을 매시간 하나씩 — 그 시각까지 받은 피나클 기록만 (2026-12-21~). 시간 순' },
+    { id: 'zone', title: '배당 구간별 (흐름 안 봄)', desc: '역배 +0.5 · +1.5 · +2.5 · 정배 승 · 2.5 오버를 배당 구간마다 — 시작 5시간 전 피나클 배당. 구간 순' },
+    { id: 'lead', title: '베팅 시각 비교 (흐름 룰 · 시작 1~24시간 전)', desc: '같은 룰을 매시간 하나씩 — 그 시각까지 받은 피나클 기록만 (2026-12-21~). 시간 순' },
     { id: 'plus', title: '역배 플핸 — 비교 · 구간', desc: '예전 룰과 역배·무 확률 변화 구간별' },
     { id: 'fav', title: '정배 승 — 비교 · 구간', desc: '정배 배당대 · 정배 확률 변화 구간별' },
     { id: 'o25', title: '2.5 오버 — 비교', desc: '' },
@@ -55,7 +56,7 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'gen', title: '흐름 공통 방법', desc: '시작 5시간 전 피나클 흐름으로' },
   ],
 }
-const SOCCER_REC = ['fl_s_plus_sig', 'fl_s_o25_up4', 'fl_s_fw_rule']
+const SOCCER_REC = ['fl_s_zn_all', 'fl_s_o25_up4', 'fl_s_fw_rule']
 function groupOf(sport: Sport, key: string, timing: string): string {
   if (OLD.includes(timing)) {
     if (key.startsWith('kbl_')) return 'kbl'
@@ -70,6 +71,7 @@ function groupOf(sport: Sport, key: string, timing: string): string {
   if (sport === 'soccer') {
     const k = key.replace(/_72$/, '')
     if (SOCCER_REC.includes(k)) return 'rec'
+    if (k.startsWith('fl_s_zn_')) return 'zone'
     if (k.startsWith('fl_s_plus') || k.startsWith('fl_s_pb_') || k === 'fl_s_draw_dog') return 'plus'
     if (k.startsWith('fl_s_fw_') || k.startsWith('fl_s_fav')) return 'fav'
     if (k.startsWith('fl_s_o25')) return 'o25'
@@ -172,7 +174,7 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
   const td: React.CSSProperties = { padding: '6px 8px', borderBottom: '1px solid var(--border)', fontSize: 12, textAlign: 'right', fontFamily: 'var(--font-num)', whiteSpace: 'nowrap' }
 
   const groups = GROUPS[sport].map(g => ({ ...g, rows: rows.filter(r => r.group === g.id)
-    .sort((a, b) => g.id === 'lead' || g.id === 'nbaver' ? a.sort - b.sort : (roi(b.p, b.n + b.pu) ?? -999) - (roi(a.p, a.n + a.pu) ?? -999) || a.sort - b.sort) })).filter(g => g.rows.length)
+    .sort((a, b) => g.id === 'lead' || g.id === 'zone' || g.id === 'nbaver' ? a.sort - b.sort : (roi(b.p, b.n + b.pu) ?? -999) - (roi(a.p, a.n + a.pu) ?? -999) || a.sort - b.sort) })).filter(g => g.rows.length)
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 200, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', padding: '40px 12px', overflowY: 'auto' }}>

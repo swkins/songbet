@@ -130,8 +130,8 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
   const muted: React.CSSProperties = { color: 'var(--text-muted)', fontSize: 13 }
 
   // 경기 전만 목록에, 시작했거나 끝난 경기는 '지난 경기'로 (사용자 요청) — 지난 하루치만
-  // 역배 플핸 (역배 쪽 흐름 + 정배 쪽 쏠림 반대를 하나로, 2026-12-22 사용자 요청)
-  const dogOf = (g: Item) => (g.sport === 'soccer' ? dogPick(plusHist(odds[g.id]), ah[g.id], o25[g.id]?.now) : null)
+  // 역배 플핸 — 구간 + 사이트 최소 배당, 흐름 안 봄 (2026-12-22 사용자 요청)
+  const dogOf = (g: Item) => (g.sport === 'soccer' ? dogPick(plusHist(odds[g.id]), ah[g.id]?.lines, o25[g.id]?.now) : null)
   const favOf = (g: Item) => {
     if (g.sport !== 'soccer') return null
     const r = favWinPick(plusHist(odds[g.id]))
@@ -241,7 +241,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     : <>
       <div style={{ display: 'flex', gap: 4, marginBottom: 6 }}>
         <button type="button" style={{ ...btn(!detect), flex: 1, padding: '5px 0' }} onClick={() => setDetect(false)}>전체</button>
-        <button type="button" style={{ ...btn(detect), flex: 1, padding: '5px 0' }} onClick={() => setDetect(true)} title="축구: 역배 플핸 — 오픈 대비 정배 배당 그대로·오름 & 역배 배당 그대로·떨어짐 (둘 다 그대로는 제외) · 정배 1.80↑ / 1.40~1.79 / 1.10~1.39 · 2.5 오버 — 오버 1.30~1.64 & 오버 확률 4%p↑ · 농구 언오버 — 총점 흐름 따라가기 (NBA·KBL·WKBL·CBA)">필터</button>
+        <button type="button" style={{ ...btn(detect), flex: 1, padding: '5px 0' }} onClick={() => setDetect(true)} title="축구: 역배 플핸 — 정배 1.80↑ +0.5 · 1.45~1.79 +1.5 · 1.10~1.29 +2.5 (배당 흐름 안 봄) + 정배 승 · 2.5 오버 · 농구 언오버 추천">필터</button>
       </div>
       {!detect && pastBox}
       {(prevDate = '', upcoming.length ? upcoming.map(card) : <div style={{ ...muted, padding: 6 }}>{detect ? '필터에 맞는 경기가 없습니다.' : '남은 경기가 없습니다.'}</div>)}

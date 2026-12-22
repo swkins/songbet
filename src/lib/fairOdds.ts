@@ -200,7 +200,7 @@ export function mainAhOf(f: PinFair | null | undefined, now = Date.now()): { lin
   return best
 }
 /** 경기별 피나클 주력 아시안 핸디 — 일정 카드·베팅 모드 뱃지용 (가벼운 버전: 최근 이틀 spread 줄만, 경기 시작 전까지) */
-export async function loadPinAh(gameIds: string[]): Promise<Record<string, { line: number; h: number; a: number }>> {
+export async function loadPinAh(gameIds: string[]): Promise<Record<string, { line: number; h: number; a: number; lines: Record<string, { h: number; a: number }> }>> {
   if (!gameIds.length) return {}
   const mus: { matchup_id: number; game_id: string; start_at: string }[] = []
   for (let i = 0; i < gameIds.length; i += 200) {
@@ -224,11 +224,12 @@ export async function loadPinAh(gameIds: string[]): Promise<Record<string, { lin
       if (!data || data.length < 1000) break
     }
   }
-  const out: Record<string, { line: number; h: number; a: number }> = {}
+  const out: Awaited<ReturnType<typeof loadPinAh>> = {}   // lines = 기준점별 마지막 배당 (홈 기준 키)
   for (const [k, r] of last) {
     const g = k.slice(0, k.lastIndexOf('|')), c = { line: Number(r.line), h: Number(r.p1), a: Number(r.p3) }
     const b = out[g]
-    if (!b || Math.abs(c.h - c.a) < Math.abs(b.h - b.a)) out[g] = c
+    const lines = b?.lines ?? {}; lines[String(c.line)] = { h: c.h, a: c.a }
+    out[g] = !b || Math.abs(c.h - c.a) < Math.abs(b.h - b.a) ? { ...c, lines } : b
   }
   return out
 }

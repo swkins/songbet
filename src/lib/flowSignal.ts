@@ -279,19 +279,34 @@ export function favSteamPick(hist: PlusPoint[], main: MainAh | null): FavSteamPi
   return { ok, side: os, line, odds, dp, why: ok ? `${ko(ms)}(정배) 쪽으로 ${pp} 몰림 → 반대 ${ko(os)} +${line} — 롤링` : `${ko(ms)} 쪽으로 ${pp} 몰림 · 반대쪽이 마이너스 핸디 — 역배 쪽만 추천` }
 }
 
-// ─── 역배 플핸 추천 하나로 (2026-12-22 사용자 요청 — '역배 플핸'·'역배 핸디' 두 개라 헷갈림) ───
-// 뜨는 조건 = ① plusPick(정배 그대로·↑ & 역배 그대로·↓ → 정배 구간 핸디) 또는 ② favSteamPick(정배 쪽으로 2%p↑ 몰림 → 피나클 주력 핸디), 둘 다면 ① 하나.
-// 별점은 화면에서 뺐다 — 갈지 말지는 사이트 최소 배당(plusSiteMin)으로. 모의베팅은 두 방법 따로 계속.
-export interface DogPick { side: Side; line: number; min: PlusMin | null; from: 'plus' | 'steam'; why: string }
-export function dogPick(hist: PlusPoint[], main: MainAh | null | undefined, ou: { o: number; u: number } | null | undefined): DogPick | null {
-  const now = hist[hist.length - 1], a = plusPick(hist)
-  if (a?.ok && a.line) return { side: a.dog, line: a.line, min: plusSiteMin(a.line, now, ou), from: 'plus', why: `역배 쪽 흐름 · ${a.why}` }
-  const b = favSteamPick(hist, main ?? null)
-  if (b?.ok && b.side && b.line) return { side: b.side, line: b.line, min: plusSiteMin(b.line, now, ou), from: 'steam', why: `정배 쪽 쏠림 반대 · ${b.why}` }
-  return null
+// ─── 역배 플핸 추천 = 구간 + 사이트 최소 배당, 배당 흐름은 안 봄 (2026-12-22 사용자 요청) ───
+// 정배 1.80↑ → +0.5 · 1.45~1.79 → +1.5 · 1.10~1.29 → +2.5 (1.30~1.44는 정배 승 추천이라 뺌).
+// 근거: 피나클 배당 수익률 흐름 맞음 vs 안 맞음 — 과거 4시즌 +0.5 실제 핸디 −2.2%(1,410) vs −2.1%(2,646) · 11/28~12/21 세 핸디 −0.2%(245) vs +0.8%(580). 구간 전체 = 약 −2%(롤링용).
+// 최소 배당 = 0.98 ÷ 그 경기 피나클 핸디 확률(마진 뺀 비례), 피나클에 그 핸디가 없으면 plusSiteMin(과거 적중률 식) — 식으로 고른 경기가 더 맞지는 않았다(+0.5 넘은 경기 −2.8% · 못 넘은 −1.8%).
+// 흐름 모의베팅(fl_s_plus_*·fl_fade2_* 등)은 그대로 계속, 구간 모의베팅 fl_s_zn_* (supabase/soccer_zone_mock_bets.sql).
+export interface DogPick { side: Side; line: number; min: PlusMin | null; pin: number | null; fav: number }
+/** 피나클 핸디 양쪽 배당(me = 고른 쪽) → 사이트 최소 배당, 없으면 과거 적중률 식 */
+export function dogMin(line: number, now: PlusPoint | null | undefined, pair: { me: number; op: number } | null | undefined, ou: { o: number; u: number } | null | undefined): PlusMin | null {
+  if (!pair || !(pair.me > 1) || !(pair.op > 1)) return plusSiteMin(line, now, ou)
+  const p = (1 / pair.me) / (1 / pair.me + 1 / pair.op), up = (v: number) => Math.ceil(v * 100 - 1e-9) / 100
+  return { p, min: Math.max(PLUS_SITE_MIN, up((1 - PLUS_LOSS) / p)), even: up(1 / p) }
+}
+/** lines = 피나클 핸디 (키 = 홈 기준 '-0.5'·'1.5' …) */
+export type AhLines = Record<string, { h: number; a: number }>
+export function ahPair(lines: AhLines | null | undefined, side: Side, line: number) {
+  const r = lines?.[String(side === 'home' ? line : -line)]
+  return r ? (side === 'home' ? { me: r.h, op: r.a } : { me: r.a, op: r.h }) : null
+}
+export function dogPick(hist: PlusPoint[], lines: AhLines | null | undefined, ou: { o: number; u: number } | null | undefined): DogPick | null {
+  const now = hist[hist.length - 1]
+  if (!now) return null
+  const side: Side = now.h <= now.a ? 'away' : 'home', fav = Math.min(now.h, now.a), line = plusLineFor(fav, Math.max(now.h, now.a))
+  if (!line || (FW_REC && fav >= FW_MIN && fav < FW_MAX)) return null
+  const pair = ahPair(lines, side, line)
+  return { side, line, min: dogMin(line, now, pair, ou), pin: pair?.me ?? null, fav }
 }
 export function dogTip(d: DogPick, team: string): string {
-  return `${team} +${d.line} · ${d.why}${d.min ? ` · 과거 적중 ${(d.min.p * 100).toFixed(1)}% · 사이트 배당 ${d.min.min.toFixed(2)} 이상이면 감 (본전 ${d.min.even.toFixed(2)})` : ''}`
+  return `${team} +${d.line} · 정배 ${d.fav.toFixed(2)} 구간${d.pin ? ` · 피나클 ${d.pin.toFixed(2)}` : ''}${d.min ? ` · 적중 확률 ${(d.min.p * 100).toFixed(1)}%${d.pin ? '(피나클)' : '(과거 적중률)'} · 사이트 배당 ${d.min.min.toFixed(2)} 이상이면 감 (본전 ${d.min.even.toFixed(2)})` : ''}`
 }
 
 // ─── 2.5 언오버 과한 흐름 반대 (2026-12-20 사용자 요청 — 모의베팅 fl_t_excess_fade 추천으로) ───
