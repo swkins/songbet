@@ -67,20 +67,21 @@ export function ptsOverProb(women: boolean, d: SetDist, shift: number, line: num
   return d.p3 * over(3) + d.p4 * over(4) + d.p5 * over(5)
 }
 
-/** 배당 1.85 가정: 오버 54%↑ 오버 추천, 46%↓ 언더 추천 (본전 54.05%) */
+/** 무조건 한쪽 추천 (2026-12-22 사용자 요청): 확률 높은 쪽, 배당 1.85 본전(54.05%) 이상이면 강한 추천 · 아니면 약한 추천(롤링용, 기대 손해) */
 export const PTS_ASSUME = 1.85
-export function ptsPick(pOver: number): 'over' | 'under' | null {
-  const be = 1 / PTS_ASSUME
-  return pOver >= be ? 'over' : 1 - pOver >= be ? 'under' : null
+export interface PtsPick { side: 'over' | 'under'; strong: boolean; p: number }
+export function ptsPick(pOver: number): PtsPick {
+  const side = pOver >= 0.5 ? 'over' : 'under', p = Math.max(pOver, 1 - pOver)
+  return { side, strong: p >= 1 / PTS_ASSUME, p }
 }
 
-/** 오버는 어디까지 · 언더는 어디부터 (2026-12-22 사용자 요청) — 그 사이는 본전이 안 돼 패스 */
-export function ptsBounds(women: boolean, d: SetDist, shift: number): { over: number; under: number } {
-  let over = 140.5, under = 230.5
+/** 경계: 강한 오버는 어디까지 · 오버는 어디까지(그다음부터 언더) · 강한 언더는 어디부터 */
+export function ptsBounds(women: boolean, d: SetDist, shift: number): { strongOver: number; over: number; strongUnder: number } {
+  let strongOver = 140.5, over = 140.5, strongUnder = 230.5
   for (let l = 140.5; l <= 230.5; l++) {
     const r = ptsPick(ptsOverProb(women, d, shift, l))
-    if (r === 'over') over = l
-    if (r === 'under' && under === 230.5) under = l
+    if (r.side === 'over') { over = l; if (r.strong) strongOver = l }
+    else if (r.strong && strongUnder === 230.5) strongUnder = l
   }
-  return { over, under }
+  return { strongOver, over, strongUnder }
 }

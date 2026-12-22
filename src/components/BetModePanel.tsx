@@ -780,6 +780,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
       .then(({ data }) => setVbShift(ptsShift(vbWomen, (data ?? []).map(r => ({ home_sets: Number(r.home_sets), away_sets: Number(r.away_sets), home_pts: Number(r.home_pts), away_pts: Number(r.away_pts) })))))
   }, [volley, game.league, vbWomen])
   const vbDist = vbFav && ml ? setCountProb(vbWomen, ml.home, ml.away) : null
+  const rng = (a: number, b: number) => (a === b ? `${a}` : `${a}~${b}`)
   const vbBd = vbDist && vbShift != null ? ptsBounds(vbWomen, vbDist, vbShift) : null
   const vbRec = vbDist ? { o35: recOdds(1 - vbDist.p3), u45: recOdds(1 - vbDist.p5) } : null
   const favSide: 'home' | 'away' = est ? (est.favHome ? 'home' : 'away') : 'home'
@@ -932,23 +933,27 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
         {vbDist && <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>
           정배 {vbFav!.toFixed(2)} · 과거 5시즌 {vbDist.n}경기 곡선 — 3세트 {vbPct(vbDist.p3)} · 4세트 {vbPct(vbDist.p4)} · 5세트 {vbPct(vbDist.p5)} · 초록 = 이 배당 이상이면 갈 만함
         </div>}
-        <div style={label}>총득점 언오버 <span style={{ fontWeight: 400 }}>{vbPts ? `(정배 ${vbFav!.toFixed(2)} 기준 예상 기준점 ${vbPts.line} — 피나클엔 총득점 없음 · 추천 = 배당 ${PTS_ASSUME} 가정 본전 이상)` : '(배당 없음 — 기본 목록)'}</span></div>
+        <div style={label}>총득점 언오버 <span style={{ fontWeight: 400 }}>{vbPts ? `(정배 ${vbFav!.toFixed(2)} 기준 예상 기준점 ${vbPts.line} — 피나클엔 총득점 없음 · 배당 ${PTS_ASSUME} 가정 · 강추 = 본전 이상 · 약추 = 롤링용)` : '(배당 없음 — 기본 목록)'}</span></div>
         {vbBd && <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--green)', marginBottom: 4 }}>
-          {vbBd.over} 이하 오버 · {vbBd.under} 이상 언더 <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(사이는 패스)</span>
+          강한 추천 {vbBd.strongOver} 이하 오버 · {vbBd.strongUnder} 이상 언더
+          {vbBd.strongUnder - vbBd.strongOver > 1 && <div style={{ fontWeight: 400, color: 'var(--gold)' }}>
+            약한 추천(롤링용) {[vbBd.over > vbBd.strongOver && `${rng(vbBd.strongOver + 1, vbBd.over)} 오버`, vbBd.strongUnder > vbBd.over + 1 && `${rng(vbBd.over + 1, vbBd.strongUnder - 1)} 언더`].filter(Boolean).join(' · ')}
+          </div>}
         </div>}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           {ouLines.map(l => {
             const po = vbDist && vbShift != null ? ptsOverProb(vbWomen, vbDist, vbShift, l) : null
             const rp = po != null ? ptsPick(po) : null
-            const recSt = (on: boolean): React.CSSProperties => on ? { borderColor: 'var(--green)', color: 'var(--green)' } : {}
+            const recCol = rp?.strong ? 'var(--green)' : 'var(--gold)', recTx = rp?.strong ? ' 강추' : ' 약추'
+            const recSt = (on: boolean): React.CSSProperties => on ? { borderColor: recCol, color: recCol } : {}
             return (
             <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <span style={{ width: 52, flexShrink: 0, fontSize: 12, fontWeight: 700, fontFamily: 'var(--font-num)', textAlign: 'center', color: l === ouCenter ? 'var(--gold)' : undefined }}>{l}</span>
-              <button type="button" style={{ ...chip(isT(l, 'over')), ...(isT(l, 'over') ? {} : recSt(rp === 'over')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'over' })}>오버{rp === 'over' ? ' 추천' : ''}</button>
-              <button type="button" style={{ ...chip(isT(l, 'under')), ...(isT(l, 'under') ? {} : recSt(rp === 'under')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'under' })}>언더{rp === 'under' ? ' 추천' : ''}</button>
+              <button type="button" style={{ ...chip(isT(l, 'over')), ...(isT(l, 'over') ? {} : recSt(rp?.side === 'over')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'over' })}>오버{rp?.side === 'over' ? recTx : ''}</button>
+              <button type="button" style={{ ...chip(isT(l, 'under')), ...(isT(l, 'under') ? {} : recSt(rp?.side === 'under')), flex: 1, padding: '5px 0' }} onClick={() => choose({ kind: 'total', line: l, ou: 'under' })}>언더{rp?.side === 'under' ? recTx : ''}</button>
               {po != null && <span title={`오버 ${vbPct(po)} · 언더 ${vbPct(1 - po)} (배당 ${PTS_ASSUME} 가정 본전 ${vbPct(1 / PTS_ASSUME)})`}
-                style={{ width: 58, flexShrink: 0, fontSize: 10, fontFamily: 'var(--font-num)', textAlign: 'right', color: rp ? 'var(--green)' : 'var(--text-muted)' }}>
-                {rp === 'under' ? `언 ${vbPct(1 - po)}` : `오 ${vbPct(po)}`}
+                style={{ width: 58, flexShrink: 0, fontSize: 10, fontFamily: 'var(--font-num)', textAlign: 'right', color: recCol }}>
+                {rp?.side === 'under' ? `언 ${vbPct(1 - po)}` : `오 ${vbPct(po)}`}
               </span>}
             </div>
           )})}
@@ -984,8 +989,14 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
           {(() => {
             // 입력 배당 vs 추천 배당 (배구 세트 수 · 총득점)
             if (!(odds > 0) || !pick) return null
-            const need = pick.kind === 'sets' && vbRec ? (pick.ou === 'over' ? vbRec.o35 : vbRec.u45)
-              : pick.kind === 'total' && volley && vbDist && vbShift != null ? (() => { const po = ptsOverProb(vbWomen, vbDist, vbShift, pick.line); return recOdds(pick.ou === 'over' ? po : 1 - po) })() : null
+            if (pick.kind === 'total' && volley && vbDist && vbShift != null) {
+              // 총득점: 넣은 배당으로 기대수익 — 플러스면 강한 추천, 마이너스여도 유리한 쪽이면 약한 추천(롤링용)
+              const po = ptsOverProb(vbWomen, vbDist, vbShift, pick.line), p = pick.ou === 'over' ? po : 1 - po
+              const ev = (p * odds - 1) * 100, good = ptsPick(po).side === pick.ou
+              return <div style={{ fontSize: 10, marginTop: 3, color: ev >= 0 ? 'var(--green)' : good ? 'var(--gold)' : 'var(--red)' }}>
+                {ev >= 0 ? '강한 추천' : good ? '약한 추천 · 롤링용' : '반대쪽이 유리'} (적중 {vbPct(p)} · 기대 {ev >= 0 ? '+' : ''}{ev.toFixed(1)}%)</div>
+            }
+            const need = pick.kind === 'sets' && vbRec ? (pick.ou === 'over' ? vbRec.o35 : vbRec.u45) : null
             if (need == null) return null
             const ok = odds >= need
             return <div style={{ fontSize: 10, marginTop: 3, color: ok ? 'var(--green)' : 'var(--red)' }}>{ok ? '추천 배당 이상' : '추천 배당 미만'} (기준 {need.toFixed(2)})</div>
