@@ -56,7 +56,7 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'gen', title: '흐름 공통 방법', desc: '시작 5시간 전 피나클 흐름으로' },
   ],
 }
-const SOCCER_REC = ['fl_s_zn_all', 'fl_s_o25_up2', 'fl_s_fw_rule']
+const SOCCER_REC = ['fl_s_zn_all', 'fl_s_o25_up2', 'fl_s_zn_w_130']
 function groupOf(sport: Sport, key: string, timing: string): string {
   if (OLD.includes(timing)) {
     if (key.startsWith('kbl_')) return 'kbl'
@@ -119,7 +119,6 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
   const [sport, setSport] = useState<Sport>('soccer')
   const [league, setLeague] = useState('전체')
   const [mkt, setMkt] = useState<'all' | 'spread' | 'total'>('all')
-  const [open72, setOpen72] = useState(true)        // 축구: 오픈 = 시작 72시간 전(지금 기준) / 24시간 전 판
   const [shut, setShut] = useState<Record<string, boolean>>({})   // 접은 그룹
   const [open, setOpen] = useState<string | null>(null)
   const [bets, setBets] = useState<Bet[] | null>(null)
@@ -127,13 +126,23 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
   // timing 'lead'(베팅 시각 비교)는 2026-12-23 사용자 요청으로 끄고 화면에서도 숨김 — 기록은 남아 있음
   const load = () => {
     setLoading(true)
-    supabase.from('v_mock_bet_stats').select('*').neq('league', 'CBA').neq('strategy', 'nba_size_rule').neq('timing', 'lead').then(({ data }) => { setStats((data ?? []) as Stat[]); setLoading(false) })
+    // 켜진 방법만 (mock_strategies.active — 2026-12-23 사용자 요청으로 583 → 65개, supabase/mock_cleanup.sql). 한 번에 1,000줄까지만 와서 나눠 받음
+    ;(async () => {
+      const out: Stat[] = []
+      for (let f = 0; ; f += 1000) {
+        const { data } = await supabase.from('v_mock_bet_stats').select('*').eq('active', true).neq('league', 'CBA').neq('timing', 'lead')
+          .order('strategy').order('league').order('timing').order('market').range(f, f + 999)
+        out.push(...((data ?? []) as Stat[]))
+        if (!data || data.length < 1000) break
+      }
+      setStats(out); setLoading(false)
+    })()
   }
   useEffect(load, [])
   useEffect(() => { setLeague('전체'); setOpen(null); setMkt('all') }, [sport])
 
-  // 이 종목 데이터 (축구는 24h/72h 판 중 하나만)
-  const sStats = useMemo(() => stats.filter(s => sportOf(s) === sport && (sport !== 'soccer' || s.strategy.endsWith('_72') === open72)), [stats, sport, open72])
+  // 이 종목 데이터 (축구 24h/72h 판 고르기는 방법을 줄이면서 뺌 — 이름 앞 [72h]로 구분)
+  const sStats = useMemo(() => stats.filter(s => sportOf(s) === sport), [stats, sport])
   const leagues = useMemo(() => {
     const m = new Map<string, number>()
     sStats.forEach(s => m.set(s.league, (m.get(s.league) ?? 0) + s.n + s.pending))
@@ -210,12 +219,6 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
               <button key={k} onClick={() => { setMkt(k); setOpen(null) }} style={chip(mkt === k)}>{t}</button>
             ))}
           </div>
-          {sport === 'soccer' && (
-            <div style={{ display: 'flex', gap: 4 }}>
-              <button onClick={() => { setOpen72(true); setOpen(null) }} style={chip(open72)}>오픈 72시간 전</button>
-              <button onClick={() => { setOpen72(false); setOpen(null) }} style={chip(!open72)}>오픈 24시간 전</button>
-            </div>
-          )}
           <span style={{ fontSize: 10, color: 'var(--text-muted)', marginLeft: 'auto' }}>수익률 = 1씩 걸었을 때 · 배당 = 그 시점 피나클 · 10건 미만은 흐리게</span>
         </div>
 

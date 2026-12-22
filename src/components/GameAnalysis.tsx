@@ -5,7 +5,6 @@ import PinFairBox from './PinFairBox'
 import { VB_FLOW_REC, OU_FLOW_LEAGUES, nbaFatigue, type NbaFatPair } from '../lib/flowPick'
 import { FW_REC, O25_REC, REV_REC, OUF_REC } from '../lib/flowSignal'
 import { NbaFlowBox, KblFlowBox, WkblRuleBox, SoccerFavBox, SoccerOverBox, SoccerPlusBox, SoccerRevOuBox, VolleyFlowBox, VbOvBox } from './FlowPickBox'
-import { MockBetsForGame } from './MockBetStats'
 import OddsHistory, { LineHistory } from './OddsHistory'
 import OverallAnalysisView, { type OverallAnalysis } from './OverallAnalysisView'
 import { gameState, koName, loadNbaRecent, loadNbaOv, type ScheduleGame, type ScheduleTeam } from '../lib/gameSchedule'
@@ -88,9 +87,7 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
           </> : null}
           lines={lines?.length ? { spread: lastLine(lines, 'spread'), total: lastLine(lines, 'total') } : null}
           odds={(() => { const l = odds?.[odds.length - 1]; return l?.home_odds && l?.away_odds ? { home: Number(l.home_odds), away: Number(l.away_odds) } : null })()} />
-        {isNba && <div style={{ marginTop: 10 }}><MockBetsForGame gameId={g.id} /></div>}
-        {/* KBL 기준점 모의베팅 (2026-11-28 사용자 요청 — 365Scores Bet365 기준점) */}
-        {g.league === 'KBL' && <div style={{ marginTop: 10 }}><MockBetsForGame gameId={g.id} league="KBL" /></div>}
+        {/* NBA·KBL 예전 '모의베팅' 상자(MockBetsForGame)는 방법을 정리하면서 뺌 (2026-12-23 사용자 요청) */}
       </>}
       {analysis && !flowOnly && !isFlowBasket && g.sport !== 'volleyball' ? <OverallAnalysisView a={analysis} /> : null}
     </div>
