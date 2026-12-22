@@ -196,8 +196,7 @@ Deno.serve(async (req) => {
   }
   return lineChanged
   }
-  // 보관: 경기 7일 지난 배당, 7일 지난 로그
-  await db.from('odds_snapshots').delete().lt('game_date', kstDate(Date.now() - 7 * 86400000))
+  // 보관: 로그만 7일. 배당(odds_snapshots·odds_lines)은 안 지운다 (2026-12-10 사용자 — 여기 남아 있던 7일 정리를 2026-12-22 뺌)
   await db.from('odds_fetch_log').delete().lt('fetched_at', new Date(Date.now() - 7 * 86400000).toISOString())
   const blk = unmatched.some(x => /^pinnacle (markets )?(403|429)/.test(x))
   return log(blk ? 'blocked' : 'ok', { src: 'pinnacle', games: games.length, matched: found.length, changed, lines: lines.length, lineChanged, unmatched })
