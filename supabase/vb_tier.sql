@@ -153,7 +153,8 @@ select c.lg as league, c.season, c.player_code as player_id, c.player_name, c.te
   --   과거 4시즌 840경기(2~6라운드, 직전까지 기록) 오버롤 높은 팀 승: 이어받기 62.4% → 이번 시즌만 + 득점 비중 59.6% (본인 비중 무게로 바꾼 뒤 62.4%),
   --   박빙(정배 1.60↑) 229경기 +5.9% → +0.9% → +1.8%. 예측은 나빠지는 걸 알고 고른 것 (40세트까지만 이어받기 + 득점 비중은 63.6% · +11.4%)
   round((c.zc * c.n - 0.6 * 30) / (c.n + 30) + 0.5 * coalesce(pz.p, 0), 3) as tier,
-  c.real_sets as cur_sets, 0::numeric as hist_sets   -- hist_sets는 칸만 남김 (이어받기 없음)
+  c.real_sets as cur_sets, 0::numeric as hist_sets,   -- hist_sets는 칸만 남김 (이어받기 없음)
+  c.n as use_sets   -- 최근 6경기를 3배로 센 세트 (주전 고르기용 — volleyLineup, 2026-12-22)
 from cur c left join pz on pz.lg = c.lg and pz.season = c.season and pz.player_code = c.player_code;
 
 create or replace view public.v_player_season with (security_invoker = on) as

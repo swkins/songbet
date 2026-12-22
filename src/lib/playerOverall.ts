@@ -43,7 +43,7 @@ export interface PlayerOv {
   kind?: string | null      // '외국인' · '아시아쿼터' (KBL·WKBL = player_kinds, 배구 = KOVO 명단) — 없으면 국내
   newcomer?: { kind: string | null; n: number; prior: number; w: number } | null   // 이 리그 지난 시즌 기록이 없는 선수: 출발점(같은 구분 평균)과 실제 기록 비중
   // 배구 표본 (2026-12-03 사용자 요청): 이번 시즌 세트·예전 시즌 반영 세트(가중), share = 유효 세트/(유효 세트+30) = 체급에서 실제 기록 비중
-  vbSample?: { cur: number; hist: number; share: number } | null
+  vbSample?: { cur: number; hist: number; use: number; share: number } | null
   epm?: EpmRow | null       // NBA: dunksandthrees EPM (체급·결장 영향에 씀)
   trend?: { from: string; overall: number; epm: number } | null   // NBA: 최근 7일 전 오버롤·EPM (화면 ▲▼ — 폼 대신)
   recentShare?: number      // NBA: 팀 최근 10경기 중 뛴 비율 (팀 레이팅에 이미 들어 있는 정도 — 결장 영향 = 오늘 출전 확률 − 이 값)
@@ -117,7 +117,7 @@ interface RecentRow { player_id: string; n: number; gmsc5: number | null; min5: 
 interface StatusRow { team: string; player_name: string; player_id: string | null; play_prob: number | null; status: string | null; confirmed: boolean | null; reason: string | null; source_title: string | null; source_url: string | null; checked_at: string }
 interface InjRow { player_id: string; player_name: string; team: string; status: string | null; short_comment: string | null; return_date: string | null; fetched_at: string }
 interface LeagueData { cur: SeasonRow[]; prev: BaseRow[]; recent: Map<string, RecentRow>; poolCur: number[]; poolPrev: number[]; poolForm?: number[]; names: Record<string, string>; teams: Map<string, TeamStats>; pos: Map<string, { position: string | null; kind: string | null }>; kinds: Map<string, string>; prior: Map<string, number>; at: number
-  vbSample?: Map<string, { cur: number; hist: number }>
+  vbSample?: Map<string, { cur: number; hist: number; use: number }>
   carry?: Map<string, number>   // KBL·WKBL 지난 시즌 이어받은 선수 → 지난 시즌 경기 수
   epm?: { byName: Map<string, EpmRow>; pool: number[]; ref?: { asOf: string; byName: Map<string, number>; pool: number[] } } }
 
@@ -294,9 +294,9 @@ async function loadLeague(code: string): Promise<LeagueData> {
   // 배구 표본 — 이번 시즌 세트 (hist_sets는 2026-12-22부터 늘 0)
   let vbSample: LeagueData['vbSample']
   if (vb) {
-    const { data: vs } = await supabase.from('v_vb_tier').select('player_id,cur_sets,hist_sets,pos').eq('league', code).eq('season', cur).limit(2000)
-    const vrows = (vs ?? []) as { player_id: string; cur_sets: number; hist_sets: number; pos: string | null }[]
-    vbSample = new Map(vrows.map(r => [r.player_id, { cur: Number(r.cur_sets ?? 0), hist: Number(r.hist_sets ?? 0) }]))
+    const { data: vs } = await supabase.from('v_vb_tier').select('player_id,cur_sets,hist_sets,use_sets,pos').eq('league', code).eq('season', cur).limit(2000)
+    const vrows = (vs ?? []) as { player_id: string; cur_sets: number; hist_sets: number; use_sets: number | null; pos: string | null }[]
+    vbSample = new Map(vrows.map(r => [r.player_id, { cur: Number(r.cur_sets ?? 0), hist: Number(r.hist_sets ?? 0), use: Number(r.use_sets ?? r.cur_sets ?? 0) }]))
     // 포지션 = 이번 시즌 기록으로 추정한 것 (v_vb_tier, 2026-12-06 — 체급도 이 포지션으로 매겨서 팀 주전 슬롯·표시도 같게). 기록 없는 선수만 KOVO 명단 포지션
     for (const r of vrows) if (r.pos) pos.set(r.player_id, { position: r.pos, kind: pos.get(r.player_id)?.kind ?? null })
   }
@@ -582,20 +582,25 @@ export function teamStrength(players: PlayerOv[], overrides: Record<string, numb
 // ─── 배구 팀 전력 = 포지션별 주전 슬롯 (사용자 요청 2026-11-21) ─────
 // 같은 포지션에 잘하는 선수가 둘이어도 코트엔 정해진 수만 선다 → 포지션마다 주전 슬롯(세터 1·아포짓 1·아웃사이드 2·미들 2·리베로 1)을
 // 그 포지션 오버롤 높은 순으로 채운다. 출전 확률이 있으면 '앞 선수가 빠지면 다음 선수' 순서로 기대값, 다 빠지면 대체 50.
-// 팀 점수 = 슬롯 가중 평균(세터·아포짓 1.25, 아웃사이드 1, 미들 0.8, 리베로 0.6) − 균형 감점 0.5 × (평균보다 낮은 슬롯이 모자란 만큼의 가중 평균)
+//  적게 뛴 선수(같은 포지션 최다 출전 세트의 절반 미만, 최근 6경기는 3배로 셈 = v_vb_tier use_sets)는 점수가 높아도 뒤로 — 용병(외국인·아시아쿼터)은 예외 (2026-12-22 사용자 요청)
+// 팀 점수 = 슬롯 가중 평균(세터·아포짓 1.25, 아웃사이드 1, 미들 0.8, 리베로 0.6). 균형 감점(0.5배)은 2026-12-22 뺌 —
+//  약한 포지션은 이미 평균에 들어간다. 과거 4시즌 840경기: 적중 64.0% 그대로, LL 앞 0.6671 → 0.6646 · 뒤 0.6356 → 0.6280.
+//  뛴 세트·공 만진 비중대로 섞기(62.6~62.9%)·많이 뛴 순(61.1%)은 나빠져서 안 씀
 //  → 아포짓이 전설이어도 세터가 일반이면 감점. 가중치·감점은 처음 정한 값 (검증 전).
 export const VB_SLOTS: { pos: string; label: string; n: number; w: number }[] = [
   { pos: 'S', label: '세터', n: 1, w: 1.25 }, { pos: 'OP', label: '아포짓', n: 1, w: 1.25 }, { pos: 'OH', label: '아웃사이드', n: 2, w: 1.0 },
   { pos: 'MB', label: '미들', n: 2, w: 0.8 }, { pos: 'L', label: '리베로', n: 1, w: 0.6 },
 ]
 export const VB_POS_KO: Record<string, string> = { S: '세터', OP: '아포짓', OH: '아웃사이드', MB: '미들', L: '리베로' }
-const VB_BALANCE = 0.5
 export interface VolleySlot { pos: string; label: string; w: number; names: string[]; full: number; exp: number }
-export function volleyLineup(players: PlayerOv[], overrides: Record<string, number>): { full: number; exp: number; slots: VolleySlot[]; penFull: number; penExp: number } | null {
+export function volleyLineup(players: PlayerOv[], overrides: Record<string, number>): { full: number; exp: number; slots: VolleySlot[] } | null {
   if (!players.some(p => p.pos)) return null
   const slots: VolleySlot[] = []
   for (const sl of VB_SLOTS) {
-    const cand = players.filter(p => p.pos === sl.pos && p.overall != null).sort((a, b) => b.overall! - a.overall!)
+    const same = players.filter(p => p.pos === sl.pos && p.overall != null)
+    const sets = (p: PlayerOv) => p.vbSample?.use ?? 0, most = Math.max(0, ...same.map(sets))
+    const late = (p: PlayerOv) => (!p.kind && sets(p) < most / 2 ? 1 : 0)
+    const cand = same.sort((a, b) => late(a) - late(b) || b.overall! - a.overall!)
     // 주전 n자리 기대값: 후보를 순서대로, 지금까지 채운 자리 수 분포를 따라가며 출전하면 다음 자리를 채운다
     const fill = (prob: (p: PlayerOv) => number) => {
       let dist: number[] = Array.from({ length: sl.n + 1 }, (_, i) => (i === 0 ? 1 : 0)); let sum = 0
@@ -612,12 +617,9 @@ export function volleyLineup(players: PlayerOv[], overrides: Record<string, numb
   }
   const score = (key: 'full' | 'exp') => {
     const sw = slots.reduce((a, s) => a + s.w, 0)
-    const mean = slots.reduce((a, s) => a + s.w * s[key], 0) / sw
-    const pen = VB_BALANCE * slots.reduce((a, s) => a + s.w * Math.max(0, mean - s[key]), 0) / sw
-    return { v: Math.round((mean - pen) * 10) / 10, pen: Math.round(pen * 10) / 10 }
+    return Math.round(slots.reduce((a, s) => a + s.w * s[key], 0) / sw * 10) / 10
   }
-  const f = score('full'), e = score('exp')
-  return { full: f.v, exp: e.v, slots, penFull: f.pen, penExp: e.pen }
+  return { full: score('full'), exp: score('exp'), slots }
 }
 
 // ─── 예상 스코어 시뮬레이션 (농구) ─────

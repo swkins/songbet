@@ -307,7 +307,7 @@ function TeamTable({ title, t, ovr, onCycle, cond, nba }: { title: string; t: Te
           </span>
         )}
       </div>
-      {/* 배구 포지션별 주전 (사용자 요청 — 같은 포지션 몰림은 의미 없고 약한 포지션이 있으면 감점) */}
+      {/* 배구 포지션별 주전 (사용자 요청 — 같은 포지션 몰림은 의미 없음, 균형 감점은 2026-12-22 뺌) */}
       {lu && (
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6, alignItems: 'stretch' }}>
           {lu.slots.map(sl => (
@@ -317,7 +317,6 @@ function TeamTable({ title, t, ovr, onCycle, cond, nba }: { title: string; t: Te
               <div style={{ fontSize: 9, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sl.names.join('·') || '–'}</div>
             </div>
           ))}
-          <div style={{ fontSize: 10, color: 'var(--text-muted)', alignSelf: 'center', whiteSpace: 'nowrap' }}>균형 감점 −{lu.penExp}</div>
         </div>
       )}
       {!t.team ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>이 팀 선수 기록을 아직 못 찾았어요</div> : (
