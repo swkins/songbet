@@ -325,7 +325,7 @@ export function SoccerOverBox({ gameId }: { gameId: string }) {
     <div style={{ ...box, marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 800 }}>2.5 오버 흐름 추천</span>
-        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 오버 1.30~1.64 & 오버 확률 4%p↑ · 4~5%p ★★★ · 5%p↑ ★</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 오버 1.30~1.64 & 오버 확률 2%p↑ · 4~5%p ★★★ · 그 밖 ★ (롤링)</span>
       </div>
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 2.5 언오버 기록이 아직 없습니다.</div> : (
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>

@@ -204,20 +204,24 @@ export function favWinPick(hist: PlusPoint[]): FavWinPick | null {
 // 2026-12-22 사용자 요청으로 다시 켬 — 사이트 최소 배당(o25SiteMin) 이상일 때만 간다.
 export const O25_REC = true
 export const O25_SITE_K = 0.97
-export function o25SiteMin(pinOdds: number): number { return Math.max(1.3, Math.ceil(pinOdds * O25_SITE_K * 100 - 1e-9) / 100) }
-export const O25_MIN = 1.30, O25_MAX = 1.64, O25_UP = 0.04, O25_TOP = 0.05
-export interface O25Pick { ok: boolean; stars: 0 | 1 | 3; dp: number; overOpen: number; overNow: number; why: string }
+// 2026-12-22 사용자 요청 (롤링용으로 넓힘): 4%p → 2%p. 같은 자료 2%p+ 1,901경기 68.1% +1.9% (시즌 +4.4·−0.7·+3.4·+1.0·−1.6), 2~4%p만 1,088경기 +0.3% → 사이트 최소를 더 높게(× 0.98).
+//   안 넓힌 것: 오버 1.65~1.84(2%p+ −2.8%, 24-25 −3.1 · 25-26 −21.5%), 흐름 1%p·없이(뒤 두 시즌 −1.5·−1.3%, 25-26 −3.5·−4.1%).
+export const O25_ROLL_K = 0.98
+export const O25_MIN = 1.30, O25_MAX = 1.64, O25_UP = 0.02, O25_STRONG = 0.04, O25_TOP = 0.05
+export function o25SiteMin(pinOdds: number, dp: number): number { return Math.max(1.3, Math.ceil(pinOdds * (dp >= O25_STRONG ? O25_SITE_K : O25_ROLL_K) * 100 - 1e-9) / 100) }
+export interface O25Pick { ok: boolean; stars: 0 | 1 | 3; dp: number; overOpen: number; overNow: number; min: number; why: string }   // min = 사이트 최소 배당
 export function o25Pick(open: { o: number; u: number }, now: { o: number; u: number }): O25Pick {
   const pr = (o: number, u: number) => (1 / o) / (1 / o + 1 / u)
   const dp = pr(now.o, now.u) - pr(open.o, open.u)
   const inBand = now.o >= O25_MIN && now.o <= O25_MAX
   const ok = O25_REC && inBand && dp >= O25_UP
-  const stars = !ok ? 0 : dp < O25_TOP ? 3 : 1
+  const stars = !ok ? 0 : dp >= O25_STRONG && dp < O25_TOP ? 3 : 1
+  const min = o25SiteMin(now.o, dp)
   const mv = `오버 ${open.o.toFixed(2)} → ${now.o.toFixed(2)} (확률 ${dp >= 0 ? '+' : ''}${(dp * 100).toFixed(1)}%p)`
   const why = !inBand ? `${mv} · 오버 ${now.o.toFixed(2)} — 구간(1.30~1.64) 밖`
-    : !ok ? `${mv} · 4%p 미만`
-    : `${mv}${stars === 1 ? ' · 5%p 이상 — 이미 많이 반영(롤링용)' : ''} · 사이트 ${o25SiteMin(now.o).toFixed(2)}↑`
-  return { ok, stars, dp, overOpen: open.o, overNow: now.o, why }
+    : !ok ? `${mv} · 2%p 미만`
+    : `${mv}${stars === 3 ? '' : dp >= O25_TOP ? ' · 5%p 이상 — 이미 많이 반영(롤링용)' : ' · 2~4%p — 롤링용'} · 사이트 ${min.toFixed(2)}↑`
+  return { ok, stars, dp, overOpen: open.o, overNow: now.o, min, why }
 }
 
 // ─── 흐름 반전 역배 플핸 (2026-12-20 사용자 요청 — 모의베팅 fl_reversal_sx_dog 추천으로) ───
