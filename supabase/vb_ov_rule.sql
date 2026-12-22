@@ -24,7 +24,8 @@ insert into public.mock_strategies (key, label, market, source, note, sort) valu
  ('vbo_split_o35','오버롤과 배당이 엇갈림 → 3.5 세트 오버','total','사용자 아이디어 2026-12-22','과거 58%로 배당 예상 64%보다 낮았음 · 배당 = 곡선 추정 0.95/p',291),
  ('vbo_split_u45','오버롤과 배당이 엇갈림 → 4.5 세트 언더','total','사용자 요청 2026-12-22','배당 = 곡선 추정 0.95/p',292),
  ('vbo_flow_ml','배당 흐름만 (0.5%p↑) → 떨어진 팀 승','spread','사용자 요청 2026-12-22','오버롤 안 봄 · 배당 1.30 이상',293),
- ('vbo_flow2_ml','배당 흐름만 크게 (2%p↑) → 떨어진 팀 승','spread','사용자 요청 2026-12-22','오버롤 안 봄 · 배당 1.30 이상',294)
+ ('vbo_flow2_ml','배당 흐름만 크게 (2%p↑) → 떨어진 팀 승','spread','사용자 요청 2026-12-22','오버롤 안 봄 · 배당 1.30 이상',294),
+ ('vbo_fav14_m','남자부 · 오버롤 2점↑ 높은 정배 & 1.40~1.59 → 정배 승','spread','사용자 요청 2026-12-23','모의베팅만 (추천엔 안 넣음) · 과거 4시즌 오버롤 방식 12가지 중 10가지 플러스(−3~+14%, 29~46경기), 앞 2시즌은 마이너스',295)
 on conflict (key) do update set label = excluded.label, market = excluded.market, source = excluded.source, note = excluded.note, sort = excluded.sort;
 
 -- ovb_ml(전 경기 일반승) 줄이 들어오면 같은 시점 ctx(오버롤 차·흐름·승 배당)로 배구 방법들을 같이 넣는다
@@ -58,7 +59,8 @@ begin
     ('vbo_split_o35', 'total', 'over', 3.5, o35, dog),
     ('vbo_split_u45', 'total', 'under', 4.5, u45, dog),
     ('vbo_flow_ml', 'spread', fs, 0.0, fo, abs(dp) >= 0.005 and fo >= 1.30),
-    ('vbo_flow2_ml', 'spread', fs, 0.0, fo, abs(dp) >= 0.02 and fo >= 1.30)) x(k, m, s, l, o, ok)
+    ('vbo_flow2_ml', 'spread', fs, 0.0, fo, abs(dp) >= 0.02 and fo >= 1.30),
+    ('vbo_fav14_m', 'spread', new.side, 0.0, mine, new.league = 'V리그 남자' and not dog and abs(d) >= 2 and mine >= 1.40 and mine < 1.60)) x(k, m, s, l, o, ok)
   where x.ok and x.o > 1
   on conflict (game_id, timing, strategy) do nothing;
   return new;
