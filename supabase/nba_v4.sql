@@ -80,6 +80,8 @@ begin
   return n;
 end $$;
 select cron.schedule('mock-nba-v4', '3-59/10 * * * *', 'select public.run_nba_v4_mock()');
--- 오버롤(경기 전 예측)을 베팅 시각 전에 한 번 더: 20:50 KST (부상 명단 20:33 뒤). 21:30은 그대로
-select cron.schedule('snapshot-pred-nba-early', '50 11 * * *', 'select public.run_snapshot_predictions(''nba'')');
+-- 오버롤(경기 전 예측) 저장: 19:35 KST (사용자 요청으로 당김 — EPM 19:13 → 부상 명단 19:25 뒤) · 20:50 (부상 명단 20:33 뒤 갱신) · 21:30은 그대로
+select cron.schedule('collect-injuries-early', '25 10 * * *', 'select public.run_collect_injuries()');
+select cron.schedule('snapshot-pred-nba-early', '35 10 * * *', 'select public.run_snapshot_predictions(''nba'')');
+select cron.schedule('snapshot-pred-nba-mid', '50 11 * * *', 'select public.run_snapshot_predictions(''nba'')');
 select public.run_nba_v4_mock();

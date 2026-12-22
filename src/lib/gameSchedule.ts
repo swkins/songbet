@@ -111,7 +111,7 @@ export function loadNbaRecent(): Promise<ScheduleGame[]> {
   return p
 }
 
-/** NBA 오버롤 차 (홈 − 원정, 결장 반영) — 경기 전 예측 저장값 (20:50·21:30 KST), v4 박빙 룰용. 5분 캐시 */
+/** NBA 오버롤 차 (홈 − 원정, 결장 반영) — 경기 전 예측 저장값 (19:35·20:50·21:30 KST), v4 박빙 룰용. 5분 캐시 */
 let nbaOv: { at: number; p: Promise<Record<string, number>> } | null = null
 export function loadNbaOv(): Promise<Record<string, number>> {
   if (nbaOv && Date.now() - nbaOv.at < 290e3) return nbaOv.p
