@@ -46,14 +46,14 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
   const sub = [
     r.now != null ? `기준점 홈 ${r.open != null && r.open !== r.start ? `오픈 ${fmtLine(r.open)} · ` : ''}시작 ${fmtLine(r.start!)} → ${fmtLine(r.now)} (${r.changes}번 바뀜)` : '기준점 기록 없음',
     ml ? `일반승 ${ml.openH.toFixed(2)}/${ml.openA.toFixed(2)} → ${ml.nowH.toFixed(2)}/${ml.nowA.toFixed(2)}` : '일반승 기록 없음',
-    ...(sizeRule && fat ? [`피로 ${(['home', 'away'] as const).map(s => { const x = fat[s]; return `${nm(s)} ${x ? `${x.b2b ? '백투백' : '휴식'}${x.km ? ` ${x.km.toLocaleString()}km` : ''}` : '–'}` }).join(' / ')}`] : []),
+    ...(sizeRule && fat ? [`피로 ${(['home', 'away'] as const).map(s => { const x = fat[s]; return `${nm(s)} ${x ? `${x.b2b ? '백투백' : '휴식'}${x.km ? ` ${x.km.toLocaleString()}km` : ''}${x.wp != null ? ` 승률 ${Math.round(x.wp * 100)}%` : ''}` : '–'}` }).join(' / ')}`] : []),
   ].join(' · ')
   const src = [...(lines ?? []), ...(odds ?? [])].some(l => l.source === 'pinnacle') ? '피나클' : 'Action Network'
   const lim = r.stake ? ` · 한도 ${'$'}${r.stake.first.toLocaleString()}${r.stake.now !== r.stake.first ? ` → ${'$'}${r.stake.now.toLocaleString()}` : ''}` : ''
   const sig = (v: number | undefined | null, s?: number) => (v == null ? '–' : `홈 ${v > 0 ? '+' : ''}${v}%p${s ? ` · ${s}번 연속` : ''}`)
   return (
     <div style={box}>
-      <Title sub={`${src} · ${sizeRule ? '구간 최우선(정배 7↑ 역배 플핸 — 9↑ 역배 백투백+800km↑ & 라인 안 커지면 · 7~8.5 정배 쪽 3점↑ 커지면 정배 마핸 · 3.5↓ 정배 마핸 · 4.5~6.5 흐름) · ' : ''}${sub}${lim}`} />
+      <Title sub={`${src} · ${sizeRule ? 'v3 · 구간 최우선(정배 7↑ 역배 플핸 — 9↑ 역배 약팀(승률 30%↓) 백투백 원정 · 9↑ 역배 백투백+800km↑ & 라인 안 커지면 · 7~8.5 정배 쪽 3점↑ 커지면 정배 마핸 · 3.5↓ 정배 마핸 · 4.5~6.5 흐름) · ' : ''}${sub}${lim}`} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <StarTag s={r.stars} />
         <span style={{ fontSize: 16, fontWeight: 800 }}>

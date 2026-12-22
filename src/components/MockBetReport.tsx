@@ -34,6 +34,7 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'rv', title: '반대 (나쁜 방법의 반대쪽)', desc: '반대 방법이 없던 나쁜 방법을 뒤집음 — 배당은 마진 3.5% 가정 추정' },
   ],
   basketball: [
+    { id: 'nbaver', title: 'NBA v1 · v2 · v3 비교', desc: '같은 경기 · 같은 시점(시작 12시간 전) — 실제 추천은 v3' },
     { id: 'pick', title: '배당 흐름 추천 (실제 픽)', desc: '분석 칸 추천을 그대로 — NBA 12시간 전 · 국내 4시간 전' },
     { id: 'lead', title: 'NBA 베팅 시각 비교 (지금 룰 · 시작 1~15시간 전)', desc: '핸디 크기 구간 + 배당 흐름을 매시간 하나씩 — 그 시각까지 받은 피나클 기록만 (2026-12-22 경기~). 시간 순' },
     { id: 'gen', title: '흐름 공통 방법', desc: '시작 5시간 전 피나클 흐름으로' },
@@ -70,7 +71,8 @@ function groupOf(sport: Sport, key: string, timing: string): string {
   }
   if (sport === 'volleyball' && key.startsWith('vb_')) return 'vb'
   if (sport === 'basketball') {
-    if (key.startsWith('flow_pick') || key === 'wkbl_rule' || key === 'nba_size_rule' || key === 'nba_steam_minus') return 'pick'
+    if (/^nba_v\d$/.test(key)) return 'nbaver'
+    if (key.startsWith('flow_pick') || key === 'wkbl_rule' || key === 'nba_steam_minus' || key === 'nba_weak_b2b') return 'pick'
     if (key === 'ov_tier') return 'tier'
     if (OLD.includes(timing)) return key.startsWith('kbl_') ? 'kbl' : 'nba'
   }
@@ -114,7 +116,7 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
 
   const load = () => {
     setLoading(true)
-    supabase.from('v_mock_bet_stats').select('*').neq('league', 'CBA').then(({ data }) => { setStats((data ?? []) as Stat[]); setLoading(false) })
+    supabase.from('v_mock_bet_stats').select('*').neq('league', 'CBA').neq('strategy', 'nba_size_rule').then(({ data }) => { setStats((data ?? []) as Stat[]); setLoading(false) })
   }
   useEffect(load, [])
   useEffect(() => { setLeague('전체'); setOpen(null); setMkt('all') }, [sport])
@@ -162,7 +164,7 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
   const td: React.CSSProperties = { padding: '6px 8px', borderBottom: '1px solid var(--border)', fontSize: 12, textAlign: 'right', fontFamily: 'var(--font-num)', whiteSpace: 'nowrap' }
 
   const groups = GROUPS[sport].map(g => ({ ...g, rows: rows.filter(r => r.group === g.id)
-    .sort((a, b) => g.id === 'lead' ? a.sort - b.sort : (roi(b.p, b.n + b.pu) ?? -999) - (roi(a.p, a.n + a.pu) ?? -999) || a.sort - b.sort) })).filter(g => g.rows.length)
+    .sort((a, b) => g.id === 'lead' || g.id === 'nbaver' ? a.sort - b.sort : (roi(b.p, b.n + b.pu) ?? -999) - (roi(a.p, a.n + a.pu) ?? -999) || a.sort - b.sort) })).filter(g => g.rows.length)
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 200, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', padding: '40px 12px', overflowY: 'auto' }}>

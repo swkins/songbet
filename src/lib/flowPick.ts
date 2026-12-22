@@ -546,22 +546,35 @@ export function wkblRule(lines: OddsLine[] | undefined, odds?: OddsSnap[], start
 }
 
 // NBA 백투백·이동 (2026-12-21 — 크기 룰 피로 예외용): 일정(game_schedules, 영어 팀 이름)으로 팀마다 백투백(미국 동부 날짜 기준 전날 경기)·직전 경기장 → 오늘 경기장 km
-export interface NbaFat { b2b: boolean; km: number | null; prev: string | null }
+// wp·gp = 이 경기 전까지 승률·경기 수 (일정의 record, 끝난 경기는 그 경기 결과를 뺀다 — 약팀 백투백 예외용)
+export interface NbaFat { b2b: boolean; km: number | null; prev: string | null; wp: number | null; gp: number }
 export type NbaFatPair = { home: NbaFat | null; away: NbaFat | null }
-interface FatGame { id: string; start: string; home: { name?: string }; away: { name?: string } }
+interface FatTeam { name?: string; record?: string | null; score?: string | number | null }
+interface FatGame { id: string; start: string; status?: string | null; home: FatTeam; away: FatTeam }
+function preRecord(g: FatGame, side: 'home' | 'away'): { wp: number | null; gp: number } {
+  const m = /^(\d+)-(\d+)$/.exec(g[side].record ?? '')
+  if (!m) return { wp: null, gp: 0 }
+  let w = Number(m[1]), l = Number(m[2])
+  if (/^final/i.test(g.status ?? '')) {
+    if (Number(g[side].score) > Number(g[side === 'home' ? 'away' : 'home'].score)) w--; else l--
+  }
+  return { wp: w + l > 0 ? w / (w + l) : null, gp: w + l }
+}
 const etDay = (iso: string) => new Date(Date.parse(iso) - 5 * 3600e3).toISOString().slice(0, 10)
 export function nbaFatigue(games: FatGame[], id: string): NbaFatPair | null {
   const g = games.find(x => x.id === id)
   if (!g) return null
   const t0 = Date.parse(g.start), day = etDay(g.start), host = g.home.name ?? ''
-  const one = (team: string): NbaFat | null => {
+  const one = (side: 'home' | 'away'): NbaFat | null => {
+    const team = g[side].name
+    if (!team) return null
     const prev = games.filter(x => x.id !== id && Date.parse(x.start) < t0 && (x.home.name === team || x.away.name === team))
       .sort((a, b) => Date.parse(b.start) - Date.parse(a.start))[0]
     if (!prev) return null
     const gap = Math.round((Date.parse(day) - Date.parse(etDay(prev.start))) / 86400000)
-    return { b2b: gap === 1, km: nbaArenaKm(prev.home.name ?? '', host), prev: prev.start }
+    return { b2b: gap === 1, km: nbaArenaKm(prev.home.name ?? '', host), prev: prev.start, ...preRecord(g, side) }
   }
-  return { home: g.home.name ? one(g.home.name) : null, away: g.away.name ? one(g.away.name) : null }
+  return { home: one('home'), away: one('away') }
 }
 
 // NBA 핸디 크기 룰 (2026-12-20 사용자 요청 — 구간 최우선, 배당 흐름은 보조):
@@ -573,11 +586,16 @@ export function nbaFatigue(games: FatGame[], id: string): NbaFatPair | null {
 //     (2011-21 마감 104경기 63.5%, 앞 58 · 뒤 70 — 기준점이 정배 쪽으로 움직였으면 피로가 이미 반영돼 35~52%라 플핸 그대로)
 //  ② 정배 백투백 · 역배 아님 · 정배 11점↑ → 역배 플핸 ★+1 (68경기 플핸 64.7%)
 //  ③ 역배 백투백 아님 · 정배 7~8.5 · 처음 받은 피나클 대비 정배 쪽으로 3점↑ 커짐 → 정배 마핸 (58경기 약 62%, 사용자 요청으로 추천에 넣음)
+//  ④ 약팀 백투백 (2026-12-22 사용자 요청 — 새크라멘토, `scripts/nba_b2b_spot_backtest.py`): 역배 승률 30% 미만(10경기↑) · 역배 백투백 원정 · 정배 백투백 아님 · 정배 9점↑ → 정배 마핸
+//     (이동 거리·기준점 이동은 안 봄. 2011-21 마감 168경기 60.1%, 오픈 62.5% · 2025-26 15/17 · 같은 약팀 백투백 아님은 46.4%. 승률 30~35%는 37%라 넓히지 말 것)
+// 버전 (2026-12-22 사용자 요청): v1 = nbaFlow만 · v2 = 구간 + 쏠림 예외 ③ + 흐름 · v3 = v2 + 백투백 ①②④ — 실제 추천 v3, v1·v2는 모의베팅으로 같이 (`supabase/nba_versions.sql`)
+export const NBA_WEAK_WP = 0.3
+export const NBA_WEAK_GP = 10
 export const NBA_PLUS_FROM = 7
 export const NBA_MINUS_TO = 3.5
 export const NBA_TIRED_FROM = 9
 export const NBA_TIRED_KM = 800
-export function nbaSizeRule(f: NbaFlow | null, fat?: NbaFatPair | null): (NbaFlow & { zone: 'big_plus' | 'small_minus' | 'tired_minus' | 'steam_minus' | 'flow' }) | null {
+export function nbaSizeRule(f: NbaFlow | null, fat?: NbaFatPair | null, ver: 2 | 3 = 3): (NbaFlow & { zone: 'big_plus' | 'small_minus' | 'weak_minus' | 'tired_minus' | 'steam_minus' | 'flow' }) | null {
   if (!f) return null
   const raw = f.now
   if (raw == null || raw === 0) return { ...f, zone: 'flow' }
@@ -589,21 +607,24 @@ export function nbaSizeRule(f: NbaFlow | null, fat?: NbaFatPair | null): (NbaFlo
   const o = f.open ?? f.start
   const favOpen = o == null ? null : (homeFav ? -o : o)          // 오픈 때 지금 정배 쪽 핸디 크기 (반대쪽 정배였으면 음수)
   const dF = fat?.[dogSide] ?? null, fF = fat?.[favSide] ?? null
-  const tired = big && sz >= NBA_TIRED_FROM && !!dF?.b2b && (dF.km ?? 0) >= NBA_TIRED_KM && !!fF && !fF.b2b && favOpen != null && favOpen >= sz
+  const b2bOn = ver >= 3
+  const weak = b2bOn && big && sz >= NBA_TIRED_FROM && dogSide === 'away' && !!dF?.b2b && !!fF && !fF.b2b && dF.gp >= NBA_WEAK_GP && dF.wp != null && dF.wp < NBA_WEAK_WP
+  const tired = b2bOn && big && !weak && sz >= NBA_TIRED_FROM && !!dF?.b2b && (dF.km ?? 0) >= NBA_TIRED_KM && !!fF && !fF.b2b && favOpen != null && favOpen >= sz
   const steam = big && !tired && sz < NBA_TIRED_FROM && !!dF && !dF.b2b && favOpen != null && favOpen <= sz - 3
-  const favB2b = big && sz >= 11 && !!fF?.b2b && !!dF && !dF.b2b
-  const minus = tired || steam
+  const favB2b = b2bOn && big && !weak && sz >= 11 && !!fF?.b2b && !!dF && !dF.b2b
+  const minus = weak || tired || steam
   const side: 'home' | 'away' = big && !minus ? dogSide : favSide
   const sideLine = side === 'home' ? raw : -raw          // 고른 쪽 기준 (플핸 +, 마핸 −)
   const betLine = halfLine(sideLine)
   const agree = side === f.side
   const stars = clampS((minus ? (agree ? 3 : 2) : agree ? 3 : 1) + (favB2b ? 1 : 0))
-  const zoneTxt = tired ? `정배 ${fmtL(-sz)} · 역배 백투백 + 전날 ${dF!.km}km 이동 · 오픈 ${fmtL(-favOpen!)}에서 안 커짐 → 정배 마핸 (피로 예외)`
+  const zoneTxt = weak ? `정배 ${fmtL(-sz)} · 역배 승률 ${Math.round(dF!.wp! * 100)}% + 백투백 원정 · 정배는 백투백 아님 → 정배 마핸 (약팀 백투백 예외)`
+    : tired ? `정배 ${fmtL(-sz)} · 역배 백투백 + 전날 ${dF!.km}km 이동 · 오픈 ${fmtL(-favOpen!)}에서 안 커짐 → 정배 마핸 (피로 예외)`
     : steam ? `정배 ${fmtL(-sz)} · 처음 ${fmtL(-favOpen!)}에서 정배 쪽으로 ${r1(sz - favOpen!)}점 커짐 · 역배 백투백 아님 → 정배 마핸 (7~8.5 쏠림 예외)`
     : big ? `정배 ${fmtL(-sz)} (7점 이상) → 역배 플핸${favB2b ? ' · 정배 백투백 ★+1' : ''}` : `정배 ${fmtL(-sz)} (3.5 이하) → 정배 마핸`
   return {
-    ...f, zone: tired ? 'tired_minus' : steam ? 'steam_minus' : big ? 'big_plus' : 'small_minus', side, betLine, stars,
-    verdict: `${tired ? '정배 마핸 (피로 예외)' : steam ? '정배 마핸 (쏠림 예외)' : big ? '역배 플핸' : '정배 마핸'} (구간 룰) · 흐름 ${agree ? '같은 쪽' : '반대'} ★${stars}`,
+    ...f, zone: weak ? 'weak_minus' : tired ? 'tired_minus' : steam ? 'steam_minus' : big ? 'big_plus' : 'small_minus', side, betLine, stars,
+    verdict: `${weak ? '정배 마핸 (약팀 백투백 예외)' : tired ? '정배 마핸 (피로 예외)' : steam ? '정배 마핸 (쏠림 예외)' : big ? '역배 플핸' : '정배 마핸'} (구간 룰) · 흐름 ${agree ? '같은 쪽' : '반대'} ★${stars}`,
     why: `${zoneTxt} · 흐름 추천: ${f.verdict}`,
   }
 }

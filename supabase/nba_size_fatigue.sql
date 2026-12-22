@@ -1,3 +1,4 @@
+-- (2026-12-22부터 nba_fat·nba_size_copy는 supabase/nba_versions.sql이 바꿈 — 이 파일은 예전 기록, nba_steam_row만 그대로 씀)
 -- NBA 크기 룰 피로 예외 (2026-12-21 사용자 요청, 근거 scripts/nba_bigline_fatigue.py — 화면 nbaSizeRule과 같은 계산):
 --  ① 역배 백투백 + 전날 800km↑ 이동 · 정배 백투백 아님 · 정배 9점↑ · 처음 받은 피나클 대비 정배 기준점이 안 커짐 → 정배 마핸 (zone 'tired_minus')
 --  ② 정배 백투백 · 역배 아님 · 정배 11점↑ → 역배 플핸 ★+1
