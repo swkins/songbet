@@ -28,7 +28,8 @@ export interface Avail {
 // 2026-12-03 13:45 UTC: 국내 리그 체급 눈금을 평균 62·표준편차 12점(85 위 완만, 99 상한)으로 바꿈 — 그 전 저장값과는 비교 안 함
 // 배구 2026-12-06 06:10 UTC: 포지션을 시즌 기록으로 추정 + 능력별 무게 = 시도 수 비중
 // KBL·WKBL 2026-12-06 06:30 UTC: 지난 시즌 기록 이어받기
-const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-06T06:10:00Z', VLEAGUE_W: '2026-12-06T06:10:00Z', KBL: '2026-12-06T06:30:00Z', WKBL: '2026-12-06T06:30:00Z' }
+// 배구 2026-12-22 10:30 UTC: 이번 시즌 기록만 + 득점 비중 (그날 18:05 KST 저장분은 예전 방식)
+const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-22T10:30:00Z', VLEAGUE_W: '2026-12-22T10:30:00Z', KBL: '2026-12-06T06:30:00Z', WKBL: '2026-12-06T06:30:00Z' }
 
 export interface PlayerOv {
   id: string; name: string; nameEn: string; gp: number; min: number | null
@@ -241,7 +242,7 @@ async function loadLeague(code: string): Promise<LeagueData> {
   }
   // 배구는 지난 시즌 체급을 안 섞는다 (2026-11-25 사용자 요청 — 기존 용병은 작년 기록 덕에 높고 새 용병은 평균에서 출발해 불리했다):
   //  이번 시즌 균형 점수만 (v_vb_tier가 세트 적으면 포지션 평균 쪽으로 당김). player_base의 배구 2025-26 줄은 남아 있지만 안 읽는다.
-  //  (2026-12-03부터 배구는 v_vb_tier 안에서 예전 V리그 시즌을 이어받는다 — vb_tier_hist, 선수 코드 기준·최근 위주. player_base는 여전히 안 읽음)
+  //  (2026-12-03~12-22엔 v_vb_tier가 예전 V리그 시즌을 이어받았다 — 사용자 요청으로 뺌: 모든 선수 같은 조건)
   //  → 국내 농구(KBL·WKBL)도 같이 (사용자 요청 2026-11-25 "이번 시즌만 체급", NBA는 건드리지 않음 — 지난 시즌·조사 체급 manual_base 그대로).
   const prevRows: BaseRow[] = code === 'NBA' ? ((b.data ?? []) as BaseRow[]).map(fix) : []
   const vb = code.startsWith('VLEAGUE')
@@ -290,7 +291,7 @@ async function loadLeague(code: string): Promise<LeagueData> {
       if (pool.length) epm = { byName, pool, ref }
     }
   }
-  // 배구 표본 — 예전 V리그 기록 반영 세트(v_vb_tier hist_sets)와 이번 시즌 세트
+  // 배구 표본 — 이번 시즌 세트 (hist_sets는 2026-12-22부터 늘 0)
   let vbSample: LeagueData['vbSample']
   if (vb) {
     const { data: vs } = await supabase.from('v_vb_tier').select('player_id,cur_sets,hist_sets,pos').eq('league', code).eq('season', cur).limit(2000)
@@ -490,7 +491,7 @@ export async function loadGameOverall(league: string, gameDate: string, home: Sc
       // 배구 표본 (2026-12-03 사용자 요청 — 예전 V리그 기록이 없고 이번 시즌도 적으면 표시): 체급의 실제 기록 비중 = 유효 세트/(유효 세트+30)
       const vsr = vb ? d.vbSample?.get(r.player_id) : undefined
       const vbSample = vsr ? { ...vsr, share: (vsr.cur + vsr.hist) / (vsr.cur + vsr.hist + 30) } : null
-      const vbNote = vbSample ? `이번 시즌 ${vbSample.cur}세트${vbSample.hist ? ` + 예전 V리그 ${Math.round(vbSample.hist)}세트분(최근 위주)` : ' · 예전 V리그 기록 없음'} — 실제 기록 비중 ${Math.round(vbSample.share * 100)}%` : null
+      const vbNote = vbSample ? `이번 시즌 ${vbSample.cur}세트 기록만 (득점 비중 포함) — 실제 기록 비중 ${Math.round(vbSample.share * 100)}%` : null
       const baseNote = epmNote ? epmNote : stubIds.has(r.player_id) ? '이번 시즌 출전 기록 없음 — 팀 전력에는 안 넣음 (팀 기록에 이미 이 선수 없는 경기력이 반영)' : [n ? `이번 시즌 ${n}경기` : null, pb ? (pb.manual_base != null ? `조사 체급 ${pb.manual_base}${pb.note ? ` (${pb.note})` : ''}` : `지난 시즌 ${pb.gp}경기`) : null,
         lastScore != null && curScore != null ? `이번 시즌 비중 ${Math.round(w * 100)}%` : null, shrinkNote, vbNote,
         newcomer ? `${newcomer.kind ? `새 ${newcomer.kind}` : '이 리그 새 선수'} — ${newcomer.kind ? `${newcomer.kind} 평균` : '같은 리그 선수 평균'} ${newcomer.prior}에서 출발, 실제 기록 비중 ${Math.round(newcomer.w * 100)}%` : null].filter(Boolean).join(' · ')

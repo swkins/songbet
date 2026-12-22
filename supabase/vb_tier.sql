@@ -85,23 +85,26 @@ with k as (
   select lg, season, player_code, player_name, team_name, game_count, snapshot_date, pos, max(sets) n,
     sum(coalesce(greatest(-3, least(3, dir * (val - mu) / nullif(sd, 0))), 0) * wt) / sum(wt) zc
   from zw group by lg, season, player_code, player_name, team_name, game_count, snapshot_date, pos
-), h as (
-  -- 예전 시즌 이어받기 (2026-12-03, vb_tier_hist): 선수 코드로 — 팀이 바뀌어도·재계약 용병·몇 시즌 쉬고 돌아온 용병도.
-  --   예전 시즌은 그 시즌 세트 × 0.8^(몇 시즌 전 − 1)만큼 (지난 시즌 ×1, 2시즌 전 ×0.8, 3시즌 전 ×0.64 …), 이번 시즌은 뛴 세트 그대로라
-  --   시즌이 진행될수록 이번 시즌 비중이 커진다. scripts/vleague_carry_backtest.py: 이번 시즌 1~R−1라운드로 R라운드 예측(2024-25·2025-26 420경기)
-  --   레이팅+팀 전력 LL 이번 시즌만 0.6338(팀 전력이 레이팅에 더하는 것 없음) → 0.6298, 2~3라운드 0.5969 → 0.5847. 용병 빼면 0.6320 — 용병도 넣는 게 낫다.
-  select c.lg, c.player_code, sum(power(0.8, left(c.season, 4)::int - left(t.season, 4)::int - 1) * t.sets) w,
-    sum(power(0.8, left(c.season, 4)::int - left(t.season, 4)::int - 1) * t.sets * t.z) wz
-  from cur c join public.vb_tier_hist t on t.league = c.lg and t.player_code = c.player_code and t.season < c.season
-  group by c.lg, c.player_code
+), pr as (
+  -- 득점 비중 (2026-12-22 사용자 요청 — 리베로 문정원 84 > 아포짓 모마 75가 이상하다, 득점 맡는 용병이 너무 낮다): 포지션 안에서만 비교하던 점수에
+  --   세트당 순득점(공격 득점 − 막힘 − 공격 범실 + 서브 + 블로킹)을 전 포지션 합친 리그 평균·표준편차로 z(±3) 내서 0.3배 더함. 세트가 적으면 × 세트/(세트+15)
+  select r0.lg, r0.season, r0.player_code, r0.sc,
+    (coalesce((r0.stats->>'attackSuccess')::numeric,0) - coalesce((r0.stats->>'attackFail')::numeric,0) - coalesce((r0.stats->>'attackError')::numeric,0)
+      + coalesce((r0.stats->>'serveSuccess')::numeric,0) + coalesce((r0.stats->>'blockSuccess')::numeric,0)) / r0.sc as np
+  from r0
+), pz as (
+  select lg, season, player_code, greatest(-3, least(3, (np - avg(np) filter (where sc >= 8) over w)
+      / nullif(stddev_pop(np) filter (where sc >= 8) over w, 0))) * sc / (sc + 15) as p
+  from pr window w as (partition by lg, season)
 )
 select c.lg as league, c.season, c.player_code as player_id, c.player_name, c.team_name as team, c.game_count as gp, c.snapshot_date as last_date, c.pos,
-  -- 세트(이번 시즌 + 예전 가중)가 적으면 −0.6 쪽으로 당긴다: × 세트/(세트+30) + (−0.6) × 30/(세트+30) (2026-11-25 — 평균(0) 쪽으로 당기니 거의 안 뛴 후보가
-  --  평균보다 조금 낮은 주전보다 높게 나와 팀 주전 슬롯을 차지했다. 백테스트의 출발점 55점 = 백분위 약 27% ≈ z −0.6과 같게 맞춤)
-  round((c.zc * c.n + coalesce(h.wz, 0) - 0.6 * 30) / (c.n + coalesce(h.w, 0) + 30), 3) as tier,
-  -- 표본 표시용 (2026-12-03 사용자 요청 — 예전 기록이 없고 이번 시즌도 적으면 화면에 표시): 이번 시즌 세트·예전 시즌 반영 세트(가중)
-  c.n as cur_sets, round(coalesce(h.w, 0), 1) as hist_sets
-from cur c left join h on h.lg = c.lg and h.player_code = c.player_code;
+  -- 이번 시즌 기록만 (2026-12-22 사용자 요청 — 예전 기록이 있는 선수와 없는 선수가 같은 조건이어야 한다). 예전 시즌 이어받기(vb_tier_hist, 2026-12-03~12-22)는 뺌.
+  --   세트가 적으면 모두 똑같이 −0.6 쪽으로 30세트분 당김 (거의 안 뛴 후보가 주전 슬롯을 차지하지 않게)
+  --   과거 4시즌 840경기(2~6라운드, 직전까지 기록) 오버롤 높은 팀 승: 이어받기 62.4% → 이번 시즌만 + 득점 비중 59.6%,
+  --   박빙(정배 1.60↑) 229경기 +5.9% → +0.9%. 예측은 나빠지는 걸 알고 고른 것 (40세트까지만 이어받기 + 득점 비중은 63.6% · +11.4%)
+  round((c.zc * c.n - 0.6 * 30) / (c.n + 30) + 0.3 * coalesce(pz.p, 0), 3) as tier,
+  c.n as cur_sets, 0::numeric as hist_sets   -- hist_sets는 칸만 남김 (이어받기 없음)
+from cur c left join pz on pz.lg = c.lg and pz.season = c.season and pz.player_code = c.player_code;
 
 create or replace view public.v_player_season with (security_invoker = on) as
 select league, season, player_id,

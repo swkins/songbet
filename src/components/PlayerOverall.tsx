@@ -324,7 +324,7 @@ function TeamTable({ title, t, ovr, onCycle, cond, nba }: { title: string; t: Te
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead><tr>
             <th style={th}>출전</th><th style={th}>선수</th>
-            <th style={{ ...th, textAlign: 'right' }} title={nba ? 'EPM 리그 순위를 100점으로 · ▲▼ = 최근 7일 변화' : vb ? '오버롤 = 체급 (시즌 누적 + 예전 시즌, 포지션별 능력 균형) · ▲▼ = 지난 경기 대비' : '오버롤 = 체급 (이번 시즌 누적) · ▲▼ = 지난 경기 대비'}>오버롤</th>
+            <th style={{ ...th, textAlign: 'right' }} title={nba ? 'EPM 리그 순위를 100점으로 · ▲▼ = 최근 7일 변화' : vb ? '오버롤 = 체급 (이번 시즌 기록만, 포지션별 능력 균형 + 득점 비중) · ▲▼ = 지난 경기 대비' : '오버롤 = 체급 (이번 시즌 누적) · ▲▼ = 지난 경기 대비'}>오버롤</th>
           </tr></thead>
           <tbody>{t.players.map(p => {
             const ov = ovr[p.id]
@@ -344,10 +344,10 @@ function TeamTable({ title, t, ovr, onCycle, cond, nba }: { title: string; t: Te
                         {p.newcomer.kind ? '새 용병' : '새 선수'} {p.newcomer.n}경기째{p.newcomer.w < 0.5 ? ' · 판단 중' : ''}
                       </span>
                     )}
-                    {p.vbSample && p.vbSample.share < 0.67 && (
-                      <span title={`${p.vbSample.hist ? `예전 V리그 기록 ${Math.round(p.vbSample.hist)}세트분(최근 위주) + ` : '예전 V리그 기록 없음 · '}이번 시즌 ${p.vbSample.cur}세트 — 체급의 실제 기록 비중 ${Math.round(p.vbSample.share * 100)}% (나머지는 평균보다 조금 낮은 출발점). 표본이 적어 체급이 크게 바뀔 수 있음`}
+                    {p.vbSample && p.vbSample.share < 0.5 && (
+                      <span title={`이번 시즌 ${p.vbSample.cur}세트 — 체급의 실제 기록 비중 ${Math.round(p.vbSample.share * 100)}% (나머지는 평균보다 조금 낮은 출발점). 표본이 적어 체급이 크게 바뀔 수 있음`}
                         style={{ fontSize: 9, fontWeight: 700, padding: '0 5px', borderRadius: 8, border: '1px solid var(--blue)', color: 'var(--blue)' }}>
-                        {p.vbSample.hist ? '표본 적음' : p.kind ? '새 용병' : '새 선수'} {p.vbSample.cur}세트{p.vbSample.share < 0.5 ? ' · 판단 중' : ''}
+                        표본 적음 {p.vbSample.cur}세트
                       </span>
                     )}
                     {p.min != null && p.gp > 0 && <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{Math.round(p.min)}분</span>}
@@ -506,7 +506,7 @@ export default function PlayerOverall({ league, gameDate, home, away, left, odds
             <TeamTable title={`원정 · ${aName}`} t={data.away} ovr={ovr} onCycle={cycle} cond={data.cond?.away} nba={data.code === 'NBA'} />
           </div>
           <div style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.7 }}>
-            {data.code === 'NBA' ? <>오버롤 = EPM(dunksandthrees, 매일 갱신 — 100번 공격당 팀 득실 기여, 공격·수비 포함)의 리그 순위를 100점으로 · ▲▼ = 최근 7일 변화 · EPM에 없는 선수만 게임스코어 체급 · 결장 영향 = (EPM − 대체 −2) × 출전 분/48 ·{' '}</> : <>{data.code.startsWith('VLEAGUE') ? '오버롤 = 체급 (이번 시즌 + 예전 V리그 시즌 최근 위주, 포지션별 능력 균형 점수 — 폼은 안 씀) · ▲▼ = 지난 경기 대비' : '오버롤 = 체급 (이번 시즌 기록만, 경기 수가 적으면 같은 구분 평균 쪽으로 — 폼은 안 씀) · ▲▼ = 지난 경기 대비'} ·{' '}</>}
+            {data.code === 'NBA' ? <>오버롤 = EPM(dunksandthrees, 매일 갱신 — 100번 공격당 팀 득실 기여, 공격·수비 포함)의 리그 순위를 100점으로 · ▲▼ = 최근 7일 변화 · EPM에 없는 선수만 게임스코어 체급 · 결장 영향 = (EPM − 대체 −2) × 출전 분/48 ·{' '}</> : <>{data.code.startsWith('VLEAGUE') ? '오버롤 = 체급 (모든 선수 이번 시즌 기록만, 포지션별 능력 균형 점수 + 득점 비중 — 폼은 안 씀) · ▲▼ = 지난 경기 대비' : '오버롤 = 체급 (이번 시즌 기록만, 경기 수가 적으면 같은 구분 평균 쪽으로 — 폼은 안 씀) · ▲▼ = 지난 경기 대비'} ·{' '}</>}
             {TIERS.map(t => <span key={t.name} style={{ color: t.color, marginRight: 6 }}>● {t.min >= 0 ? `${t.min}+` : '~59'}</span>)}
             <br />출전: <span style={{ color: availColor(95) }}>● 정상</span> <span style={{ color: availColor(80) }}>● 유력</span> <span style={{ color: availColor(50) }}>● 미정</span> <span style={{ color: availColor(20) }}>● 희박</span> <span style={{ background: '#FF3B3B', color: '#fff', borderRadius: 4, padding: '0 4px', fontWeight: 700 }}>결장</span>
             {' '}· 확정/추정 = Claude가 뉴스·ESPN 명단을 읽고 판단 · ↩ 복귀·⏱ 출전 제한 = 경기 기록 · {data.code === 'NBA' ? '피로 = 팀 컨디션만(백투백·이동·일정 밀도·연장, 팀 이름 옆) · ' : ''}팀 오버롤 = 출전시간 × 이번 시즌 출전 비중 가중, 결장 반영 = 결장 가능성만큼 대체 선수(50)로
