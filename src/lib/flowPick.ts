@@ -657,7 +657,7 @@ export function nbaV4(f: NbaFlow | null, fat?: NbaFatPair | null, ov?: number | 
       why: `${head} · 기준점이 역배 쪽으로 ${toDog}점 움직임 (홈 ${fmtL(o)} → ${fmtL(raw)}) → 생역배${hi ? ' · 배당 2.20 이상 ★+1' : ''}` }
   }
   const mvTxt = toDog < 0 ? `기준점 정배 쪽 ${-toDog}점` : toDog > 0 ? `기준점 역배 쪽 ${toDog}점(1점 미만)` : '기준점 그대로'
-  if (ov == null) return { ...base, zone: 'close_wait', side: favSide, stars: 1, wait: true, verdict: '오버롤 저장 전 — 매일 19:35쯤 나옴', why: `${head} · ${mvTxt} → 오버롤 높은 팀 승` }
+  if (ov == null) return { ...base, zone: 'close_wait', side: favSide, stars: 1, wait: true, verdict: '오버롤 저장 전 — 매일 20:50쯤 나옴', why: `${head} · ${mvTxt} → 오버롤 높은 팀 승` }
   const side = ov === 0 ? favSide : ov > 0 ? 'home' : 'away'
   const ovGap = Math.abs(r1(ov))
   return { ...base, zone: 'close_ov', side, stars: 1, ovGap, verdict: `오버롤 높은 팀 승${at(side)} (박빙 · 소액) · 오버롤 차 ${ovGap}${ovGap < NBA_OV_GAP ? ' (2점 미만)' : ''}`,
