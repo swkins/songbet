@@ -38,6 +38,7 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'pick', title: '배당 흐름 추천 (실제 픽)', desc: '분석 칸 추천을 그대로 — NBA 12시간 전 · 국내 4시간 전' },
     { id: 'lead', title: 'NBA 베팅 시각 비교 (지금 룰 · 시작 1~15시간 전)', desc: '핸디 크기 구간 + 배당 흐름을 매시간 하나씩 — 그 시각까지 받은 피나클 기록만 (2026-12-22 경기~). 시간 순' },
     { id: 'gen', title: '흐름 공통 방법', desc: '시작 5시간 전 피나클 흐름으로' },
+    { id: 'ov', title: '오버롤로 베팅 (KBL · WKBL)', desc: '시작 약 4시간 반 전 팀 오버롤(결장 반영)과 그때 피나클 배당 (2026-12-23 경기~)' },
     { id: 'tier', title: '체급 높은 팀', desc: '예측 저장 시각 기준점' },
     { id: 'nba', title: 'NBA 예전 방법', desc: '21:45 (괄호 = 시작 30분 전 비교)' },
     { id: 'sub', title: '세분화 (좋은 방법 나눔)', desc: '흐름 따라가기 · 실제 픽을 홈/원정 · 역배/정배 쪽 · ★ 수 · 오버/언더로 나눔' },
@@ -47,6 +48,7 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'kbl', title: 'KBL 예전 방법', desc: '평일 14:40 · 주말 09:40 (괄호 = 시작 30분 전 비교)' },
   ],
   volleyball: [
+    { id: 'ov', title: '오버롤로 베팅', desc: '시작 약 4시간 반 전 팀 오버롤(결장 반영)과 그때 피나클 배당 (2026-12-23 경기~)' },
     { id: 'vb', title: '배구 기본 룰 (시작 4시간 반 전)', desc: '정배·역배 승 · 세트 핸디 · 세트 언오버 · 총득점 · 1세트 — 정배 배당대별. 승 = 피나클 배당, 세트 상품 = 피나클 같은 기준점 없으면 곡선 추정(0.95/p), 득점 = 1.85 가정' },
     { id: 'gen', title: '흐름 공통 방법', desc: '시작 5시간 전 피나클 흐름으로' },
   ],
@@ -58,6 +60,7 @@ function groupOf(sport: Sport, key: string, timing: string): string {
     return key.startsWith('nx_') || /_rv$/.test(key) ? 'nbasub' : 'nba'
   }
   if (key.startsWith('nba_lead_') || key.startsWith('soc_lead_')) return 'lead'
+  if (key.startsWith('ovb_')) return 'ov'
   if (key.includes('_sx_')) return 'sub'
   if (/_rv(_72)?$/.test(key)) return 'rv'
   if (sport === 'soccer') {

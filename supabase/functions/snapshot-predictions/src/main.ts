@@ -2,9 +2,10 @@
 // 화면과 똑같은 계산(src/lib/playerOverall.ts·fatigue.ts)을 build.mjs로 묶어 쓴다 — 계산을 고치면 다시 묶어 배포.
 // body.mode: 'nba' = 다음 NBA 경기 전부 (pg_cron 21:30 KST, 사용자 22시 베팅 직전)
 //            'domestic' = KBL·WKBL·V리그 남녀 중 20~100분 뒤 시작 경기 (매시 05분) — 배구는 세트 스코어(volleyPredict.ts)
+//            'ov' = 오버롤 모의베팅용 팀 오버롤 저장 (매시 25분, 시작 약 4시간 반 전) · 'ovtest' = 저장 없이
 //            'grade' = 끝난 경기 채점 (매시 35분) · 'test' = 저장 없이 결과만
 import { supabase } from './db'
-import { loadGameOverall, simulate, simulateVolleyGame, getParams, staminaOf } from '../../../../src/lib/playerOverall'
+import { loadGameOverall, simulate, simulateVolleyGame, getParams, staminaOf, teamStrength } from '../../../../src/lib/playerOverall'
 import { gameState, type ScheduleGame } from '../../../../src/lib/gameSchedule'
 
 const CODE: Record<string, string> = { NBA: 'NBA', KBL: 'KBL', WKBL: 'WKBL', 'V리그 남자': 'VLEAGUE_M', 'V리그 여자': 'VLEAGUE_W' }
@@ -60,6 +61,28 @@ async function snapshot(leagues: string[], from: number, to: number, save: boole
   return out
 }
 
+// 오버롤 모의베팅용 (2026-12-22 사용자 요청): 시작 3시간 40분~4시간 40분 전 팀 오버롤만 ov_snapshots에 — 베팅은 SQL run_ov_mock (supabase/ov_mock_bets.sql)
+async function ovSnap(leagues: string[], from: number, to: number, save: boolean) {
+  const days = [0, 1, 2].map(d => new Date(Date.now() + 9 * 3600000 + d * 86400000).toISOString().slice(0, 10))
+  const { data: rows } = await supabase.from('game_schedules').select('league,game_date,games').in('league', leagues).in('game_date', days)
+  const out: unknown[] = []
+  for (const r of rows ?? []) for (const g of (r.games ?? []) as ScheduleGame[]) {
+    const st = Date.parse(g.start)
+    if (!(st > Date.now() + from && st <= Date.now() + to)) continue
+    try {
+      const d = await loadGameOverall(r.league, r.game_date, g.home, g.away)
+      if (!d) continue
+      const vb = d.code.startsWith('VLEAGUE'), h = teamStrength(d.home.players, {}, vb), a = teamStrength(d.away.players, {}, vb)
+      if (h.exp == null || a.exp == null) { out.push({ game: g.id, skip: 'no overall' }); continue }
+      const row = { game_id: g.id, sport: vb ? 'volleyball' : 'basketball', league: r.league, game_date: r.game_date, start_at: g.start, home: g.home.name ?? '?', away: g.away.name ?? '?',
+        home_ov: h.exp, away_ov: a.exp, diff: Math.round((h.exp - a.exp) * 10) / 10 }
+      out.push(row)
+      if (save) { const { error } = await supabase.from('ov_snapshots').upsert(row, { onConflict: 'game_id', ignoreDuplicates: true }); if (error) throw new Error(error.message) }
+    } catch (e) { out.push({ game: g.id, error: String(e) }) }
+  }
+  return out
+}
+
 async function grade() {
   const { data: preds } = await supabase.from('predictions').select('*').is('result_home', null).lt('start_at', new Date(Date.now() - 2.5 * 3600000).toISOString())
   let n = 0
@@ -89,6 +112,8 @@ Deno.serve(async (req) => {
   let out: unknown
   if (mode === 'nba') out = await snapshot(['NBA'], 0, 20 * 3600000, true)
   else if (mode === 'domestic') out = await snapshot(['KBL', 'WKBL', 'V리그 남자', 'V리그 여자'], 20 * 60000, 100 * 60000, true)
+  else if (mode === 'ov') out = await ovSnap(['KBL', 'WKBL', 'V리그 남자', 'V리그 여자'], 220 * 60000, 280 * 60000, true)
+  else if (mode === 'ovtest') out = await ovSnap(['KBL', 'WKBL', 'V리그 남자', 'V리그 여자'], 0, 48 * 3600000, false)
   else if (mode === 'test') out = await snapshot(body.leagues ?? ['NBA'], 0, 48 * 3600000, false)
   else if (mode === 'backfill') out = await snapshot(body.leagues ?? ['NBA', 'KBL', 'WKBL', 'V리그 남자', 'V리그 여자'], 0, 48 * 3600000, true)
   else out = await grade()

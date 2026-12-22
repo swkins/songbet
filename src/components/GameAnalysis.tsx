@@ -2,9 +2,9 @@ import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
 import PlayerOverall from './PlayerOverall'
 import PinFairBox from './PinFairBox'
-import { OU_FLOW_LEAGUES, nbaFatigue, type NbaFatPair } from '../lib/flowPick'
+import { VB_FLOW_REC, OU_FLOW_LEAGUES, nbaFatigue, type NbaFatPair } from '../lib/flowPick'
 import { FW_REC, O25_REC } from '../lib/flowSignal'
-import { NbaFlowBox, WkblRuleBox, SoccerFavBox, SoccerOverBox, SoccerPlusBox, SoccerRevOuBox, VolleyFlowBox } from './FlowPickBox'
+import { NbaFlowBox, KblFlowBox, WkblRuleBox, SoccerFavBox, SoccerOverBox, SoccerPlusBox, SoccerRevOuBox, VolleyFlowBox } from './FlowPickBox'
 import { MockBetsForGame } from './MockBetStats'
 import OddsHistory, { LineHistory } from './OddsHistory'
 import OverallAnalysisView, { type OverallAnalysis } from './OverallAnalysisView'
@@ -65,10 +65,11 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
         {side(g.away, '원정')}
       </div>
       {/* 축구 = 배당 흐름만 (2026-11-28 사용자 요청). NBA는 배당 흐름 + 선수 오버롤 (2026-12-02 사용자 요청으로 오버롤 되살림). 국내 리그는 PlayerOverall 그대로 */}
-      {isFlowBasket && g.league !== 'WKBL' && <NbaFlowBox sizeRule={g.league === 'NBA'} fat={fat} ov={ov} ou={OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
+      {g.league === 'KBL' && <KblFlowBox ou={OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
+      {isFlowBasket && g.league !== 'WKBL' && g.league !== 'KBL' && <NbaFlowBox sizeRule={g.league === 'NBA'} fat={fat} ov={ov} ou={OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {g.league === 'WKBL' && <WkblRuleBox ou={OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
-      {/* V리그 = 배당 흐름 추천 맨 위 (2026-12-03 사용자 요청 — 배당 위주, 초안) */}
-      {g.sport === 'volleyball' && <VolleyFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
+      {/* V리그 배당 흐름 추천은 2026-12-22 사용자 요청으로 끔 (VB_FLOW_REC) */}
+      {VB_FLOW_REC && g.sport === 'volleyball' && <VolleyFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {flowOnly ? <>
         {g.sport === 'soccer' && <SoccerPlusBox gameId={g.id} H={koName(g.home.name)} A={koName(g.away.name)} />}
         {g.sport === 'soccer' && <SoccerRevOuBox gameId={g.id} H={koName(g.home.name)} A={koName(g.away.name)} />}

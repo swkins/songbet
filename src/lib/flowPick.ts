@@ -545,6 +545,32 @@ export function wkblRule(lines: OddsLine[] | undefined, odds?: OddsSnap[], start
   return { side, win: !plus, betLine, lineNow: last ? last.line : null, dogMl, stars: 1, verdict: plus ? '역배 플핸 (WKBL 룰)' : '생역배 (WKBL 룰)', why }
 }
 
+// KBL = 크게 움직인 경기만 (2026-12-22 사용자 요청 — 작은 움직임은 추천 없음): 처음 받은 피나클 대비 지금 승패 확률(마진 뺀 값)이 2%p 이상 오른 쪽의 핸디
+//  승패 배당 기록이 없으면 핸디 기준점 이동 × 3%p. 모의베팅 fl_follow2와 같은 기준 — 5시간 전 KBL 2%p↑ 11/18 +17% · 0.5~2%p 1/5 (12/3~21, 표본 작음)
+export const KBL_FLOW_MIN = 2
+export interface KblFlow { side: 'home' | 'away' | null; betLine: number | null; lineStart: number | null; lineNow: number | null; pp: number; stars: Stars; verdict: string; why: string }
+export function kblFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startAt?: string): KblFlow | null {
+  const cut = startAt ? Date.parse(startAt) : Infinity
+  const byT = <T extends { fetched_at: string }>(a: T[]) => a.filter(x => Date.parse(x.fetched_at) < cut).sort((x, y) => Date.parse(x.fetched_at) - Date.parse(y.fetched_at))
+  const sp = byT((lines ?? []).filter(l => l.market === 'spread' && l.source === 'pinnacle'))
+  const ml = byT((odds ?? []).filter(o => o.source === 'pinnacle' && Number(o.home_odds) > 1 && Number(o.away_odds) > 1))
+  const s0 = sp[0], s1 = sp[sp.length - 1]
+  if (!s1) return null
+  const nv = (h: number, a: number) => (1 / h) / (1 / h + 1 / a) * 100
+  const l0 = Number(s0.line), l1 = Number(s1.line)
+  const d = ml.length
+    ? nv(Number(ml[ml.length - 1].home_odds), Number(ml[ml.length - 1].away_odds)) - nv(Number(ml[0].home_odds), Number(ml[0].away_odds))
+    : (l0 - l1) * 3
+  const pp = Math.round(d * 10) / 10, big = Math.abs(d) >= KBL_FLOW_MIN
+  const side = big ? (d > 0 ? 'home' as const : 'away' as const) : null
+  return { side, betLine: side ? halfLine(side === 'home' ? l1 : -l1) : null, lineStart: l0, lineNow: l1, pp, stars: 2,
+    verdict: side ? '크게 움직인 쪽' : '추천 없음 (움직임 작음)',
+    why: `${ml.length ? '승패 확률' : '기준점 환산'} 홈 ${pp > 0 ? '+' : ''}${pp}%p (처음 → 지금) · ${KBL_FLOW_MIN}%p 이상일 때만 추천` }
+}
+
+// 배구 흐름 추천은 끔 (2026-12-22 사용자 요청 — 5시간 전 따라가기 10/23 −18%, 근거 없음). 흐름 모의베팅(fl_*)은 계속. 다시 켜려면 true
+export const VB_FLOW_REC = false
+
 // NBA 백투백·이동 (2026-12-21 — 크기 룰 피로 예외용): 일정(game_schedules, 영어 팀 이름)으로 팀마다 백투백(미국 동부 날짜 기준 전날 경기)·직전 경기장 → 오늘 경기장 km
 // wp·gp = 이 경기 전까지 승률·경기 수 (일정의 record, 끝난 경기는 그 경기 결과를 뺀다 — 약팀 백투백 예외용)
 export interface NbaFat { b2b: boolean; km: number | null; prev: string | null; wp: number | null; gp: number }

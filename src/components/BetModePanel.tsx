@@ -6,7 +6,7 @@ import type { Site, Bet } from '../types'
 import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, loadPinLines, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
-import { nbaFlow, nbaV4, nbaFatigue, ouFlow, volleyFlow, wkblRule, OU_FLOW_LEAGUES } from '../lib/flowPick'
+import { nbaFlow, nbaV4, nbaFatigue, ouFlow, volleyFlow, wkblRule, kblFlow, VB_FLOW_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import B2bTag from './B2bTag'
 import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, recOdds, ptsShift, ptsOverProb, ptsPick, ptsBounds, PTS_ASSUME } from '../lib/volleySets'
@@ -158,13 +158,14 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
     const bFlow = !live && g.sport === 'basketball' && FLOW_BASKET.includes(g.league)
     // WKBL = 고정 룰 (2026-12-20 사용자 요청 — 역배 +2.5 이상 플핸, +2 이하 생역배), 그 밖 = 핸디 배당 흐름
     const pinOdds = (oddsRaw[g.id] ?? []).filter(x => x.source === 'pinnacle')
+    const kb = bFlow && g.league === 'KBL' ? kblFlow(bLines[g.id], pinOdds, g.start) : null   // KBL = 2%p 이상 움직인 경기만 (2026-12-22 사용자 요청)
     const wk = bFlow && g.league === 'WKBL' ? wkblRule(bLines[g.id], pinOdds, g.start) : null
     const bHcap: { side: 'home' | 'away'; betLine: number | null; stars: number; verdict: string; why: string; win?: boolean; wait?: boolean; ovGap?: number } | null =
-      wk ?? (bFlow && g.league !== 'WKBL'
+      wk ?? (kb?.side ? { ...kb, side: kb.side } : null) ?? (bFlow && g.league !== 'WKBL' && g.league !== 'KBL'
         ? (g.league === 'NBA' ? nbaV4(nbaFlow(bLines[g.id], pinOdds, g.start), nbaFatigue(nbaRec, g.id), nbaOv[g.id]) : nbaFlow(bLines[g.id], pinOdds, g.start))  // NBA = v4 (구간 룰 + 박빙 일반승)
         : null)
     const bOu = bFlow && OU_FLOW_LEAGUES.includes(g.league) ? ouFlow(bLines[g.id], g.start) : null
-    const vFlow = !live && g.sport === 'volleyball' && bLines[g.id] ? volleyFlow(bLines[g.id], (oddsRaw[g.id] ?? []).filter(x => x.source === 'pinnacle'), g.start) : null
+    const vFlow = VB_FLOW_REC && !live && g.sport === 'volleyball' && bLines[g.id] ? volleyFlow(bLines[g.id], (oddsRaw[g.id] ?? []).filter(x => x.source === 'pinnacle'), g.start) : null
     const over = (() => {
       const x = !live && g.sport === 'soccer' ? o25[g.id] : null
       if (!x) return null

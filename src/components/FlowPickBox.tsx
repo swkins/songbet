@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { nbaFlow, nbaV4, type NbaFatPair, wkblRule, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
+import { nbaFlow, nbaV4, type NbaFatPair, wkblRule, kblFlow, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, plusPick, o25Pick, favWinPick, reversalPick, ouFadePick, favSteamPick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
@@ -88,6 +88,23 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
           사이트가 아직 시작 근처(<b>{nm(r.side)} {fmtLine(halfLine(r.sideLineOpen))}</b>)를 주면 더 유리. 지금 기준점({fmtLine(r.betLine)})보다 나쁜 기준점이면 패스.
         </div>
       )}
+      {ou && <OuFlowLine lines={lines} start={start} />}
+    </div>
+  )
+}
+
+// KBL = 처음 대비 2%p 이상 크게 움직인 경기만 (2026-12-22 사용자 요청)
+export function KblFlowBox({ lines, odds, hName, aName, start, ou }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean }) {
+  const r = kblFlow(lines, odds, start)
+  const sub = 'KBL · 처음 받은 배당 대비 승패 확률 2%p 이상 움직인 경기만 그쪽 핸디'
+  if (!r) return <div style={box}><Title sub={sub} /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div>{ou && <OuFlowLine lines={lines} start={start} />}</div>
+  return (
+    <div style={box}>
+      <Title sub={`피나클 · ${sub}`} />
+      <div style={{ fontSize: 16, fontWeight: 800, color: r.side ? undefined : 'var(--text-muted)' }}>
+        {r.side ? <>{r.side === 'home' ? hName : aName} {fmtLine(r.betLine!)} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span></> : r.verdict}
+      </div>
+      <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · 기준점 홈 {fmtLine(r.lineStart!)} → {fmtLine(r.lineNow!)}</div>
       {ou && <OuFlowLine lines={lines} start={start} />}
     </div>
   )
