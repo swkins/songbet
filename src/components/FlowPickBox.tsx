@@ -3,6 +3,7 @@ import { nbaFlow, nbaV4, type NbaFatPair, wkblRule, kblFlow, volleyFlow, halfLin
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, plusPick, o25Pick, favWinPick, reversalPick, ouFadePick, favSteamPick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
+import { loadVbOv, vbOvRule, VB_OV_GAP, VB_FAV_MIN, type VbOv } from '../lib/vbRule'
 
 // 배당 흐름 추천 칸 (2026-11-28 사용자 요청 — NBA·축구는 배당 흐름만으로 추천). 계산·근거는 src/lib/flowPick.ts
 const box: React.CSSProperties = { border: '1px solid var(--gold-border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)', marginTop: 10 }
@@ -11,9 +12,9 @@ const StarTag = ({ s }: { s: Stars }) => (
     {s ? '★'.repeat(s) : '롤링'}
   </span>
 )
-const Title = ({ sub }: { sub: string }) => (
+const Title = ({ sub, name = '배당 흐름 추천' }: { sub: string; name?: string }) => (
   <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-    <span style={{ fontSize: 13, fontWeight: 800 }}>배당 흐름 추천</span>
+    <span style={{ fontSize: 13, fontWeight: 800 }}>{name}</span>
     <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{sub}</span>
   </div>
 )
@@ -126,6 +127,24 @@ export function WkblRuleBox({ lines, odds, hName, aName, start, ou }: { lines?: 
       </div>
       <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}{r.lineNow != null ? ` · 지금 기준점 홈 ${fmtLine(r.lineNow)}` : ''}</div>
       {ou && <OuFlowLine lines={lines} start={start} />}
+    </div>
+  )
+}
+
+// 배구 = 오버롤 룰 (2026-12-22 사용자 요청 — 배당 흐름 추천 대신, 소액 테스트). 계산 src/lib/vbRule.ts
+export function VbOvBox({ gameId, odds, hName, aName, start }: { gameId: string; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
+  const [ov, setOv] = useState<VbOv | null>(null)
+  useEffect(() => { let off = false; setOv(null); loadVbOv().then(m => { if (!off) setOv(m[gameId] ?? null) }).catch(() => {}); return () => { off = true } }, [gameId])
+  const r = vbOvRule(ov, odds, start)
+  return (
+    <div style={box}>
+      <Title name="오버롤 추천" sub={`높은 팀이 역배 & 차 ${VB_OV_GAP}점↑ → 역배 승 · 높은 팀이 정배 & ${VB_FAV_MIN.toFixed(2)}~1.99 → 정배 승 (소액 테스트)`} />
+      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{ov ? '피나클 승패 배당이 아직 없습니다.' : '오버롤 저장 전입니다 (매시 25분, 하루 반 안 경기).'}</div> : <>
+        <div style={{ fontSize: 16, fontWeight: 800, color: r.side ? undefined : 'var(--text-muted)' }}>
+          {r.side ? <>{r.side === 'home' ? hName : aName} 승 <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}>@{r.odds!.toFixed(2)}</span> <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span></> : r.verdict}
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}</div>
+      </>}
     </div>
   )
 }

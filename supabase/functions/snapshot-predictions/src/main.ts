@@ -62,7 +62,8 @@ async function snapshot(leagues: string[], from: number, to: number, save: boole
 }
 
 // 오버롤 모의베팅용 (2026-12-22 사용자 요청): 시작 3시간 40분~4시간 40분 전 팀 오버롤만 ov_snapshots에 — 베팅은 SQL run_ov_mock (supabase/ov_mock_bets.sql)
-async function ovSnap(leagues: string[], from: number, to: number, save: boolean) {
+// table 'ov_now' = 배구 추천 화면용 (매시 최신 값으로 덮어씀, 36시간 안 경기 — src/lib/vbRule.ts)
+async function ovSnap(leagues: string[], from: number, to: number, save: boolean, table: 'ov_snapshots' | 'ov_now' = 'ov_snapshots') {
   const days = [0, 1, 2].map(d => new Date(Date.now() + 9 * 3600000 + d * 86400000).toISOString().slice(0, 10))
   const { data: rows } = await supabase.from('game_schedules').select('league,game_date,games').in('league', leagues).in('game_date', days)
   const out: unknown[] = []
@@ -77,7 +78,7 @@ async function ovSnap(leagues: string[], from: number, to: number, save: boolean
       const row = { game_id: g.id, sport: vb ? 'volleyball' : 'basketball', league: r.league, game_date: r.game_date, start_at: g.start, home: g.home.name ?? '?', away: g.away.name ?? '?',
         home_ov: h.exp, away_ov: a.exp, diff: Math.round((h.exp - a.exp) * 10) / 10 }
       out.push(row)
-      if (save) { const { error } = await supabase.from('ov_snapshots').upsert(row, { onConflict: 'game_id', ignoreDuplicates: true }); if (error) throw new Error(error.message) }
+      if (save) { const { error } = await supabase.from(table).upsert(table === 'ov_now' ? { ...row, updated_at: new Date().toISOString() } : row, { onConflict: 'game_id', ignoreDuplicates: table === 'ov_snapshots' }); if (error) throw new Error(error.message) }
     } catch (e) { out.push({ game: g.id, error: String(e) }) }
   }
   return out
@@ -110,6 +111,7 @@ Deno.serve(async (req) => {
   try { body = await req.json() } catch { /* 빈 body */ }
   const mode = body.mode ?? 'grade'
   let out: unknown
+  if (mode === 'ov') await ovSnap(['V리그 남자', 'V리그 여자'], 0, 36 * 3600000, true, 'ov_now')
   if (mode === 'nba') out = await snapshot(['NBA'], 0, 20 * 3600000, true)
   else if (mode === 'domestic') out = await snapshot(['KBL', 'WKBL', 'V리그 남자', 'V리그 여자'], 20 * 60000, 100 * 60000, true)
   else if (mode === 'ov') out = await ovSnap(['KBL', 'WKBL', 'V리그 남자', 'V리그 여자'], 220 * 60000, 280 * 60000, true)
