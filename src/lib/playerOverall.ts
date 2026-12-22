@@ -28,7 +28,7 @@ export interface Avail {
 // 2026-12-03 13:45 UTC: 국내 리그 체급 눈금을 평균 62·표준편차 12점(85 위 완만, 99 상한)으로 바꿈 — 그 전 저장값과는 비교 안 함
 // 배구 2026-12-06 06:10 UTC: 포지션을 시즌 기록으로 추정 + 능력별 무게 = 시도 수 비중
 // KBL·WKBL 2026-12-06 06:30 UTC: 지난 시즌 기록 이어받기
-// 배구 2026-12-22 12:00 UTC: 이번 시즌 기록만 + 득점 비중 (그날 18:05 KST 저장분은 예전 방식)
+// 배구 2026-12-22 12:00 UTC: 이번 시즌 기록만 + 득점 비중 (그날 18:05 KST 저장분은 예전 방식), 같은 날 아포짓·아웃사이드 합쳐 비교·득점 비중 0.5·최근 6경기 3배
 const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-22T12:00:00Z', VLEAGUE_W: '2026-12-22T12:00:00Z', KBL: '2026-12-06T06:30:00Z', WKBL: '2026-12-06T06:30:00Z' }
 
 export interface PlayerOv {
@@ -491,7 +491,7 @@ export async function loadGameOverall(league: string, gameDate: string, home: Sc
       // 배구 표본 (2026-12-03 사용자 요청 — 예전 V리그 기록이 없고 이번 시즌도 적으면 표시): 체급의 실제 기록 비중 = 유효 세트/(유효 세트+30)
       const vsr = vb ? d.vbSample?.get(r.player_id) : undefined
       const vbSample = vsr ? { ...vsr, share: (vsr.cur + vsr.hist) / (vsr.cur + vsr.hist + 30) } : null
-      const vbNote = vbSample ? `이번 시즌 ${vbSample.cur}세트 기록만 (득점 비중 포함) — 실제 기록 비중 ${Math.round(vbSample.share * 100)}%` : null
+      const vbNote = vbSample ? `이번 시즌 ${vbSample.cur}세트 기록만 (득점 비중 포함, 최근 6경기 3배) — 실제 기록 비중 ${Math.round(vbSample.share * 100)}%` : null
       const baseNote = epmNote ? epmNote : stubIds.has(r.player_id) ? '이번 시즌 출전 기록 없음 — 팀 전력에는 안 넣음 (팀 기록에 이미 이 선수 없는 경기력이 반영)' : [n ? `이번 시즌 ${n}경기` : null, pb ? (pb.manual_base != null ? `조사 체급 ${pb.manual_base}${pb.note ? ` (${pb.note})` : ''}` : `지난 시즌 ${pb.gp}경기`) : null,
         lastScore != null && curScore != null ? `이번 시즌 비중 ${Math.round(w * 100)}%` : null, shrinkNote, vbNote,
         newcomer ? `${newcomer.kind ? `새 ${newcomer.kind}` : '이 리그 새 선수'} — ${newcomer.kind ? `${newcomer.kind} 평균` : '같은 리그 선수 평균'} ${newcomer.prior}에서 출발, 실제 기록 비중 ${Math.round(newcomer.w * 100)}%` : null].filter(Boolean).join(' · ')
