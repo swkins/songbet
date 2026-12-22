@@ -8,7 +8,7 @@ import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, loadPinLines, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
 import { nbaFlow, nbaSizeRule, nbaFatigue, ouFlow, volleyFlow, wkblRule, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { volleyPointLine } from '../lib/volleyPredict'
-import { setCountProb, recOdds, ptsShift, ptsOverProb, ptsPick, PTS_ASSUME } from '../lib/volleySets'
+import { setCountProb, recOdds, ptsShift, ptsOverProb, ptsPick, ptsBounds, PTS_ASSUME } from '../lib/volleySets'
 import { Arrow, trendColor } from './OddsHistory'
 import { HoverOddsFlow, snapRows, useSoccerFlow } from './HoverOddsFlow'
 import { detectLine, o25Pick, favWinPick, fwSiteMin, FW_REC, FW_MIN, FW_MAX, reversalPick, ouFadePick, favSteamPick } from '../lib/flowSignal'
@@ -780,6 +780,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
       .then(({ data }) => setVbShift(ptsShift(vbWomen, (data ?? []).map(r => ({ home_sets: Number(r.home_sets), away_sets: Number(r.away_sets), home_pts: Number(r.home_pts), away_pts: Number(r.away_pts) })))))
   }, [volley, game.league, vbWomen])
   const vbDist = vbFav && ml ? setCountProb(vbWomen, ml.home, ml.away) : null
+  const vbBd = vbDist && vbShift != null ? ptsBounds(vbWomen, vbDist, vbShift) : null
   const vbRec = vbDist ? { o35: recOdds(1 - vbDist.p3), u45: recOdds(1 - vbDist.p5) } : null
   const favSide: 'home' | 'away' = est ? (est.favHome ? 'home' : 'away') : 'home'
 
@@ -932,6 +933,9 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
           정배 {vbFav!.toFixed(2)} · 과거 5시즌 {vbDist.n}경기 곡선 — 3세트 {vbPct(vbDist.p3)} · 4세트 {vbPct(vbDist.p4)} · 5세트 {vbPct(vbDist.p5)} · 초록 = 이 배당 이상이면 갈 만함
         </div>}
         <div style={label}>총득점 언오버 <span style={{ fontWeight: 400 }}>{vbPts ? `(정배 ${vbFav!.toFixed(2)} 기준 예상 기준점 ${vbPts.line} — 피나클엔 총득점 없음 · 추천 = 배당 ${PTS_ASSUME} 가정 본전 이상)` : '(배당 없음 — 기본 목록)'}</span></div>
+        {vbBd && <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--green)', marginBottom: 4 }}>
+          {vbBd.over} 이하 오버 · {vbBd.under} 이상 언더 <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(사이는 패스)</span>
+        </div>}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           {ouLines.map(l => {
             const po = vbDist && vbShift != null ? ptsOverProb(vbWomen, vbDist, vbShift, l) : null

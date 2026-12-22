@@ -73,3 +73,14 @@ export function ptsPick(pOver: number): 'over' | 'under' | null {
   const be = 1 / PTS_ASSUME
   return pOver >= be ? 'over' : 1 - pOver >= be ? 'under' : null
 }
+
+/** 오버는 어디까지 · 언더는 어디부터 (2026-12-22 사용자 요청) — 그 사이는 본전이 안 돼 패스 */
+export function ptsBounds(women: boolean, d: SetDist, shift: number): { over: number; under: number } {
+  let over = 140.5, under = 230.5
+  for (let l = 140.5; l <= 230.5; l++) {
+    const r = ptsPick(ptsOverProb(women, d, shift, l))
+    if (r === 'over') over = l
+    if (r === 'under' && under === 230.5) under = l
+  }
+  return { over, under }
+}
