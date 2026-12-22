@@ -28,8 +28,8 @@ export interface Avail {
 // 2026-12-03 13:45 UTC: 국내 리그 체급 눈금을 평균 62·표준편차 12점(85 위 완만, 99 상한)으로 바꿈 — 그 전 저장값과는 비교 안 함
 // 배구 2026-12-06 06:10 UTC: 포지션을 시즌 기록으로 추정 + 능력별 무게 = 시도 수 비중
 // KBL·WKBL 2026-12-06 06:30 UTC: 지난 시즌 기록 이어받기
-// 배구 2026-12-22 10:30 UTC: 이번 시즌 기록만 + 득점 비중 (그날 18:05 KST 저장분은 예전 방식)
-const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-22T10:30:00Z', VLEAGUE_W: '2026-12-22T10:30:00Z', KBL: '2026-12-06T06:30:00Z', WKBL: '2026-12-06T06:30:00Z' }
+// 배구 2026-12-22 12:00 UTC: 이번 시즌 기록만 + 득점 비중 (그날 18:05 KST 저장분은 예전 방식)
+const RATING_SINCE: Record<string, string> = { VLEAGUE_M: '2026-12-22T12:00:00Z', VLEAGUE_W: '2026-12-22T12:00:00Z', KBL: '2026-12-06T06:30:00Z', WKBL: '2026-12-06T06:30:00Z' }
 
 export interface PlayerOv {
   id: string; name: string; nameEn: string; gp: number; min: number | null

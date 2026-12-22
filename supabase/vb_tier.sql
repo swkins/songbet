@@ -66,19 +66,21 @@ with k as (
     -- 그 능력의 세트당 시도 수 (무게용, 2026-12-06)
     case sk.key when 'eff' then att when 'srv' then stry when 'blk' then btry when 'st' then settry when 'rcv' then rtry when 'dig' then dtry end / r.sc as vv
   from r cross join lateral (select * from (values
-      ('OP','eff',1),('OP','srv',1),('OP','blk',1),('OP','err',-1),
+      ('OP','eff',1),('OP','srv',1),('OP','blk',1),('OP','dig',1),('OP','err',-1),
       ('OH','eff',1),('OH','srv',1),('OH','blk',1),('OH','rcv',1),('OH','dig',1),('OH','err',-1),
-      ('MB','eff',1),('MB','blk',1),('MB','srv',1),('MB','err',-1),
+      ('MB','eff',1),('MB','blk',1),('MB','srv',1),('MB','dig',1),('MB','err',-1),
       ('S','st',1),('S','dig',1),('S','srv',1),('S','blk',1),('S','err',-1),
       ('L','dig',1),('L','rcv',1),('L','err',-1)) t(pos, key, dir) where t.pos = r.pos) sk
 ), z as (
   -- 평균·표준편차는 같은 리그·시즌·포지션에서 8세트 이상 뛴 선수로
   select x.*, avg(val) filter (where sets >= 8) over w as mu, stddev_pop(val) filter (where sets >= 8) over w as sd,
-    avg(vv) filter (where sets >= 8) over w as mv
-  from x window w as (partition by lg, season, pos, key)
+    sum(vv) over me as tot, count(*) filter (where key <> 'err') over me as cnt
+  from x window w as (partition by lg, season, pos, key), me as (partition by lg, season, player_code)
 ), zw as (
-  -- 무게: 범실 0.5 · 나머지 = 세트당 시도 ÷ 포지션 평균 (0.3~2배)
-  select z.*, case when key = 'err' then 0.5 when coalesce(mv, 0) = 0 then 1 else greatest(0.3, least(2, coalesce(vv, 0) / mv)) end as wt
+  -- 무게 = 본인이 많이 하는 능력일수록 크게 (2026-12-22 사용자 요청): 그 능력의 세트당 시도 ÷ 본인 전체 시도 × 능력 개수 (최소 0.1), 범실 0.5.
+  --  아포짓·미들의 디그도 넣음. 예전(12-06)은 같은 포지션 평균 시도 대비 0.3~2배라 드물게 하는 것도 공격과 같은 무게였다.
+  --  과거 4시즌 840경기(이번 시즌만 + 득점 비중) 오버롤 높은 팀 승 59.6% → 62.4%, 팀 전력 LL 뒤 0.6550 → 0.6449 · 앞 0.6863 → 0.6725
+  select z.*, case when key = 'err' then 0.5 else greatest(0.1, coalesce(vv, 0) / coalesce(nullif(tot, 0), 1) * cnt) end as wt
   from z
 ), cur as (
   -- 범실은 0.5배 무게 (코치 뺀 재검증: 범실 빼기 0.6638 · 0.5배 0.6628 · 1배 0.6642 · 2배 0.6730 — 주포일수록 범실이 늘어서 세게 깎으면 틀린다)
@@ -100,8 +102,8 @@ with k as (
 select c.lg as league, c.season, c.player_code as player_id, c.player_name, c.team_name as team, c.game_count as gp, c.snapshot_date as last_date, c.pos,
   -- 이번 시즌 기록만 (2026-12-22 사용자 요청 — 예전 기록이 있는 선수와 없는 선수가 같은 조건이어야 한다). 예전 시즌 이어받기(vb_tier_hist, 2026-12-03~12-22)는 뺌.
   --   세트가 적으면 모두 똑같이 −0.6 쪽으로 30세트분 당김 (거의 안 뛴 후보가 주전 슬롯을 차지하지 않게)
-  --   과거 4시즌 840경기(2~6라운드, 직전까지 기록) 오버롤 높은 팀 승: 이어받기 62.4% → 이번 시즌만 + 득점 비중 59.6%,
-  --   박빙(정배 1.60↑) 229경기 +5.9% → +0.9%. 예측은 나빠지는 걸 알고 고른 것 (40세트까지만 이어받기 + 득점 비중은 63.6% · +11.4%)
+  --   과거 4시즌 840경기(2~6라운드, 직전까지 기록) 오버롤 높은 팀 승: 이어받기 62.4% → 이번 시즌만 + 득점 비중 59.6% (본인 비중 무게로 바꾼 뒤 62.4%),
+  --   박빙(정배 1.60↑) 229경기 +5.9% → +0.9% → +1.8%. 예측은 나빠지는 걸 알고 고른 것 (40세트까지만 이어받기 + 득점 비중은 63.6% · +11.4%)
   round((c.zc * c.n - 0.6 * 30) / (c.n + 30) + 0.3 * coalesce(pz.p, 0), 3) as tier,
   c.n as cur_sets, 0::numeric as hist_sets   -- hist_sets는 칸만 남김 (이어받기 없음)
 from cur c left join pz on pz.lg = c.lg and pz.season = c.season and pz.player_code = c.player_code;
