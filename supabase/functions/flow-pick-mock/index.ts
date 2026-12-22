@@ -460,6 +460,7 @@ var fmtL = (x) => `${x > 0 ? "+" : ""}${x}`;
 
 // supabase/functions/flow-pick-mock/src/main.ts
 var LEAD_H = { NBA: 12, KBL: 4, WKBL: 4, CBA: 4 };
+var LEAD_ON = false;
 var LEAD_HOURS = Array.from({ length: 15 }, (_, i) => i + 1);
 var LEAD_FROM = "2026-12-22";
 var leadKey = (h) => `nba_lead_${String(h).padStart(2, "0")}`;
@@ -535,7 +536,7 @@ Deno.serve(async (req) => {
     if (!body.from && st <= now) continue;
     games.push({ league: s.league, id: g.id, st, betT, start: g.start, home: g.home?.name, away: g.away?.name, date: kst(st) });
   }
-  const leadPlaced = await placeLeads(now);
+  const leadPlaced = LEAD_ON ? await placeLeads(now) : "off";
   if (!games.length) return Response.json({ placed: 0, lead: leadPlaced });
   const ids = games.map((g) => g.id);
   const { data: done } = await sb.from("mock_bets").select("game_id, strategy").in("strategy", ["flow_pick", "flow_pick_ou"]).in("game_id", ids);

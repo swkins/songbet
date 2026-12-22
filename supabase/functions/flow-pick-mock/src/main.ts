@@ -10,6 +10,8 @@ import { nbaFlow, nbaSizeRule, nbaFatigue, ouFlow, OU_FLOW_LEAGUES } from '../..
 const LEAD_H: Record<string, number> = { NBA: 12, KBL: 4, WKBL: 4, CBA: 4 }
 // NBA 베팅 시각 비교 (2026-12-21 사용자 요청 — 지금 룰(nbaSizeRule: 핸디 크기 구간 + 배당 흐름)로 시작 1~15시간 전 매시간 하나씩):
 // strategy 'nba_lead_01'~'nba_lead_15' (숫자 = 몇 시간 전), timing 'lead', 그 시각까지 받은 피나클 기록만. 2026-12-22(KST) 경기부터.
+// 2026-12-23 사용자 요청으로 끔 — 저장된 배당 기록으로 언제든 한 번에 계산할 수 있어서. 다시 켜려면 true로 바꾸고 묶어서 배포.
+const LEAD_ON: boolean = false
 const LEAD_HOURS = Array.from({ length: 15 }, (_, i) => i + 1)
 const LEAD_FROM = '2026-12-22'
 const leadKey = (h: number) => `nba_lead_${String(h).padStart(2, '0')}`
@@ -73,7 +75,7 @@ Deno.serve(async req => {
     if (!body.from && st <= now) continue                      // 평소엔 시작 전 경기만
     games.push({ league: s.league, id: g.id, st, betT, start: g.start, home: g.home?.name, away: g.away?.name, date: kst(st) })
   }
-  const leadPlaced = await placeLeads(now)
+  const leadPlaced = LEAD_ON ? await placeLeads(now) : 'off'
   if (!games.length) return Response.json({ placed: 0, lead: leadPlaced })
   const ids = games.map(g => g.id)
   const { data: done } = await sb.from('mock_bets').select('game_id, strategy').in('strategy', ['flow_pick', 'flow_pick_ou']).in('game_id', ids)

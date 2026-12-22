@@ -124,9 +124,10 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
   const [open, setOpen] = useState<string | null>(null)
   const [bets, setBets] = useState<Bet[] | null>(null)
 
+  // timing 'lead'(베팅 시각 비교)는 2026-12-23 사용자 요청으로 끄고 화면에서도 숨김 — 기록은 남아 있음
   const load = () => {
     setLoading(true)
-    supabase.from('v_mock_bet_stats').select('*').neq('league', 'CBA').neq('strategy', 'nba_size_rule').then(({ data }) => { setStats((data ?? []) as Stat[]); setLoading(false) })
+    supabase.from('v_mock_bet_stats').select('*').neq('league', 'CBA').neq('strategy', 'nba_size_rule').neq('timing', 'lead').then(({ data }) => { setStats((data ?? []) as Stat[]); setLoading(false) })
   }
   useEffect(load, [])
   useEffect(() => { setLeague('전체'); setOpen(null); setMkt('all') }, [sport])
