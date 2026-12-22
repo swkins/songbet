@@ -787,8 +787,8 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset }: {
 
   const [pick, setPick] = useState<BPick | null>(() => presetPick(preset))
   // 추천·룰북으로 옵션이 미리 골라졌으면 바로 배당 칸으로 (2026-12-13 사용자 요청)
-  //  농구는 경기만 눌러도 화면이 배당 칸으로 튀어서 커서를 안 옮긴다 (2026-12-22 사용자 요청) — 옵션·사이트를 직접 누르면 그대로 이동
-  useEffect(() => { if (preset && game.sport !== 'basketball') setTimeout(() => oddsRef.current?.focus(), 0) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  //  배구는 경기만 눌러도 화면이 배당 칸으로 튀어서 커서를 안 옮긴다 (2026-12-22 사용자 요청) — 옵션·사이트를 직접 누르면 그대로 이동
+  useEffect(() => { if (preset && game.sport !== 'volleyball') setTimeout(() => oddsRef.current?.focus(), 0) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [siteId, setSiteId] = useState<string>((lastSiteId && sites.some(x => x.id === lastSiteId) ? lastSiteId : orderedSites[0]?.id) ?? '')
   const site = sites.find(s => s.id === siteId) ?? null
   const isusd = site?.currency === 'usd'
