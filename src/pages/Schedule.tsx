@@ -156,8 +156,8 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
   // 정배 쪽 돈 → 역배 주력 핸디 (2026-12-21 사용자 요청 — 롤링)
   const fsOf = (g: Item) => {
     if (g.sport !== 'soccer') return null
-    const r = favSteamPick(plusHist(odds[g.id]), ah[g.id] ?? null)
-    return r?.ok ? r : null
+    const hist = plusHist(odds[g.id]), r = favSteamPick(hist, ah[g.id] ?? null)
+    return r?.ok ? { ...r, min: plusSiteMin(r.line, hist[hist.length - 1], o25[g.id]?.now) } : null
   }
   const oufOf = (g: Item) => {
     if (g.sport !== 'soccer') return null
@@ -209,7 +209,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
               {st === 'pre' && (() => { const o = ouOf(g); return o && <span title={`언오버 흐름 따라가기 · ${o.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>추천 {o.side === 'over' ? '오버' : '언더'} {o.betLine} {'★'.repeat(o.stars)}</span> })()}
               {st === 'pre' && (() => { const f = favOf(g); return f && <span title={`롤링 정배 승 · ${f.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--cyan, #38bdf8)', color: 'var(--cyan, #38bdf8)', fontWeight: 700, whiteSpace: 'nowrap' }}>정배 승 {'★'.repeat(f.stars)}</span> })()}
               {st === 'pre' && (() => { const r = revOf(g); return r && <span title={`흐름 반전 · ${r.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700, whiteSpace: 'nowrap' }}>반전 {koName(r.side === 'home' ? g.home.name : g.away.name)} +{r.line}</span> })()}
-              {st === 'pre' && (() => { const r = fsOf(g); return r && <span title={`정배 쪽 돈 → 역배 핸디 (롤링) · ${r.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700, whiteSpace: 'nowrap' }}>역배 핸디 {koName(r.side === 'home' ? g.home.name : g.away.name)} +{r.line}</span> })()}
+              {st === 'pre' && (() => { const r = fsOf(g); return r && <span title={`정배 쪽 돈 → 역배 핸디 (롤링) · ${r.why}${r.min ? ` · 과거 적중 ${(r.min.p * 100).toFixed(1)}% · 사이트 배당 ${r.min.min.toFixed(2)} 이상이면 감` : ''}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700, whiteSpace: 'nowrap' }}>역배 핸디 {koName(r.side === 'home' ? g.home.name : g.away.name)} +{r.line}{r.min ? ` · ${r.min.min.toFixed(2)}↑` : ''}</span> })()}
               {st === 'pre' && (() => { const o = oufOf(g); return o && <span title={`2.5 언오버 과한 흐름 반대 · ${o.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>2.5 {o.pick === 'over' ? '오버' : '언더'}</span> })()}
               {st === 'pre' && (() => { const o = overOf(g); return o && <span title={o.why} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>2.5 오버 {'★'.repeat(o.stars)} · {o25SiteMin(o.overNow).toFixed(2)}↑</span> })()}
               {st === 'ended' && <span style={{ marginLeft: 'auto', padding: '0 6px', borderRadius: 8, border: '1px solid var(--border)', color: 'var(--text-muted)' }}>종료</span>}

@@ -347,6 +347,7 @@ export function SoccerRevOuBox({ gameId, H, A }: { gameId: string; H: string; A:
   if (pin === undefined) return null
   const rv = pin ? reversalPick(pin.history, mainAhOf(pin)) : null
   const fs = pin ? favSteamPick(pin.history, mainAhOf(pin)) : null
+  const fsMin = fs?.ok ? plusMinOf(pin, fs.line) : null   // 구간에 맞는 핸디일 때만
   const t = pin?.lineHist['total|2.5']
   const ou = t?.length ? ouFadePick({ o: t[0].a, u: t[0].b }, { o: t[t.length - 1].a, u: t[t.length - 1].b }) : null
   const row = (name: string, ok: boolean, label: string, why: string) => (
@@ -364,7 +365,7 @@ export function SoccerRevOuBox({ gameId, H, A }: { gameId: string; H: string; A:
         <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 정배 쪽으로 2%p↑ 몰리면 반대쪽 주력 핸디(플러스일 때만, 롤링){REV_REC ? ' · 흐름 0.5%p↑인데 최근 움직임 반대 → 최근 쪽 주력 핸디(플러스일 때만)' : ''}{OUF_REC ? ' · 2.5 오버 확률 5%p↑ 움직이면 반대쪽' : ''}</span>
       </div>
       {!pin ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다.</div> : <>
-        {row('역배 핸디', !!fs?.ok, fs?.ok && fs.side ? `${fs.side === 'home' ? H : A} +${fs.line}${fs.odds ? ` (피나클 ${fs.odds.toFixed(2)})` : ''}` : '', fs?.why ?? '배당 변동 없음')}
+        {row('역배 핸디', !!fs?.ok, fs?.ok && fs.side ? `${fs.side === 'home' ? H : A} +${fs.line}${fs.odds ? ` (피나클 ${fs.odds.toFixed(2)})` : ''}${fsMin ? ` · 사이트 ${fsMin.min.toFixed(2)}↑` : ''}` : '', fs?.why ?? '배당 변동 없음')}
         {REV_REC && row('흐름 반전', !!rv?.ok, rv?.ok && rv.side ? `${rv.side === 'home' ? H : A} +${rv.line}${rv.odds ? ` (피나클 ${rv.odds.toFixed(2)})` : ''}` : '', rv?.why ?? '배당 변동 없음')}
         {OUF_REC && row('2.5 언오버', !!ou?.ok, ou?.ok ? `2.5 ${ou.pick === 'over' ? '오버' : '언더'}${ou.odds ? ` (피나클 ${ou.odds.toFixed(2)})` : ''}` : '', ou?.why ?? '피나클 2.5 언오버 기록 없음')}
       </>}
