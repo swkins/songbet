@@ -177,7 +177,8 @@ export function detectLine(hist: PlusPoint[]): { line: 0.5 | 1.5 | 2.5; stars: n
 // 2026-12-21 사용자 요청으로 다시 켬 — 사이트 최소 배당(fwSiteMin) 이상일 때만 간다 (기대수익 −2%까지).
 export const FW_REC = true
 // 사이트 최소 배당 = 피나클 정배 배당 × 0.96 (최소 1.30) — 과거 5시즌 1.30~1.44 1,696경기 적중 74.4%·피나클 평균 1.374 → 0.98/0.744 = 1.318 = 피나클 × 0.96
-export const FW_SITE_K = 0.96
+// 2026-12-22 사용자 요청: 0.96 → 0.98 — 다른 리그까지 넓힌 33개 리그 5,157경기 피나클 마감 +0.1%(본전)라 −2%까지 = 피나클 × 0.98
+export const FW_SITE_K = 0.98
 export function fwSiteMin(pinOdds: number): number { return Math.max(FW_MIN, Math.ceil(pinOdds * FW_SITE_K * 100 - 1e-9) / 100) }
 export const FW_MIN = 1.30, FW_MAX = 1.45, FW_UP_LO = 0, FW_UP_HI = 5, FW_STRONG_LO = 2, FW_STRONG_HI = 4
 export interface FavWinPick { ok: boolean; stars: 0 | 1 | 2; fav: Side; favOpen: number; favNow: number; favUp: number; drawDn: number | null; why: string }
@@ -206,7 +207,10 @@ export function favWinPick(hist: PlusPoint[]): FavWinPick | null {
 // 근거 football-data 17개 리그 5시즌 (피나클 1~3일 전 → 마감): 1.30~1.64 & 4%p+ 813경기 70.0% +4.1% (5시즌 모두 +) · 4~5%p 317경기 73.8% +9.5% · 5%p+ +0.6%.
 // 모의베팅 fl_s_o25_up4·fl_s_o25_up45 (supabase/o25_flow_mock_bets.sql). 확률은 백테스트와 같은 비례 방식.
 // 2026-12-13 사용자 요청: 추천에서 뺌 — 모의베팅 fl_s_o25_*만 계속. 다시 켜려면 true.
-export const O25_REC = false
+// 2026-12-22 사용자 요청으로 다시 켬 — 사이트 최소 배당(o25SiteMin) 이상일 때만 간다.
+export const O25_REC = true
+export const O25_SITE_K = 0.97
+export function o25SiteMin(pinOdds: number): number { return Math.max(1.3, Math.ceil(pinOdds * O25_SITE_K * 100 - 1e-9) / 100) }
 export const O25_MIN = 1.30, O25_MAX = 1.64, O25_UP = 0.04, O25_TOP = 0.05
 export interface O25Pick { ok: boolean; stars: 0 | 1 | 3; dp: number; overOpen: number; overNow: number; why: string }
 export function o25Pick(open: { o: number; u: number }, now: { o: number; u: number }): O25Pick {
@@ -218,7 +222,7 @@ export function o25Pick(open: { o: number; u: number }, now: { o: number; u: num
   const mv = `오버 ${open.o.toFixed(2)} → ${now.o.toFixed(2)} (확률 ${dp >= 0 ? '+' : ''}${(dp * 100).toFixed(1)}%p)`
   const why = !inBand ? `${mv} · 오버 ${now.o.toFixed(2)} — 구간(1.30~1.64) 밖`
     : !ok ? `${mv} · 4%p 미만`
-    : `${mv}${stars === 1 ? ' · 5%p 이상 — 이미 많이 반영(롤링용)' : ''}`
+    : `${mv}${stars === 1 ? ' · 5%p 이상 — 이미 많이 반영(롤링용)' : ''} · 사이트 ${o25SiteMin(now.o).toFixed(2)}↑`
   return { ok, stars, dp, overOpen: open.o, overNow: now.o, why }
 }
 

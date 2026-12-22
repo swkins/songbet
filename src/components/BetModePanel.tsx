@@ -13,7 +13,7 @@ import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, recOdds, ptsShift, ptsOverProb, ptsPick, ptsBounds, PTS_ASSUME } from '../lib/volleySets'
 import { Arrow, trendColor } from './OddsHistory'
 import { HoverOddsFlow, snapRows, useSoccerFlow } from './HoverOddsFlow'
-import { detectLine, plusSiteMin, type PlusPoint, o25Pick, favWinPick, fwSiteMin, FW_REC, FW_MIN, FW_MAX, reversalPick, ouFadePick, favSteamPick } from '../lib/flowSignal'
+import { detectLine, plusSiteMin, type PlusPoint, o25Pick, o25SiteMin, favWinPick, fwSiteMin, FW_REC, FW_MIN, FW_MAX, reversalPick, ouFadePick, favSteamPick } from '../lib/flowSignal'
 import { loadO25, loadPinAh, loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
 import { StakeSettingsButton, useStakeDefaults, stakeOf } from './StakeDefaults'
 
@@ -403,7 +403,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                           {rev && <span title={`흐름 반전 역배 플핸 · ${rev.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>반전 {koName(rev.side === 'home' ? g.home.name : g.away.name)} +{rev.line}</span>}
                           {fs && <span title={`정배 쪽 돈 → 역배 핸디 (롤링) · ${fs.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>역배 핸디 {koName(fs.side === 'home' ? g.home.name : g.away.name)} +{fs.line}</span>}
                           {ouf && <span title={`2.5 언오버 과한 흐름 반대 · ${ouf.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>2.5 {ouf.pick === 'over' ? '오버' : '언더'}</span>}
-                          {over && <span title={`2.5 오버 흐름 · ${over.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>2.5 오버 {'★'.repeat(over.stars)}</span>}
+                          {over && <span title={`2.5 오버 흐름 · ${over.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>2.5 오버 {'★'.repeat(over.stars)} · {o25SiteMin(over.overNow).toFixed(2)}↑</span>}
                           {/* 진행중 베팅이 있는 경기 = '베팅함' 도장 (완료 처리하면 사라짐) */}
                           {/* 오른쪽 위 모서리 주황 'BET' 삼각 리본 (여러 건이면 BET2) */}
                           {myBets && <>
@@ -455,7 +455,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
             {addSite && renderAddForm ? renderAddForm(addSite, () => setAddSiteId(null))
               : !game ? <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: 6 }}>경기를 고르면 여기서 베팅합니다</div>
               : game.sport === 'basketball' || game.sport === 'volleyball' || game.sport === 'soccer'
-                ? <BasketSlip soc={game.sport === 'soccer' ? { now: odds[game.id]?.hist.slice(-1)[0], ou: o25[game.id]?.now } : undefined} key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId} registered={teamsBySport[game.sport] ?? []} onBet={onBet} />
+                ? <BasketSlip soc={game.sport === 'soccer' ? { now: odds[game.id]?.hist.slice(-1)[0], ou: o25[game.id]?.now, over: recOf(game).over?.overNow } : undefined} key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId} registered={teamsBySport[game.sport] ?? []} onBet={onBet} />
                 : <BetSlip key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId}
                   options={betOptionsBySport[game.sport] ?? []} numeric={numericBetOptionsBySport[game.sport] ?? []}
                   registered={teamsBySport[game.sport] ?? []} onBet={onBet} />}
@@ -613,12 +613,12 @@ function BetSlip({ game, sites, lastSiteId, options, numeric, registered, onBet,
       </div>
 
       {FW_REC && game.sport === 'soccer' && optLabel === '승리' && pin?.ml && pick !== 'game' && (() => {
-        // 롤링 정배 승 (2026-12-21 사용자 요청): 피나클 정배 1.30~1.44면 사이트 최소 배당 = 피나클 × 0.96 (기대수익 −2%까지)
+        // 롤링 정배 승 (2026-12-21 사용자 요청): 피나클 정배 1.30~1.44면 사이트 최소 배당 = 피나클 × 0.98 (기대수익 −2%까지)
         const me = pin.ml[pick].odds, other = pin.ml[pick === 'home' ? 'away' : 'home'].odds
         if (!(me <= other && me >= FW_MIN && me < FW_MAX)) return null
         const min = fwSiteMin(me), pass = odds > 0 ? odds >= min - 1e-9 : null
         return (
-          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-secondary)' }} title="피나클 정배 배당 × 0.96 (최소 1.30) — 과거 5시즌 1.30~1.44 정배 적중률 기준 기대수익 −2%">
+          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-secondary)' }} title="피나클 정배 배당 × 0.98 (최소 1.30) — 과거 5시즌 1.30~1.44 정배 적중률 기준 기대수익 −2%">
             롤링 정배 승 · 피나클 {me.toFixed(2)} → 사이트 최소 배당 <b style={{ color: 'var(--gold)' }}>{min.toFixed(2)}</b>
             {pass != null && <b style={{ marginLeft: 6, color: pass ? 'var(--green)' : 'var(--red)' }}>{pass ? '갈 만함' : '미달 — 패스'}</b>}
           </div>
@@ -729,7 +729,7 @@ function pickKey(p: BPick | null, sport: string, favSide: 'home' | 'away'): stri
 const vbPct = (p: number) => `${Math.round(p * 100)}%`
 
 function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc }: {
-  soc?: { now?: PlusPoint; ou?: { o: number; u: number } }   // 축구 피나클 지금 승무패·2.5 언오버 (사이트 최소 배당용)
+  soc?: { now?: PlusPoint; ou?: { o: number; u: number }; over?: number }   // 축구 피나클 지금 승무패·2.5 언오버 (사이트 최소 배당용)
   game: Game; sites: Site[]; lastSiteId?: string | null; registered: { league: string; name: string }[]; preset?: BetPreset
   onBet: (site: Site, sport: string, content: string, odds: number, stake: number, isLive: boolean, league: string) => Promise<boolean>
 }) {
@@ -801,6 +801,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc }:
   // 축구 사이트 최소 배당: 역배 플핸 (2026-12-22 사용자 요청 — plusSiteMin) · 롤링 정배 승 (2026-12-21 — fwSiteMin)
   const socMin = (p: BPick | null): number | null => {
     const n = soc?.now
+    if (p?.kind === 'ou25' && p.ou !== 'under') return soc?.over ? o25SiteMin(soc.over) : null   // 2.5 오버 흐름 추천 경기만
     if (!soccer || !p || !n) return null
     const favS = n.h <= n.a ? 'home' : 'away', fav = Math.min(n.h, n.a)
     if (p.kind === 'hcap' && p.side !== favS) return plusSiteMin(p.line, n, soc?.ou)?.min ?? null
