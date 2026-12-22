@@ -6,7 +6,8 @@ import SoccerRulebook from '../components/SoccerRulebook'
 import SoccerPlusList from '../components/SoccerPlusList'
 import { detectLine, o25Pick, favWinPick, reversalPick, ouFadePick, favSteamPick } from '../lib/flowSignal'
 import { loadO25, loadPinAh } from '../lib/fairOdds'
-import { ouFlow, OU_FLOW_LEAGUES } from '../lib/flowPick'
+import B2bTag from '../components/B2bTag'
+import { ouFlow, OU_FLOW_LEAGUES, nbaFatigue } from '../lib/flowPick'
 import type { BetPreset } from '../components/BetModePanel'
 import GameAnalysis from '../components/GameAnalysis'
 import { Activity, ClipboardCheck } from 'lucide-react'
@@ -15,7 +16,7 @@ import MockBetReport from '../components/MockBetReport'
 import { Arrow, trendColor } from '../components/OddsHistory'
 import { loadOdds, loadLines, loadPinTotals, oddsTrend, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
 import { loadOverallAnalyses, findAnalysis, type OverallAnalysis } from '../components/OverallAnalysisView'
-import { loadSchedules, gameState, koName, sortLeagues, type ScheduleGame, type ScheduleTeam, type ScheduleRow } from '../lib/gameSchedule'
+import { loadSchedules, loadNbaRecent, gameState, koName, sortLeagues, type ScheduleGame, type ScheduleTeam, type ScheduleRow } from '../lib/gameSchedule'
 
 // '분석' 탭 — 종목별 다음 경기 일정.
 // 일정은 Supabase 함수 update-schedule이 ESPN·KBL·WKBL·KOVO에서 받아 game_schedules(sport, league, game_date=한국 날짜)에 넣는다.
@@ -73,6 +74,8 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
   const [o25, setO25] = useState<Awaited<ReturnType<typeof loadO25>>>({})
   const [ah, setAh] = useState<Awaited<ReturnType<typeof loadPinAh>>>({})   // 피나클 주력 핸디 — 흐름 반전 역배 플핸 (2026-12-20 사용자 요청)   // 축구 2.5 오버 흐름 (2026-12-09 사용자 요청)
   const [ouLines, setOuLines] = useState<Record<string, OddsLine[]>>({})   // 농구 언오버 흐름 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA)
+  const [nbaRec, setNbaRec] = useState<ScheduleGame[]>([])   // NBA 백투백 표시용 최근 일정 (2026-12-22 사용자 요청)
+  useEffect(() => { loadNbaRecent().then(setNbaRec).catch(() => {}) }, [sport])
   const [detect, setDetect] = useState(false)   // 일정 전체/필터 (2026-12-06 사용자 요청 — 필터 = 축구, 정배 안 떨어짐 & 역배 안 오름, 역배 플핸 룰 구간)
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t) }, [])   // 시작한 경기가 1분 안에 지난 경기로 넘어가게
 
@@ -173,10 +176,12 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
       )) : null
       const active = g.id === selId
       const tr = oddsTrend(odds[g.id])
+      const fat = g.league === 'NBA' ? nbaFatigue(nbaRec, g.id) : null
       const teamLine = (t: Team, score: number, win: boolean, home: boolean) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: st === 'ended' && !win ? 400 : 700 }}>{koName(t.name)}</span>
           {home && <span style={{ fontSize: 9, color: 'var(--text-muted)', flexShrink: 0 }}>홈</span>}
+          <B2bTag fat={home ? fat?.home : fat?.away} />
           {/* 승패 배당 (오픈·첫 기록 대비 ▲▼) — 점수가 있으면 점수 앞에 */}
           {tr && (home ? tr.last.home_odds : tr.last.away_odds) != null && (
             <span style={{ marginLeft: 'auto', flexShrink: 0, fontSize: 11, fontFamily: 'var(--font-num)', color: trendColor(home ? tr.dH : tr.dA) ?? 'var(--text-secondary)', fontWeight: 600 }}>

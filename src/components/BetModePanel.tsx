@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, loadPinLines, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
 import { nbaFlow, nbaSizeRule, nbaFatigue, ouFlow, volleyFlow, wkblRule, OU_FLOW_LEAGUES } from '../lib/flowPick'
+import B2bTag from './B2bTag'
 import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, recOdds, ptsShift, ptsOverProb, ptsPick, ptsBounds, PTS_ASSUME } from '../lib/volleySets'
 import { Arrow, trendColor } from './OddsHistory'
@@ -404,15 +405,16 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                           const tr = o ? oddsTrend([o.first, o]) : null
                           const dDraw = o?.draw_odds != null ? +(o.draw_odds - (o.open_draw ?? o.first.draw_odds ?? o.draw_odds)).toFixed(2) : 0
                           // 베팅한 팀 이름은 주황 글씨 (경기 전체 베팅이면 카드 표시만)
-                          const row = (name: string, v: number | null | undefined, d: number, small = false, picked = false) => <>
-                            <span style={{ fontWeight: small ? 400 : 700, fontSize: small ? 10 : undefined, color: small ? 'var(--text-muted)' : picked ? 'var(--orange)' : undefined, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{name}</span>
+                          const row = (name: string, v: number | null | undefined, d: number, small = false, picked = false, tag: React.ReactNode = null) => <>
+                            <span style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}><span style={{ fontWeight: small ? 400 : 700, fontSize: small ? 10 : undefined, color: small ? 'var(--text-muted)' : picked ? 'var(--orange)' : undefined, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{name}</span>{tag}</span>
                             <span style={{ fontFamily: 'var(--font-num)', fontWeight: 700, fontSize: small ? 10 : 11, color: trendColor(d) ?? (small ? 'var(--text-muted)' : 'var(--text-secondary)'), textAlign: 'right', whiteSpace: 'nowrap' }}>{v != null ? <>{Number(v).toFixed(2)}<Arrow d={d} /></> : ''}</span>
                           </>
+                          const fat = g.league === 'NBA' ? nbaFatigue(nbaRec, g.id) : null   // 백투백 표시
                           return (
                             <span style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 48px', columnGap: 8, rowGap: 2, alignItems: 'baseline', width: '100%', paddingRight: 10, boxSizing: 'border-box' }}>
-                              {row(koName(g.home.name), o?.home_odds, tr?.dH ?? 0, false, !!mine?.home)}
+                              {row(koName(g.home.name), o?.home_odds, tr?.dH ?? 0, false, !!mine?.home, <B2bTag fat={fat?.home} />)}
                               {g.sport === 'soccer' && o?.draw_odds != null && row('무', o.draw_odds, dDraw, true)}
-                              {row(koName(g.away.name), o?.away_odds, tr?.dA ?? 0, false, !!mine?.away)}
+                              {row(koName(g.away.name), o?.away_odds, tr?.dA ?? 0, false, !!mine?.away, <B2bTag fat={fat?.away} />)}
                             </span>
                           )
                         })()}
