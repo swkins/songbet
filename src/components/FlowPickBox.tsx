@@ -101,19 +101,19 @@ export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { le
   const tiers = useKrTiers()
   const r = krRule(league, lines, odds, start, tiers)
   const sub = league === 'KBL'
-    ? '홈 정배 4.5까지 마핸 · 원정 정배 2.5까지 마핸 · 그 위는 플핸'
-    : '홈 정배 4.5까지 마핸 · 그 위와 원정 정배는 플핸'
+    ? '홈 정배 4.5까지 마핸 · 원정 정배 2.5까지 마핸 · 그 위는 플핸 · 정배 승이 더 나으면 승'
+    : '홈 정배 4.5까지 마핸 · 그 위와 원정 정배는 플핸 · 정배 승이 더 나으면 승'
   return (
     <div style={box}>
       <Title name={`${league} 룰 추천`} sub={`피나클 지금 기준점 · ${sub}`} />
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 핸디 기준점이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div> : <>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {r.tier ? <span style={{ fontSize: 13, fontWeight: 800, color: tierColor(r.tier), whiteSpace: 'nowrap' }}>{KR_TIER_KO[r.tier]}{r.tier === 'X' ? '' : ' 티어'}</span> : <StarTag s={r.stars} />}
+          {r.win ? null : r.tier ? <span style={{ fontSize: 13, fontWeight: 800, color: tierColor(r.tier), whiteSpace: 'nowrap' }}>{KR_TIER_KO[r.tier]}{r.tier === 'X' ? '' : ' 티어'}</span> : <StarTag s={r.stars} />}
           <span style={{ fontSize: 16, fontWeight: 800 }}>
-            {r.side === 'home' ? hName : aName} {fmtLine(r.betLine)} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span>
+            {r.side === 'home' ? hName : aName} {r.win ? '승' : fmtLine(r.betLine)} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span>
           </span>
           {r.tier && <span style={{ fontSize: 14, fontWeight: 800, fontFamily: 'var(--font-num)' }}>{krStake(r)!.toLocaleString()}원</span>}
-          {r.winOver != null && <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold)' }}>승 배당이 {r.winOver.toFixed(2)} 이상이면 승이 더 나음</span>}
+          {r.winOver != null && <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold)' }}>{r.win ? `사이트 배당 ${r.winOver.toFixed(2)} 이상일 때 · 아니면 ${r.hSide === 'home' ? hName : aName} ${fmtLine(r.betLine)}` : `${r.fav === 'home' ? hName : aName} 승 배당이 ${r.winOver.toFixed(2)} 이상이면 승이 더 나음`}</span>}
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · 지금 기준점 홈 {fmtLine(r.lineNow)}</div>
       </>}
