@@ -113,7 +113,7 @@ export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { le
             {r.side === 'home' ? hName : aName} {fmtLine(r.betLine)} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span>
           </span>
           {r.tier && <span style={{ fontSize: 14, fontWeight: 800, fontFamily: 'var(--font-num)' }}>{krStake(r)!.toLocaleString()}원</span>}
-          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold)' }}>승 배당이 {r.winOver.toFixed(2)} 이상이면 승이 더 나음</span>
+          {r.winOver != null && <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold)' }}>승 배당이 {r.winOver.toFixed(2)} 이상이면 승이 더 나음</span>}
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · 지금 기준점 홈 {fmtLine(r.lineNow)}</div>
       </>}

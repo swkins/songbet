@@ -62,7 +62,7 @@ export interface KrRule {
   tier: KrTier | null; row: KrTierRow | null
   side: 'home' | 'away'; betLine: number
   bucket: number; fav: 'home' | 'away'; lineNow: number
-  mk: KrMarket; winOver: number   // 승 배당이 이 이상이면 핸디보다 승
+  mk: KrMarket; winOver: number | null   // 마핸 추천일 때만: 승 배당이 이 이상이면 핸디보다 승 (플핸은 그냥 플핸 — 2026-12-25 사용자 요청)
   stars: 1 | 2; verdict: string; why: string
 }
 
@@ -104,7 +104,7 @@ export function krRule(league: 'KBL' | 'WKBL', lines: OddsLine[] | undefined, od
   const mu = -line + sd * inv(ho > 1 && ao > 1 ? (1 / ho) / (1 / ho + 1 / ao) : 0.5)
   const mk = { mu, pHome: h != null && a != null ? (1 / h) / (1 / h + 1 / a) : cdf(mu / sd) }
   return {
-    league, side: p.side, betLine, bucket, fav, lineNow: line, mk, winOver: krWinOver(league, mk, p.side, betLine).win, stars: p.strong ? 2 : 1, tier: row?.tier ?? null, row,
+    league, side: p.side, betLine, bucket, fav, lineNow: line, mk, winOver: betLine < 0 ? krWinOver(league, mk, p.side, betLine).win : null, stars: p.strong ? 2 : 1, tier: row?.tier ?? null, row,
     verdict: p.side === fav ? '정배 마핸' : '역배 플핸',
     why: `${fav === 'home' ? '홈' : '원정'} 정배 ${bucket} 칸${bucket !== abs ? ` (지금 ${abs})` : ''} · ${past}`,
   }
