@@ -827,7 +827,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
   // 승은 적은 배당이 기준 이상(아직 안 적었으면 피나클 추천이 승)일 때만 룰대로
   const krHit = !!krNow?.tier && (pick?.kind === 'hcap' ? krNow.side === pick.side
     : pick?.kind === 'win' && !!krCmp && (parseOdds(oddsRaw) > 1 ? parseOdds(oddsRaw) >= krCmp.win - 1e-9 : !!kr?.win))
-  const krAmt = krHit && pick?.kind === 'hcap' ? krStake(krNow!) : krNow ? KR_WIN_STAKE : null   // 일반승·룰과 다른 쪽 = 5,000
+  const krAmt = !krNow ? null : pick?.kind === 'win' ? KR_WIN_STAKE : krHit ? krStake(krNow) : 5000   // 일반승은 늘 10,000 · 룰과 다른 핸디 = 5,000
   useEffect(() => { setAmount(!site ? '' : site.currency === 'usd' ? String(site.default_stake > 0 ? site.default_stake : 5) : String(krAmt ?? stakeOf(stakeMap, game.sport, stakeKey))); amtFresh.current = true }, [siteId, stakeKey, stakeMap]) // eslint-disable-line react-hooks/exhaustive-deps
   // 티어가 늦게 오거나 기준점을 바꾸면 금액도 — 금액을 직접 만졌으면 그대로 둔다
   useEffect(() => { if (site && !isusd && amtFresh.current) setAmount(String(krAmt ?? stakeOf(stakeMap, game.sport, stakeKey))) }, [krAmt]) // eslint-disable-line react-hooks/exhaustive-deps

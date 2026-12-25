@@ -29,7 +29,7 @@ export function useKrTiers(): KrTiers {
   useEffect(() => { let off = false; const f = () => loadKrTiers().then(x => { if (!off) setM(x) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [])
   return m
 }
-export const KR_WIN_STAKE = 5000   // 일반승 — 티어는 핸디 성적이라 승에는 안 쓴다
+export const KR_WIN_STAKE = 10000   // 일반승은 늘 10,000 (2026-12-25 사용자 요청) — 티어는 핸디 성적이라 승에는 안 쓴다
 /** 티어 금액 — 배당과 상관없이 그대로 (2026-12-25 사용자 요청: 1.85 미만이면 내리던 규칙 뺌). WKBL은 표본이 작아 S도 10,000 */
 export function krStake(r: { league: 'KBL' | 'WKBL'; tier: KrTier | null; win?: boolean }): number | null {
   return r.win ? KR_WIN_STAKE : !r.tier ? null : r.league === 'WKBL' ? Math.min(KR_STAKE[r.tier], 10000) : KR_STAKE[r.tier]
