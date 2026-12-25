@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { nbaFlow, nbaV4, type NbaFatPair, volleyFlow, halfLine, ouRec, OU_STAKE, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, dogPick, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
+import { cbaRule, CBA_STAKE } from '../lib/cbaRule'
 import { krRule, krStake, useKrTiers, KR_TIER_KO, type KrTier } from '../lib/krRule'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
 import { vbV2, loadVbShift, vbPtsFlip } from '../lib/vbRule'
@@ -121,6 +122,27 @@ export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { le
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · 지금 기준점 홈 {fmtLine(r.lineNow)}</div>
       </>}
       {ou && <OuFlowLine league={league} lines={lines} start={start} />}
+    </div>
+  )
+}
+
+// CBA 룰 (2026-12-25 사용자 요청): 배당이 홈으로 심하게 움직이면(+8%p) 원정 핸디, 아니면 홈 핸디. 계산 src/lib/cbaRule.ts
+export function CbaRuleBox({ lines, odds, hName, aName, start }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
+  const r = cbaRule(lines, odds, start)
+  return (
+    <div style={box}>
+      <Title name="CBA 룰 추천" sub="홈 승률이 처음보다 8%p 이상 오르면(과열) 원정 핸디 · 그 밖은 홈 핸디 (소액 테스트)" />
+      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Bet365 배당이 아직 없습니다 (보통 경기 하루 전).</div> : <>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {r.heat && <span style={{ fontSize: 12, fontWeight: 800, padding: '2px 8px', borderRadius: 6, background: 'var(--red)', color: '#fff' }}>홈 과열 +{r.move}%p</span>}
+          <span style={{ fontSize: 16, fontWeight: 800 }}>
+            {r.side === 'home' ? hName : aName} {r.betLine != null ? fmtLine(r.betLine) : '핸디'} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span>
+          </span>
+          <span style={{ fontSize: 14, fontWeight: 800, fontFamily: 'var(--font-num)' }}>{CBA_STAKE.toLocaleString()}원</span>
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · {r.lineNow != null ? `피나클 지금 홈 ${fmtLine(r.lineNow)}` : '피나클 기준점 아직 없음'}</div>
+        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>과거 791경기(추정 기준점): 과열 → 원정 56% (163경기) · 그 밖 → 홈 55% (628경기), 배당 1.90이면 본전 53%</div>
+      </>}
     </div>
   )
 }

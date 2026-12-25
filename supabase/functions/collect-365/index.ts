@@ -21,6 +21,8 @@ const SRC = '365-bet365'
 const LEAGUES: { league: string; comp: number; own: boolean; sport: string }[] = [
   { league: 'V리그 남자', comp: 8344, own: false, sport: 'volleyball' }, { league: 'V리그 여자', comp: 8343, own: false, sport: 'volleyball' },
   { league: 'KBL', comp: 401, own: false, sport: 'basketball' },
+  // CBA (2026-12-25 사용자 요청): 승패 처음·지금 배당만 (홈 과열 판정용) — 일정 id가 cba-<365 id>라 바로 맞춤, 핸디·총점 기준점은 피나클만이라 안 받음
+  { league: 'CBA', comp: 5911, own: false, sport: 'basketball' },
 ]
 // 같은 시각 경기가 여럿일 때(KBL 주말 등) 팀 이름으로 고른다: 365 영어 이름 → 일정 한글 이름에 들어 있는 글자 (collect-odds ALIAS와 같음)
 const ALIAS: Record<string, [RegExp, string][]> = {
@@ -101,6 +103,7 @@ Deno.serve(async (req) => {
           const kh = kw(g.homeCompetitor?.name), ka = kw(g.awayCompetitor?.name)
           cand = cand.filter(k => (!kh || String(k.home ?? '').includes(kh)) && (!ka || String(k.away ?? '').includes(ka)))
         }
+        if (L.league === 'CBA') cand = kovo.filter(k => k.id === `cba-${g.id}`)
         if (cand.length !== 1) continue
         linked.set(g.id, { id: cand[0].id, date: cand[0].date })
         if (!(g.odds?.options?.length >= 2)) continue
@@ -123,7 +126,7 @@ Deno.serve(async (req) => {
     //  기준점 = 양쪽 배당이 가장 비슷한 라인 (NBA와 같은 규칙, 같으면 .5 라인). Spread 'Home' 옵션 lead = 홈 기준 핸디(+1.5 = 홈 플핸) → odds_lines.line 그대로.
     //  Total: home_odds = 오버, away_odds = 언더. open_line = 우리가 처음 받은 기준점 (365는 라인별 첫 배당만 줌 — 진짜 오픈 라인은 없음). 바뀐 때만 한 줄.
     let lineChanged = 0, lineGames = 0
-    if (!L.own && linked.size) {
+    if (!L.own && linked.size && L.league !== 'CBA') {
       try {
         await sleep(800 + Math.random() * 1200)
         const r = await fetch(`https://webws.365scores.com/web/bets/lines/?appTypeId=5&langId=1&timezoneName=Asia/Seoul&userCountryId=1&games=${[...linked.keys()].join(',')}`, { headers: UA })

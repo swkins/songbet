@@ -39,7 +39,7 @@ const SPORT_LIST: { id: string; label: string; leagues: string[] }[] = [
     // 2026-12-11 사용자 요청: 휴식기 리그 미리 추가 (루마니아·크로아티아 등 14개는 2026-12-13 사용자 요청으로 뺌)
     '스웨덴', '아르헨티나', '콜롬비아', '중국']) },
   { id: 'baseball', label: '⚾ 야구', leagues: [] },
-  { id: 'basketball', label: '🏀 농구', leagues: sortLeagues('basketball', ['KBL', 'WKBL', 'NBA']) },
+  { id: 'basketball', label: '🏀 농구', leagues: sortLeagues('basketball', ['KBL', 'WKBL', 'NBA', 'CBA']) },
   { id: 'volleyball', label: '🏐 배구', leagues: ['V리그 남자', 'V리그 여자'] },
   { id: 'esports', label: '🎮 LOL', leagues: [] },
 ]
