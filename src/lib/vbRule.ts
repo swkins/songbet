@@ -8,7 +8,7 @@ import { supabase } from './supabase'
 import type { OddsSnap } from './odds'
 import { KRMEN_GAMES } from '../data/krMenGames'
 import { KRWOMEN_GAMES } from '../data/krWomenGames'
-import { fitLogit, setCountProb, ptsShift, ptsBounds } from './volleySets'
+import { fitLogit, setCountProb, ptsShift, ptsFlip } from './volleySets'
 
 export const VB_MIN_WIN = 1.30       // 정배가 이보다 낮으면 승 추천 없음 (1.30 미만 배당은 추천하지 않는다 — 사용자 원칙)
 export interface VbV2 { side: 'home' | 'away'; h: number; a: number; pHome: number; n: number; low: boolean; verdict: string; why: string }
@@ -65,5 +65,5 @@ export function loadVbShift(): Promise<Record<string, number>> {
 /** 포인트: 이 기준점까지 오버, 그 위는 언더 */
 export function vbPtsFlip(league: string, h: number, a: number, shift: number) {
   const w = league.includes('여자'), d = setCountProb(w, h, a)
-  return { women: w, dist: d, ...ptsBounds(w, d, shift) }
+  return { women: w, dist: d, over: ptsFlip(w, d, shift) }
 }

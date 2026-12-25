@@ -1,7 +1,7 @@
 // 배구 세트 수·총득점 추천 기준 (2026-12-20 사용자 요청, 2026-12-22 고침)
 //  - 세트 수 확률 = 과거 V리그 5시즌(krMenGames·krWomenGames) 전체 배당대로 맞춘 곡선 (남녀 따로, 3세트·5세트 로지스틱, x = 마진 뺀 정배 확률의 logit)
 //    예전 배당 구간별 비율은 표본이 작아 튀었다 (남자 1.75↑ 88경기 3세트 22.7% vs 바로 아래 구간 37.8%)
-//  - 추천 배당(갈 만한 배당) = 기대수익 −2%까지(0.98/p), 0.01 단위 올림, 최소 1.30 (2026-12-22 사용자 요청 — 롤링용 완화, 예전 1.03/p·0.05 올림)
+//  - 강추/약추·추천 배당 표시는 2026-12-25 사용자 요청으로 뺐다 — 옵션마다 과거 곡선 확률과 본전 배당(1/p)만
 //  - 총득점 = 세트 수 확률 × 과거 5시즌 세트 수별 실제 총득점 분포(vbTotalHist) + 이번 시즌 득점 차이(적은 경기 수만큼 줄여서)
 //    예전엔 이번 시즌 44경기 정규 근사만 써서 남자 189.5를 오버 55%로 봤다 (실제 5시즌 189.5 오버 35.6%)
 //  DB 모의베팅 vb_place_rule(supabase/vb_rule_mock_v2.sql)과 같은 계산 — 바꾸면 같이 바꾼다.
@@ -39,10 +39,33 @@ export function setCountProb(women: boolean, home: number, away: number): SetDis
   return { p3, p4: 1 - p3 - p5, p5, n }
 }
 
-/** 갈 만한 배당 = 기대수익 −2%까지(롤링용), 0.01 단위 올림, 최소 1.30 */
-export function recOdds(p: number): number {
-  if (!(p > 0)) return 99
-  return Math.max(1.30, Math.ceil((0.98 / p) * 100 - 1e-9) / 100)
+/** 세트 핸디 확률 (2026-12-25 사용자 요청 — 옵션마다 과거 곡선): 그 쪽이 line 핸디(±1.5·±2.5)를 이길 확률. 남녀·홈정배/원정정배 따로 */
+const covCache: Record<string, { c: [number, number]; n: number }> = {}
+export function setCoverProb(women: boolean, home: number, away: number, side: 'home' | 'away', line: number): { p: number; n: number } {
+  if (line > 0) { const o = setCoverProb(women, home, away, side === 'home' ? 'away' : 'home', -line); return { p: 1 - o.p, n: o.n } }
+  const k = Math.ceil(-line), homeFav = home <= away, key = `${women}|${homeFav}|${side}|${k}`
+  const m = (covCache[key] ??= (() => {
+    const g = ((women ? KRWOMEN_GAMES : KRMEN_GAMES) as number[][]).filter(x => (x[0] <= x[1]) === homeFav)
+    return { c: fitLogit(g.map(x => logitFav(x[0], x[1])), g.map(x => ((side === 'home' ? x[2] - x[3] : x[3] - x[2]) >= k ? 1 : 0))), n: g.length }
+  })())
+  return { p: 1 / (1 + Math.exp(-m.c[0] - m.c[1] * logitFav(home, away))), n: m.n }
+}
+
+// 1세트 득점 (2026-12-25): DB vb_hist_games 5시즌 1,243경기 — [정배 logit(0.1 칸 평균), 경기 수, 42.5·43.5·44.5·45.5·46.5 넘은 경기 수]
+const S1_M: number[][] = [[0.026,33,30,26,20,15,11],[0.105,65,54,49,46,39,33],[0.195,70,61,52,48,40,34],[0.298,48,46,42,38,32,22],[0.402,44,40,37,34,28,23],[0.496,68,56,52,47,36,26],[0.603,37,30,28,21,16,12],[0.705,51,47,46,40,34,24],[0.793,62,56,50,43,33,24],[0.894,30,25,22,15,13,13],[0.988,27,24,22,20,13,10],[1.096,24,22,21,18,17,14],[1.197,22,18,14,14,11,9],[1.306,17,14,13,10,7,6],[1.396,7,6,5,4,3,2],[1.5,9,4,3,3,2,2],[1.59,6,5,5,4,4,3],[1.703,6,4,3,3,1,1],[1.766,1,1,1,1,0,0],[1.891,2,2,2,2,2,2]]
+const S1_W: number[][] = [[0.023,38,30,30,27,20,14],[0.102,38,30,30,29,24,19],[0.201,26,15,13,12,12,7],[0.305,43,32,28,25,21,16],[0.402,32,29,27,23,20,16],[0.503,38,31,30,27,22,14],[0.596,39,26,20,17,13,11],[0.7,27,23,22,18,14,14],[0.797,39,31,29,26,25,17],[0.901,46,39,37,31,26,19],[0.995,33,24,18,16,13,11],[1.091,23,17,16,13,10,6],[1.2,37,30,28,26,21,18],[1.29,32,23,21,18,12,10],[1.392,17,11,9,9,8,6],[1.496,15,10,10,10,8,7],[1.598,8,5,3,2,1,0],[1.701,21,15,13,9,8,4],[1.792,15,11,10,10,9,7],[1.893,9,8,7,4,4,2],[1.987,11,5,5,4,4,2],[2.099,10,6,6,5,4,2],[2.202,2,1,1,0,0,0],[2.312,6,2,2,1,0,0],[2.379,5,3,2,2,2,0],[2.607,4,1,0,0,0,0]]
+export const S1_LINES = [42.5, 43.5, 44.5, 45.5, 46.5]
+const s1Cache: Record<string, { c: [number, number]; avg: number }> = {}
+/** 1세트 오버 확률 = 과거 곡선 + 이번 시즌 1세트 오버 비율 차이(n/(n+60)로 줄임). season = 이번 시즌 1세트 총점들 */
+export function set1OverProb(women: boolean, home: number, away: number, line: number, season: number[]): number | null {
+  const li = S1_LINES.indexOf(line); if (li < 0) return null
+  const m = (s1Cache[`${women}|${line}`] ??= (() => {
+    const x: number[] = [], y: number[] = []
+    for (const r of women ? S1_W : S1_M) for (let i = 0; i < r[1]; i++) { x.push(r[0]); y.push(i < r[2 + li] ? 1 : 0) }
+    return { c: fitLogit(x, y), avg: y.reduce((a, b) => a + b, 0) / y.length }
+  })())
+  const n = season.length, adj = n ? (season.filter(t => t > line).length / n - m.avg) * n / (n + PTS_K) : 0
+  return Math.min(0.97, Math.max(0.03, 1 / (1 + Math.exp(-m.c[0] - m.c[1] * logitFav(home, away))) + adj))
 }
 
 // 이번 시즌 득점 차이 = 같은 세트 수 과거 평균 대비 평균 차이, 경기 수가 적으면 0 쪽으로 (n / (n + 60))
@@ -67,21 +90,13 @@ export function ptsOverProb(women: boolean, d: SetDist, shift: number, line: num
   return d.p3 * over(3) + d.p4 * over(4) + d.p5 * over(5)
 }
 
-/** 무조건 한쪽 추천 (2026-12-22 사용자 요청): 확률 높은 쪽, 배당 1.85 본전(54.05%) 이상이면 강한 추천 · 아니면 약한 추천(롤링용, 기대 손해) */
-export const PTS_ASSUME = 1.85
-export interface PtsPick { side: 'over' | 'under'; strong: boolean; p: number }
-export function ptsPick(pOver: number): PtsPick {
-  const side = pOver >= 0.5 ? 'over' : 'under', p = Math.max(pOver, 1 - pOver)
-  return { side, strong: p >= 1 / PTS_ASSUME, p }
-}
+/** 확률 높은 쪽 */
+export interface PtsPick { side: 'over' | 'under'; p: number }
+export const ptsPick = (pOver: number): PtsPick => ({ side: pOver >= 0.5 ? 'over' : 'under', p: Math.max(pOver, 1 - pOver) })
 
-/** 경계: 강한 오버는 어디까지 · 오버는 어디까지(그다음부터 언더) · 강한 언더는 어디부터 */
-export function ptsBounds(women: boolean, d: SetDist, shift: number): { strongOver: number; over: number; strongUnder: number } {
-  let strongOver = 140.5, over = 140.5, strongUnder = 230.5
-  for (let l = 140.5; l <= 230.5; l++) {
-    const r = ptsPick(ptsOverProb(women, d, shift, l))
-    if (r.side === 'over') { over = l; if (r.strong) strongOver = l }
-    else if (r.strong && strongUnder === 230.5) strongUnder = l
-  }
-  return { strongOver, over, strongUnder }
+/** 이 기준점까지 오버 쪽, 그 위는 언더 쪽 */
+export function ptsFlip(women: boolean, d: SetDist, shift: number): number {
+  let over = 140.5
+  for (let l = 140.5; l <= 230.5; l++) if (ptsOverProb(women, d, shift, l) >= 0.5) over = l
+  return over
 }

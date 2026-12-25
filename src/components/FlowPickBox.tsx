@@ -147,16 +147,16 @@ export function VbRuleBox({ gameId, league, odds, hName, aName, start }: { gameI
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}</div>
         {f && <>
           <div style={{ fontSize: 13, fontWeight: 800, marginTop: 8 }}>{rk && real
-            ? <>포인트 {real.line} {rk.side === 'over' ? '오버' : '언더'} {Math.round(rk.p * 100)}% <span style={{ fontSize: 11, fontWeight: 600, color: rk.strong ? 'var(--green)' : 'var(--gold)' }}>{rk.strong ? '강추' : '약추 · 롤링용'}</span> <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-secondary)' }}>Bet365 오버 {real.over.toFixed(2)} / 언더 {real.under.toFixed(2)}</span></>
+            ? <>포인트 {real.line} — {rk.side === 'over' ? '오버' : '언더'}가 나음 {Math.round(rk.p * 100)}% <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-secondary)' }}>Bet365 오버 {real.over.toFixed(2)} / 언더 {real.under.toFixed(2)}</span></>
             : <>포인트 {f.over} 이하 오버 · {f.over + 1} 이상 언더</>}</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginTop: 4, textAlign: 'center', fontFamily: 'var(--font-num)', fontSize: 11 }}>
             {Array.from({ length: 7 }, (_, i) => mid - 3 + i).map(l => {
               const k = ptsPick(ptsOverProb(f.women, f.dist, shift!, l))
-              return <div key={l} style={{ border: '1px solid var(--border)', borderRadius: 4, padding: '3px 0', color: k.strong ? 'var(--green)' : 'var(--gold)' }}>
-                <div style={{ color: l === real?.line ? 'var(--gold)' : 'var(--text-secondary)', fontWeight: l === real?.line ? 800 : 400 }}>{l}</div><b>{k.side === 'over' ? '오버' : '언더'} {Math.round(k.p * 100)}%</b></div>
+              return <div key={l} style={{ border: '1px solid var(--border)', borderRadius: 4, padding: '3px 0', color: 'var(--text-secondary)' }}>
+                <div style={{ color: l === real?.line ? 'var(--gold)' : 'var(--text-secondary)', fontWeight: l === real?.line ? 800 : 400 }}>{l}</div>{(['over', 'under'] as const).map(o => <div key={o} style={k.side === o ? { color: 'var(--green)', fontWeight: 800 } : undefined}>{o === 'over' ? '오' : '언'} {Math.round((k.side === o ? k.p : 1 - k.p) * 100)}%</div>)}</div>
             })}
           </div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>초록 = 배당 1.85 본전(54%) 이상 · 금색 = 롤링용. {real ? '가운데 = Bet365 지금 기준점' : '가운데 = 추정 기준점 (Bet365에 아직 없음)'}, 사이트 기준점은 베팅슬립에서</div>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>초록 = 과거에 더 많이 나온 쪽. {real ? '가운데 = Bet365 지금 기준점' : '가운데 = 추정 기준점 (Bet365에 아직 없음)'}, 사이트 기준점은 베팅슬립에서</div>
         </>}
       </>}
     </div>
