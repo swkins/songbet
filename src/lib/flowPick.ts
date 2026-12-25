@@ -516,10 +516,11 @@ export function ouFlow(lines: OddsLine[] | undefined, startAt?: string): OuFlow 
   return { side, stars, betLine, now: last.line, start: first.line, move, dSame, dt, changes, overOdds: last.home_odds ?? null, underOdds: last.away_odds ?? null, why }
 }
 
-// ─── KBL·WKBL 언오버 = 피나클 총점의 가장 최근 미세 움직임 따라가기 (2026-12-25 사용자 요청 — 위 2.5~4.5점 이동 룰 대신, 롤링용) ───
-// 기준점과 배당을 합쳐 '예상 총점'(점)으로 바꾸고 — 기준점 + (오버 확률 − 50%) × 퍼짐 — 바로 전 기록보다 OU_MICRO점 이상 움직인 **마지막** 쪽으로.
-// 처음 대비가 아니라 마지막 움직임 (오래 내리다가 막판에 올랐으면 오버). 그런 움직임이 없으면 추천 없음.
-// 근거 (2026-12-03~24, 시작 4시간 전, 피나클 기준점 그대로): KBL 19/27 · WKBL 8/10, 움직임 없음 9/14 — 같은 자료로 기준을 골랐고 표본이 작다 (검증 전, ★ 하나). 모의베팅 kr_ou.
+// ─── KBL·WKBL 언오버 = 피나클 총점 오픈(처음 받은 값) 대비 지금 방향 (2026-12-25 사용자 요청 — 위 2.5~4.5점 이동 룰 대신, 롤링용, 일찍 걸어서 전체 방향으로) ───
+// 기준점과 배당을 합쳐 '예상 총점'(점)으로 바꾸고 — 기준점 + (오버 확률 − 50%) × 퍼짐 — 처음 받은 값 대비 OU_MICRO점 이상 움직인 쪽으로, 그 미만이면 추천 없음.
+// 마지막 움직임은 별점에만: 오픈 대비와 같은 쪽 ★★ · 반대(되돌아오는 중) ★.
+// 근거 (2026-12-03~24): KBL·WKBL 6시간 전 19/31 (같은 쪽 17/25 · 갈림 1/4), NBA 12시간 전 52/98 — 표본이 작다 (검증 전).
+// 마감까지 같은 쪽으로 더 가는지는 반반 (국내 6시간 전 더 감 15 · 되돌림 14, NBA 12시간 전 38 · 44). 모의베팅 kr_ou.
 export const OU_MICRO = 0.2
 export const OU_SD: Record<string, number> = { KBL: 18, WKBL: 12.5 }   // 총점 퍼짐 (점)
 export function ouMicro(league: string, lines: OddsLine[] | undefined, startAt?: string): OuFlow | null {
@@ -529,26 +530,27 @@ export function ouMicro(league: string, lines: OddsLine[] | undefined, startAt?:
   const k = (OU_SD[league] ?? 18) * Math.sqrt(2 * Math.PI)
   const p = (l: OddsLine) => (1 / l.home_odds!) / (1 / l.home_odds! + 1 / l.away_odds!)
   const mu = (l: OddsLine) => l.line + (p(l) - 0.5) * k
-  let at = -1
-  for (let i = tl.length - 1; i > 0; i--) if (Math.abs(mu(tl[i]) - mu(tl[i - 1])) >= OU_MICRO) { at = i; break }
-  if (at < 0) return null
-  const a = tl[at - 1], b = tl[at], last = tl[tl.length - 1], first = tl[0]
-  const d = mu(b) - mu(a)
-  const side: 'over' | 'under' = d > 0 ? 'over' : 'under'
+  const first = tl[0], last = tl[tl.length - 1]
+  const net = mu(last) - mu(first)
+  if (Math.abs(net) < OU_MICRO) return null
+  let step = 0   // 마지막으로 OU_MICRO점 이상 움직인 폭 (없으면 0 = 조금씩만 움직임)
+  for (let i = tl.length - 1; i > 0 && !step; i--) { const d = mu(tl[i]) - mu(tl[i - 1]); if (Math.abs(d) >= OU_MICRO) step = d }
+  const side: 'over' | 'under' = net > 0 ? 'over' : 'under'
+  const back = step * net < 0
   const half = Number.isInteger(last.line)
   const betLine = half ? last.line + (side === 'over' ? -0.5 : 0.5) : last.line
   // 정수 기준점을 유리한 .5로 옮기면 배당이 그만큼 낮다 → 추정 배당 (모의베팅 수익이 부풀지 않게)
   const adj = (o: number) => (half ? Math.round(100 / (1 / o + 0.5 / k)) / 100 : o)
-  const hm = new Date(b.fetched_at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false })
-  const what = a.line !== b.line ? `기준점 ${a.line} → ${b.line}` : `${b.line} 오버 ${a.home_odds!.toFixed(2)} → ${b.home_odds!.toFixed(2)} · 언더 ${a.away_odds!.toFixed(2)} → ${b.away_odds!.toFixed(2)}`
+  const o2 = (l: OddsLine) => `${l.home_odds!.toFixed(2)}/${l.away_odds!.toFixed(2)}`
+  const ko = side === 'over' ? '오버' : '언더'
   return {
-    side, stars: 1, betLine, now: last.line, start: first.line, move: Math.round((last.line - first.line) * 10) / 10,
-    dSame: Math.round((p(b) - p(a)) * 1000) / 10, dt: Math.round(d * 10) / 10, changes: tl.length - 1,
+    side, stars: step * net > 0 ? 2 : 1, betLine, now: last.line, start: first.line, move: Math.round((last.line - first.line) * 10) / 10,
+    dSame: Math.round((p(last) - p(first)) * 1000) / 10, dt: Math.round(net * 10) / 10, changes: tl.length - 1,
     overOdds: adj(last.home_odds!), underOdds: adj(last.away_odds!), oddsEst: half,
-    why: `최근 움직임 ${hm} ${what} (${side === 'over' ? '오버' : '언더'} 쪽 ${Math.abs(d).toFixed(1)}점)`,
+    why: `오픈 ${first.line} (${o2(first)}) → 지금 ${last.line} (${o2(last)}) · ${ko} 쪽 ${Math.abs(net).toFixed(1)}점${step * net > 0 ? ' · 마지막 움직임도 같은 쪽' : back ? ' · 마지막은 반대로 되돌아오는 중' : ''}`,
   }
 }
-/** 농구 언오버 추천: KBL·WKBL = 최근 미세 움직임, NBA = 총점 2.5~4.5점 이동 */
+/** 농구 언오버 추천: KBL·WKBL = 오픈 대비 지금 방향, NBA = 총점 2.5~4.5점 이동 */
 export const isKrOu = (league: string) => league === 'KBL' || league === 'WKBL'
 export const ouRec = (league: string, lines: OddsLine[] | undefined, startAt?: string) => (isKrOu(league) ? ouMicro(league, lines, startAt) : ouFlow(lines, startAt))
 

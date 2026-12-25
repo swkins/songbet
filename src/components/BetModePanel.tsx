@@ -732,7 +732,7 @@ function pickKey(p: BPick | null, sport: string, favSide: 'home' | 'away'): stri
 const vbPct = (p: number) => `${Math.round(p * 100)}%`
 
 function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, kr, vbLine, vbWin, pinTot, ouRc }: {
-  ouRc?: { side: 'over' | 'under'; why: string } | null   // KBL·WKBL 언오버 추천 (최근 미세 움직임)
+  ouRc?: { side: 'over' | 'under'; why: string } | null   // KBL·WKBL 언오버 추천 (오픈 대비 지금 방향)
   pinTot?: OddsLine | null   // KBL·WKBL 피나클 지금 총점 (5분마다 다시)
   vbWin?: { side: 'home' | 'away'; low: boolean; stake: number; hc: VbHcap | null } | null   // 배구 V2 — 추천 쪽 승(정배 1.30 미만은 -1.5)을 고르면 금액 자동 (2026-12-25 사용자 요청)
   vbLine?: VbPtsLine   // V리그 Bet365 포인트 기준점 (2026-12-25 사용자 요청)
@@ -993,8 +993,8 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
         <div style={label}>언오버 <span style={{ fontWeight: 400 }}>{totalLn ? `(${totalLn.pin ? '피나클' : '최근'} 총점 기준점 ${totalLn.line} 근처)` : '(총점 기준점 없음)'}</span></div>
         {pinTot && <div style={{ marginBottom: 6, fontSize: 11, color: 'var(--text-secondary)' }}>
           <div>피나클 지금 <b style={{ fontSize: 15, color: 'var(--gold)', fontFamily: 'var(--font-num)' }}>{pinTot.line}</b> · 오버 {pinTot.home_odds?.toFixed(2) ?? '–'} / 언더 {pinTot.away_odds?.toFixed(2) ?? '–'} <span style={{ color: 'var(--text-muted)' }}>({dayjs(pinTot.fetched_at).format('HH:mm')} 변동)</span></div>
-          <div style={{ color: 'var(--text-muted)' }}>사이트가 더 작으면 오버 · 더 크면 언더 · 같으면 최근 움직인 쪽</div>
-          <div style={{ color: ouRc ? 'var(--green)' : 'var(--text-muted)', fontWeight: ouRc ? 700 : 400 }}>{ouRc ? `${ouRc.side === 'over' ? '오버' : '언더'} — ${ouRc.why}` : '최근 움직임 없음 — 추천 없음'}</div>
+          <div style={{ color: 'var(--text-muted)' }}>사이트가 더 작으면 오버 · 더 크면 언더 · 같으면 오픈 대비 움직인 쪽</div>
+          <div style={{ color: ouRc ? 'var(--green)' : 'var(--text-muted)', fontWeight: ouRc ? 700 : 400 }}>{ouRc ? `${ouRc.side === 'over' ? '오버' : '언더'} — ${ouRc.why}` : '오픈 대비 0.2점 미만 — 추천 없음'}</div>
         </div>}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           {ouLines.map(l => (
