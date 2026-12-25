@@ -141,6 +141,20 @@ export async function loadVbPts(gameIds: string[]): Promise<Record<string, VbPts
   for (const r of data ?? []) out[r.game_id] ??= { line: Number(r.line), over: Number(r.home_odds), under: Number(r.away_odds), at: r.fetched_at }
   return out
 }
+/** 한 경기의 언오버 기준점 흐름 (마우스 올림 창, 2026-12-25) — 농구 = 피나클 총점, 배구 = Bet365 경기 전체 포인트. 시작 전 기록만, 오래된 것부터, 같은 값은 한 줄로 */
+export interface TotalRow { t: string; line: number; over: number | null; under: number | null }
+export async function loadTotalFlow(gameId: string, sport: string, start: string): Promise<TotalRow[]> {
+  const [source, market] = sport === 'volleyball' ? ['365-bet365', 'pts_total'] : ['pinnacle', 'total']
+  const { data, error } = await supabase.from('odds_lines').select('fetched_at,line,home_odds,away_odds').eq('game_id', gameId).eq('source', source).eq('market', market).order('fetched_at')
+  if (error) throw new Error(error.message)
+  const out: TotalRow[] = []
+  for (const r of data ?? []) {
+    if (Date.parse(r.fetched_at) >= Date.parse(start)) continue
+    const x = { t: r.fetched_at, line: Number(r.line), over: num(r.home_odds), under: num(r.away_odds) }, p = out[out.length - 1]
+    if (!p || p.line !== x.line || p.over !== x.over || p.under !== x.under) out.push(x)
+  }
+  return out
+}
 export const lastLine = (list: OddsLine[] | undefined, market: 'spread' | 'total') => [...(list ?? [])].reverse().find(l => l.market === market) ?? null
 
 // 정규분포 누적 근사 (DB 트리거 phi_approx와 같은 식)

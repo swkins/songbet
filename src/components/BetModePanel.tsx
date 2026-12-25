@@ -13,7 +13,7 @@ import B2bTag from './B2bTag'
 import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, setCoverProb, set1OverProb, ptsShift, ptsOverProb } from '../lib/volleySets'
 import { Arrow, trendColor } from './OddsHistory'
-import { HoverOddsFlow, snapRows, useSoccerFlow } from './HoverOddsFlow'
+import { HoverOddsFlow, snapRows, useSoccerFlow, useTotalFlow } from './HoverOddsFlow'
 import { dogPick, dogTip, dogMin, ahPair, type AhLines, type PlusPoint, o25Pick, favWinPick, fwSiteMin, FW_REC, FW_MIN, FW_MAX, reversalPick, ouFadePick } from '../lib/flowSignal'
 import { loadO25, loadPinAh, loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
 import { StakeSettingsButton, useStakeDefaults, stakeOf } from './StakeDefaults'
@@ -78,6 +78,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   // 경기 카드에 마우스를 올리면 배당 흐름 (2026-12-11 사용자 요청 — 축구 승무패·그 외 승패만)
   const [hover, setHover] = useState<{ g: { id: string; sport: string; start: string; home: { name?: string }; away: { name?: string } }; rect: DOMRect } | null>(null)
   const hoverSoccer = useSoccerFlow(hover?.g.id ?? null, hover?.g.sport === 'soccer')
+  const hoverTot = useTotalFlow(hover?.g.id ?? null, hover?.g.sport, hover?.g.start)
   useEffect(() => {
     const load = () => loadOdds(dayjs().subtract(1, 'day').format('YYYY-MM-DD')).then(m => (setOddsRaw(m), setOdds(Object.fromEntries(Object.entries(m).map(([k, v0]) => { const v = oneSource(v0); return [k, { ...v[v.length - 1], first: v[0], hist: plusHist(v0) }] }))))).catch(() => {})
     load(); const t = setInterval(load, 5 * 60000); return () => clearInterval(t)
@@ -445,7 +446,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
             {hover && (() => {
               const soccer = hover.g.sport === 'soccer'
               const rows = soccer ? hoverSoccer : snapRows(oddsRaw[hover.g.id], hover.g.start)
-              return <HoverOddsFlow rows={rows} soccer={soccer} home={koName(hover.g.home.name ?? '')} away={koName(hover.g.away.name ?? '')} rect={hover.rect} />
+              return <HoverOddsFlow rows={rows} soccer={soccer} home={koName(hover.g.home.name ?? '')} away={koName(hover.g.away.name ?? '')} rect={hover.rect} total={hover.g.sport === 'basketball' || hover.g.sport === 'volleyball' ? { rows: hoverTot, volley: hover.g.sport === 'volleyball' } : undefined} />
             })()}
           </div>
 
