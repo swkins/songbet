@@ -142,7 +142,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   }
   // 리그를 안 고르면 그 종목 전체 (사용자 요청)
   const leagueGames = games.filter(g => g.sport === sport && (!league || g.league === league))
-  const krTiers = useKrTiers()   // KBL 구간 티어 (2026-12-25 사용자 요청)
+  const krTiers = useKrTiers()   // KBL·WKBL 구간 티어 (2026-12-25 사용자 요청)
   // 경기 추천 계산 — 목록 뱃지와 슬립 자동 선택이 같이 쓴다
   const recOf = (g: Game) => {
     const live = gameState(g) === 'live'
@@ -441,7 +441,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
             {addSite && renderAddForm ? renderAddForm(addSite, () => setAddSiteId(null))
               : !game ? <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: 6 }}>경기를 고르면 여기서 베팅합니다</div>
               : game.sport === 'basketball' || game.sport === 'volleyball' || game.sport === 'soccer'
-                ? <BasketSlip kr={game.league === 'KBL' ? recOf(game).kr : null} soc={game.sport === 'soccer' ? { now: odds[game.id]?.hist.slice(-1)[0], ou: o25[game.id]?.now, over: recOf(game).over?.min, lines: ah[game.id]?.lines } : undefined} key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId} registered={teamsBySport[game.sport] ?? []} onBet={onBet} />
+                ? <BasketSlip kr={game.league === 'KBL' || game.league === 'WKBL' ? recOf(game).kr : null} soc={game.sport === 'soccer' ? { now: odds[game.id]?.hist.slice(-1)[0], ou: o25[game.id]?.now, over: recOf(game).over?.min, lines: ah[game.id]?.lines } : undefined} key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId} registered={teamsBySport[game.sport] ?? []} onBet={onBet} />
                 : <BetSlip key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId}
                   options={betOptionsBySport[game.sport] ?? []} numeric={numericBetOptionsBySport[game.sport] ?? []}
                   registered={teamsBySport[game.sport] ?? []} onBet={onBet} />}

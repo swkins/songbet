@@ -1,16 +1,18 @@
 -- KBL·WKBL 고정 룰 모의베팅 (2026-12-25 사용자 요청 — 앱 추천 src/lib/krRule.ts와 같은 표, 고치면 둘 다)
 --  시작 4시간 전 피나클 마지막 핸디 기준점. 정수는 0.5 올린 칸(3 → 3.5)이고 거는 기준점도 그 칸.
 --  정수를 .5로 옮기면 배당은 반 점 = 1.75%p로 고쳐 추정 (ctx.odds_est). 승 = line 0 + 피나클 승패 배당(없으면 안 넣음).
---  timing 'pick', strategy kr_rule_kbl · kr_rule_wkbl — 채점은 grade_flow_mock_bets
+--  timing 'pick', strategy kr_rule_kbl · kr_rule_wkbl2 — 채점은 grade_flow_mock_bets
 insert into public.mock_strategies (key, label, market, source, note, sort) values
  ('kr_rule_kbl', 'KBL 룰 (지금 추천): 2.5까지 원정 · 3.5~4.5 홈 핸디 · 5.5부터 플핸', 'spread', '사용자 룰', '시작 4시간 전 피나클 기준점, 흐름 안 봄, 패스 없음', 1),
- ('kr_rule_wkbl', 'WKBL 룰 (지금 추천): 2.5까지 홈 승 · 3.5~4.5 홈 핸디 · 6.5부터 정배 승', 'spread', '사용자 룰', '시작 4시간 전 피나클 기준점, 흐름 안 봄, 패스 없음', 1)
+ ('kr_rule_wkbl2', 'WKBL 룰 (지금 추천): 구간마다 과거 성적이 가장 나은 쪽', 'spread', '사용자 룰', '시작 4시간 전 피나클 기준점, 흐름 안 봄, 패스 없음', 1)
 on conflict (key) do update set label = excluded.label, note = excluded.note, sort = excluded.sort;
 update public.mock_strategies set label = 'WKBL 예전 룰: 역배 +2.5↑ 플핸 · +2 이하 생역배' where key = 'wkbl_rule';
+-- 처음 WKBL 룰(2026-12-25 오전, 15경기 7승 −13.1%)은 kr_rule_wkbl — 기록만 남기고 끔
+update public.mock_strategies set active = false where key = 'kr_rule_wkbl';
 
 create or replace function public.kr_rule_place(p_league text, p_gid text, p_start timestamptz, p_home text, p_away text, p_asof timestamptz)
 returns int language plpgsql security definer set search_path = public as $$
-declare sp record; ml record; fav text; dog text; ab numeric; bk numeric; sd text; win boolean := false; od numeric; ln numeric; fm numeric; key text := 'kr_rule_' || lower(p_league);
+declare sp record; ml record; fav text; dog text; ab numeric; bk numeric; sd text; win boolean := false; od numeric; ln numeric; fm numeric; key text := case when p_league = 'KBL' then 'kr_rule_kbl' else 'kr_rule_wkbl2' end;
 begin
   if exists (select 1 from mock_bets where game_id = p_gid and timing = 'pick' and strategy = key) then return 0; end if;
   select line, home_odds, away_odds into sp from odds_lines
@@ -29,10 +31,14 @@ begin
     elsif bk <= 5.5 then sd := 'away'; win := fav = 'away';
     else sd := dog; end if;
   else
-    if bk <= 2.5 then sd := 'home'; win := true;
+    if bk <= 1.5 then sd := 'home'; win := true;
+    elsif bk <= 2.5 then sd := 'home'; win := fav = 'away';
+    elsif bk <= 3.5 then sd := fav; win := true;
     elsif bk <= 4.5 then sd := 'home';
     elsif bk <= 5.5 then sd := 'home'; win := fav = 'home';
-    elsif (fm is not null and fm >= 1.30) or (fm is null and bk <= 7.5) then sd := fav; win := true;
+    elsif bk <= 6.5 then sd := fav; win := true;
+    elsif bk <= 8.5 then sd := fav; win := fav = 'away';
+    elsif bk <= 10.5 then sd := 'home';
     else sd := dog; end if;
   end if;
   if win then

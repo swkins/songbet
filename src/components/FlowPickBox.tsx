@@ -102,7 +102,7 @@ export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { le
   const r = krRule(league, lines, odds, start, tiers)
   const sub = league === 'KBL'
     ? '2.5까지 원정 · 3.5~4.5 홈 핸디 · 5.5부터 플핸 (5.5 원정 정배는 원정 승)'
-    : '2.5까지 홈 승 · 3.5~4.5 홈 핸디 · 5.5 홈 · 6.5부터 정배 승 (1.30 미만이면 플핸)'
+    : '구간마다 과거 성적이 가장 나은 쪽 · 11.5부터 역배 플핸'
   return (
     <div style={box}>
       <Title name={`${league} 룰 추천`} sub={`피나클 지금 기준점 · ${sub}`} />
