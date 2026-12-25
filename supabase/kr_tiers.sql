@@ -1,6 +1,6 @@
 -- KBL·WKBL 구간 티어 + 성적 쌓기 (2026-12-25 사용자 요청) — 앱 src/lib/krRule.ts가 읽음
 --  칸 = 기준점 구간 × 홈/원정 정배. base = 과거 KBL 5시즌·WKBL 5시즌 (scripts/kr_rule_backtest.py, 추정 ±5% 세 번 평균 수익률)
---  새 결과 = 모의베팅 kr_rule_kbl2·kr_rule_wkbl4 채점분 (사용자가 안 건 경기도 모두, 시작 4시간 전 피나클 배당) — 매시 58분 new_*에 쌓기만 한다
+--  새 결과 = 모의베팅 kr_rule_kbl3·kr_rule_wkbl5 채점분 (사용자가 안 건 경기도 모두, 시작 4시간 전 피나클 배당) — 매시 58분 new_*에 쌓기만 한다
 --  티어(tier)는 자동으로 안 바뀐다: 2026-27 시즌이 끝나고 2027-28 시작 전에 사용자가 데이터를 보고 직접 바꿈 → update kr_tiers set tier = 'A' where league = 'KBL' and bucket = 5.5 and fav = 'home'
 --  score = 그때 참고용 = (과거 경기 × 과거 수익률 + 새 손익 × 100 − 4 × 100) / (과거 경기 + 새 경기 + 100)  (표본이 적으면 −4% 쪽으로 당김)
 create table if not exists public.kr_tiers (
@@ -46,6 +46,20 @@ insert into public.kr_tiers (league, bucket, fav, base_n, base_w, base_roi, be, 
  ('WKBL',9.5,'away',18,11,-5.4,52.6,'C','C'),
  ('WKBL',11.5,'away',36,21,13.6,52.6,'B','B')
 on conflict (league, bucket, fav) do update set base_n = excluded.base_n, base_w = excluded.base_w, base_roi = excluded.base_roi, be = excluded.be, base_tier = excluded.base_tier, tier = excluded.tier;
+-- 전환점 하나로 바뀐 칸 (2026-12-25 사용자 요청 — 홈정배 4.5·KBL 원정정배 2.5까지 마핸, 그 위 플핸). 과거 45% 미만이면 X(위험)
+insert into public.kr_tiers (league, bucket, fav, base_n, base_w, base_roi, be, base_tier, tier) values
+ ('KBL',1.5,'home',162,80,-8.1,52.6,'C','C'),
+ ('KBL',2.5,'home',94,44,-6.3,52.6,'C','C'),
+ ('KBL',5.5,'away',68,31,-18.2,52.6,'C','C'),
+ ('WKBL',2.5,'home',26,13,-5.0,52.6,'C','C'),
+ ('WKBL',5.5,'home',38,18,-6.7,52.6,'C','C'),
+ ('WKBL',7.5,'home',34,16,-5.9,52.6,'C','C'),
+ ('WKBL',9.5,'home',21,8,-31.7,52.6,'X','X'),
+ ('WKBL',2.5,'away',16,8,-12.3,52.6,'C','C'),
+ ('WKBL',3.5,'away',18,8,-9.8,52.6,'X','X'),
+ ('WKBL',6.5,'away',20,8,-9.7,52.6,'X','X'),
+ ('WKBL',7.5,'away',34,13,-24.4,52.6,'X','X')
+on conflict (league, bucket, fav) do update set base_n = excluded.base_n, base_w = excluded.base_w, base_roi = excluded.base_roi, be = excluded.be, base_tier = excluded.base_tier, tier = excluded.tier;
 create or replace function public.refresh_kr_tiers() returns int language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
@@ -54,7 +68,7 @@ begin
   from kr_tiers k2 left join (
     select b.league, case when b.league = 'WKBL' and (ctx->>'bucket')::numeric > 10.5 then 11.5 when (ctx->>'bucket')::numeric > 8.5 then 9.5 when (ctx->>'bucket')::numeric > 6.5 then 7.5 else (ctx->>'bucket')::numeric end bk,
       ctx->>'fav' fv, count(*) n, count(*) filter (where hit) w, sum(profit) p
-    from mock_bets b where strategy in ('kr_rule_kbl2', 'kr_rule_wkbl4') and graded_at is not null and hit is not null group by 1, 2, 3) m
+    from mock_bets b where strategy in ('kr_rule_kbl3', 'kr_rule_wkbl5') and graded_at is not null and hit is not null group by 1, 2, 3) m
   on m.league = k2.league and m.bk = k2.bucket and m.fv = k2.fav
   where k.league = k2.league and k.bucket = k2.bucket and k.fav = k2.fav;
   get diagnostics n = row_count;

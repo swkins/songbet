@@ -5,10 +5,9 @@ import type { OddsLine, OddsSnap } from './odds'
 // KBL·WKBL 고정 룰 (2026-12-25 사용자 요청 — 배당 흐름은 참고만, 패스 없이 기준점 × 홈정배/원정정배마다 한 가지)
 //  기준점 = 피나클 시작 전 마지막 핸디. 정수는 0.5 올린 칸으로 본다 (3 → 3.5, 거는 기준점도 3.5).
 //  추천은 언제나 핸디 (2026-12-25 사용자 요청). 승은 '배당이 이 이상이면 같은 팀 핸디보다 낫다'는 기준만 같이 보여 준다 (krWinOver)
-//  KBL : 2.5까지 원정 핸디 · 3.5·4.5 홈 핸디 · 5.5 원정 +5.5 / 원정 −5.5 · 6.5↑ 역배 플핸
-//  WKBL: 1.5 홈 핸디 · 2.5 원정 핸디 · 3.5 정배 마핸 · 4.5·5.5 홈 핸디 · 6.5 원정 핸디 · 7.5~8.5 정배 마핸 · 9.5~10.5 홈 핸디 · 11.5↑ 역배 플핸
+//  전환점 하나 (2026-12-25 사용자 요청): 그 기준점까지 정배 마핸, 넘으면 역배 플핸 — 아래 KR_SWITCH (`scripts/kr_switch_backtest.py`, 비슷하면 플핸 쪽으로)
 //  근거: 과거 KBL 5시즌 1,350경기 · WKBL 5시즌 479경기 (승패 배당으로 추정한 기준점, 핸디 1.90 가정). `scripts/kr_rule_backtest.py`, 숫자는 CLAUDE.md
-//  DB 모의베팅 kr_rule_kbl2·kr_rule_wkbl4(`supabase/kr_rule_mock.sql`)이 같은 표 — 고치면 둘 다.
+//  DB 모의베팅 kr_rule_kbl3·kr_rule_wkbl5(`supabase/kr_rule_mock.sql`)이 같은 표 — 고치면 둘 다.
 
 // KBL·WKBL 구간 티어·금액 (2026-12-25 사용자 요청 — 패스 없이 금액으로 조절: S 15,000 · A 10,000 · B 7,000 · C·위험(9.5↑) 5,000)
 //  티어·성적은 Supabase kr_tiers — 결과가 채점되면 성적만 과거에 더해 쌓이고(매시 58분) 티어는 시즌 끝나고 사용자가 직접 바꾼다 (`supabase/kr_tiers.sql`)
@@ -67,22 +66,9 @@ export interface KrRule {
 }
 
 /** 룰 표 — bucket(.5) · 정배 쪽 → 거는 쪽·종류 */
+export const KR_SWITCH = { KBL: { home: 4.5, away: 2.5 }, WKBL: { home: 4.5, away: 0 } }   // 정배 쪽별 마핸 상한 (0 = 늘 플핸)
 export function krPick(league: 'KBL' | 'WKBL', bucket: number, fav: 'home' | 'away'): { side: 'home' | 'away'; strong?: boolean } {
-  const dog = fav === 'home' ? 'away' as const : 'home' as const
-  if (league === 'KBL') {
-    if (bucket <= 2.5) return { side: 'away' }
-    if (bucket <= 4.5) return { side: 'home', strong: true }
-    if (bucket <= 5.5) return { side: 'away', strong: fav === 'home' }
-    return { side: dog }
-  }
-  if (bucket <= 1.5) return { side: 'home' }
-  if (bucket <= 2.5) return { side: 'away' }
-  if (bucket <= 3.5) return { side: fav }
-  if (bucket <= 5.5) return { side: 'home' }
-  if (bucket <= 6.5) return { side: 'away' }
-  if (bucket <= 8.5) return { side: fav }
-  if (bucket <= 10.5) return { side: 'home' }
-  return { side: dog, strong: fav === 'home' }
+  return { side: bucket <= KR_SWITCH[league][fav] ? fav : fav === 'home' ? 'away' : 'home' }
 }
 
 export function krRule(league: 'KBL' | 'WKBL', lines: OddsLine[] | undefined, odds?: OddsSnap[], startAt?: string, tiers?: KrTiers): KrRule | null {
