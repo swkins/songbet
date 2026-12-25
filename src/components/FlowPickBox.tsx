@@ -101,8 +101,8 @@ export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { le
   const tiers = useKrTiers()
   const r = krRule(league, lines, odds, start, tiers)
   const sub = league === 'KBL'
-    ? '2.5까지 원정 · 3.5~4.5 홈 핸디 · 5.5부터 플핸 (5.5 원정 정배는 원정 승)'
-    : '구간마다 과거 5시즌 성적이 나은 쪽 (승은 1.30 이상) · 11.5부터 역배 플핸'
+    ? '2.5까지 원정 · 3.5~4.5 홈 · 5.5 원정 · 6.5부터 역배 플핸'
+    : '구간마다 과거 5시즌 성적이 나은 쪽 핸디 · 11.5부터 역배 플핸'
   return (
     <div style={box}>
       <Title name={`${league} 룰 추천`} sub={`피나클 지금 기준점 · ${sub}`} />
@@ -110,10 +110,10 @@ export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { le
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {r.tier ? <span style={{ fontSize: 13, fontWeight: 800, color: tierColor(r.tier), whiteSpace: 'nowrap' }}>{KR_TIER_KO[r.tier]}{r.tier === 'X' ? '' : ' 티어'}</span> : <StarTag s={r.stars} />}
           <span style={{ fontSize: 16, fontWeight: 800 }}>
-            {r.side === 'home' ? hName : aName} {r.win ? '승' : fmtLine(r.betLine!)} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span>
+            {r.side === 'home' ? hName : aName} {fmtLine(r.betLine)} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span>
           </span>
           {r.tier && <span style={{ fontSize: 14, fontWeight: 800, fontFamily: 'var(--font-num)' }}>{krStake(r)!.toLocaleString()}원</span>}
-          {r.minWin != null && <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold)' }}>승 배당 {r.minWin.toFixed(2)} 이상</span>}
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold)' }}>승 배당이 {r.winOver.toFixed(2)} 이상이면 승이 더 나음</span>
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · 지금 기준점 홈 {fmtLine(r.lineNow)}</div>
       </>}
