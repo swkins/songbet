@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { nbaFlow, nbaV4, type NbaFatPair, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, dogPick, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
-import { krRule } from '../lib/krRule'
+import { krRule, krStake, useKrTiers, KR_TIER_KO, type KrTier } from '../lib/krRule'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
 import { loadVbOv, vbOvRule, VB_OV_GAP, VB_FAV_MIN, type VbOv } from '../lib/vbRule'
 
@@ -96,8 +96,10 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
 }
 
 // KBL·WKBL 고정 룰 (2026-12-25 사용자 요청): 기준점 × 홈정배/원정정배마다 한 가지, 패스 없음, 배당 흐름은 참고만. 계산 src/lib/krRule.ts
+const tierColor = (t: KrTier) => (t === 'S' ? 'var(--gold)' : t === 'A' ? 'var(--green)' : t === 'B' ? 'var(--cyan)' : t === 'X' ? 'var(--red)' : 'var(--text-secondary)')
 export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { league: 'KBL' | 'WKBL'; lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean }) {
-  const r = krRule(league, lines, odds, start)
+  const tiers = useKrTiers()
+  const r = krRule(league, lines, odds, start, tiers)
   const sub = league === 'KBL'
     ? '2.5까지 원정 · 3.5~4.5 홈 핸디 · 5.5부터 플핸 (5.5 원정 정배는 원정 승)'
     : '2.5까지 홈 승 · 3.5~4.5 홈 핸디 · 5.5 홈 · 6.5부터 정배 승 (1.30 미만이면 플핸)'
@@ -106,10 +108,11 @@ export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { le
       <Title name={`${league} 룰 추천`} sub={`피나클 지금 기준점 · ${sub}`} />
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 핸디 기준점이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div> : <>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <StarTag s={r.stars} />
+          {r.tier ? <span style={{ fontSize: 13, fontWeight: 800, color: tierColor(r.tier), whiteSpace: 'nowrap' }}>{KR_TIER_KO[r.tier]}{r.tier === 'X' ? '' : ' 티어'}</span> : <StarTag s={r.stars} />}
           <span style={{ fontSize: 16, fontWeight: 800 }}>
             {r.side === 'home' ? hName : aName} {r.win ? '승' : fmtLine(r.betLine!)} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span>
           </span>
+          {r.tier && <span style={{ fontSize: 14, fontWeight: 800, fontFamily: 'var(--font-num)' }}>{krStake(r)!.toLocaleString()}원</span>}
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · 지금 기준점 홈 {fmtLine(r.lineNow)}</div>
       </>}
