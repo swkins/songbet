@@ -1,5 +1,5 @@
 # KBL·WKBL 고정 룰 근거 (2026-12-25, src/lib/krRule.ts) — 기준점 칸 × 홈정배/원정정배마다 플핸·마핸·정배 승·역배 승
-#  KBL = src/data/kblGames.ts (5시즌, BetExplorer 평균 배당) · WKBL = scripts/wkbl_games.json (2021-22~2024-25, Oddsportal 배당 [홈,원정,홈점수,원정점수,시즌] — 2025-26은 북마다 홈/원정이 뒤집혀 못 씀)
+#  KBL = src/data/kblGames.ts (5시즌, BetExplorer 평균 배당) · WKBL = scripts/wkbl_games.json (2020-21~2024-25, Oddsportal 배당 [홈,원정,홈점수,원정점수,시즌] — 2025-26은 북마다 홈/원정이 뒤집혀 못 씀)
 #  과거 핸디 기준점 기록이 없어 승패 배당으로 추정: 이번 시즌 피나클 NBA '기준점-승률' 곡선 모양 × C (KBL·WKBL 피나클 쌍에 맞춘 0.912), ±5% 흔들어 같이 본다
 import re, math, json
 from statistics import NormalDist
