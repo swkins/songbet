@@ -391,6 +391,47 @@ function ouFlow(lines, startAt) {
   ].filter(Boolean).join(" · ");
   return { side, stars, betLine, now: last.line, start: first.line, move, dSame, dt, changes, overOdds: last.home_odds ?? null, underOdds: last.away_odds ?? null, why };
 }
+var OU_MICRO = 0.2;
+var OU_SD = { KBL: 18, WKBL: 12.5 };
+function ouMicro(league, lines, startAt) {
+  const cut = startAt ? Date.parse(startAt) : Infinity;
+  const tl = (lines ?? []).filter((l) => l.market === "total" && Date.parse(l.fetched_at) < cut && l.line != null && l.home_odds && l.away_odds);
+  if (tl.length < 2) return null;
+  const k = (OU_SD[league] ?? 18) * Math.sqrt(2 * Math.PI);
+  const p = (l) => 1 / l.home_odds / (1 / l.home_odds + 1 / l.away_odds);
+  const mu = (l) => l.line + (p(l) - 0.5) * k;
+  let at = -1;
+  for (let i = tl.length - 1; i > 0; i--) if (Math.abs(mu(tl[i]) - mu(tl[i - 1])) >= OU_MICRO) {
+    at = i;
+    break;
+  }
+  if (at < 0) return null;
+  const a = tl[at - 1], b = tl[at], last = tl[tl.length - 1], first = tl[0];
+  const d = mu(b) - mu(a);
+  const side = d > 0 ? "over" : "under";
+  const half = Number.isInteger(last.line);
+  const betLine = half ? last.line + (side === "over" ? -0.5 : 0.5) : last.line;
+  const adj = (o) => half ? Math.round(100 / (1 / o + 0.5 / k)) / 100 : o;
+  const hm = new Date(b.fetched_at).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false });
+  const what = a.line !== b.line ? `기준점 ${a.line} → ${b.line}` : `${b.line} 오버 ${a.home_odds.toFixed(2)} → ${b.home_odds.toFixed(2)} · 언더 ${a.away_odds.toFixed(2)} → ${b.away_odds.toFixed(2)}`;
+  return {
+    side,
+    stars: 1,
+    betLine,
+    now: last.line,
+    start: first.line,
+    move: Math.round((last.line - first.line) * 10) / 10,
+    dSame: Math.round((p(b) - p(a)) * 1e3) / 10,
+    dt: Math.round(d * 10) / 10,
+    changes: tl.length - 1,
+    overOdds: adj(last.home_odds),
+    underOdds: adj(last.away_odds),
+    oddsEst: half,
+    why: `최근 움직임 ${hm} ${what} (${side === "over" ? "오버" : "언더"} 쪽 ${Math.abs(d).toFixed(1)}점)`
+  };
+}
+var isKrOu = (league) => league === "KBL" || league === "WKBL";
+var ouRec = (league, lines, startAt) => isKrOu(league) ? ouMicro(league, lines, startAt) : ouFlow(lines, startAt);
 function preRecord(g, side) {
   const m = /^(\d+)-(\d+)$/.exec(g[side].record ?? "");
   if (!m) return { wp: null, gp: 0 };
@@ -539,10 +580,11 @@ Deno.serve(async (req) => {
   const leadPlaced = LEAD_ON ? await placeLeads(now) : "off";
   if (!games.length) return Response.json({ placed: 0, lead: leadPlaced });
   const ids = games.map((g) => g.id);
-  const { data: done } = await sb.from("mock_bets").select("game_id, strategy").in("strategy", ["flow_pick", "flow_pick_ou"]).in("game_id", ids);
+  const { data: done } = await sb.from("mock_bets").select("game_id, strategy").in("strategy", ["flow_pick", "flow_pick_ou", "kr_ou"]).in("game_id", ids);
   const have = new Set((done ?? []).filter((r) => r.strategy === "flow_pick").map((r) => r.game_id));
-  const haveOu = new Set((done ?? []).filter((r) => r.strategy === "flow_pick_ou").map((r) => r.game_id));
-  const todo = games.filter((g) => !have.has(g.id) || OU_FLOW_LEAGUES.includes(g.league) && !haveOu.has(g.id));
+  const haveOu = new Set((done ?? []).filter((r) => r.strategy !== "flow_pick").map((r) => `${r.game_id}|${r.strategy}`));
+  const ouKey = (league) => isKrOu(league) ? "kr_ou" : "flow_pick_ou";
+  const todo = games.filter((g) => !have.has(g.id) || OU_FLOW_LEAGUES.includes(g.league) && !haveOu.has(`${g.id}|${ouKey(g.league)}`));
   if (!todo.length) return Response.json({ placed: 0, lead: leadPlaced });
   const tids = todo.map((g) => g.id);
   const all = async (q) => {
@@ -561,9 +603,9 @@ Deno.serve(async (req) => {
     const iso = new Date(g.betT).toISOString();
     const lines = (L ?? []).filter((r) => r.game_id === g.id && r.fetched_at <= iso).map((r) => ({ ...r, line: Number(r.line), home_odds: r.home_odds == null ? null : Number(r.home_odds), away_odds: r.away_odds == null ? null : Number(r.away_odds) }));
     const odds = (M ?? []).filter((r) => r.game_id === g.id && r.fetched_at <= iso).map((r) => ({ ...r, home_odds: r.home_odds == null ? null : Number(r.home_odds), away_odds: r.away_odds == null ? null : Number(r.away_odds) }));
-    if (OU_FLOW_LEAGUES.includes(g.league) && !haveOu.has(g.id)) {
+    if (OU_FLOW_LEAGUES.includes(g.league) && !haveOu.has(`${g.id}|${ouKey(g.league)}`)) {
       const tl = (T ?? []).filter((r) => r.game_id === g.id && r.fetched_at <= iso).map((r) => ({ ...r, line: Number(r.line), home_odds: r.home_odds == null ? null : Number(r.home_odds), away_odds: r.away_odds == null ? null : Number(r.away_odds) }));
-      const o = ouFlow(tl, g.start);
+      const o = ouRec(g.league, tl, g.start);
       if (o) rows.push({
         sport: "basketball",
         league: g.league,
@@ -573,13 +615,13 @@ Deno.serve(async (req) => {
         home: g.home,
         away: g.away,
         timing: "pick",
-        strategy: "flow_pick_ou",
+        strategy: ouKey(g.league),
         market: "total",
         side: o.side,
         line: o.betLine,
         odds: o.side === "over" ? o.overOdds : o.underOdds,
         placed_at: body.from ? iso : new Date(now).toISOString(),
-        ctx: { stars: o.stars, why: o.why, start: o.start, now: o.now, move: o.move, d_same: o.dSame, dt: o.dt, line_at: tl[tl.length - 1]?.fetched_at }
+        ctx: { stars: o.stars, why: o.why, start: o.start, now: o.now, move: o.move, d_same: o.dSame, dt: o.dt, odds_est: o.oddsEst ?? false, line_at: tl[tl.length - 1]?.fetched_at }
       });
     }
     if (have.has(g.id)) continue;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { nbaFlow, nbaV4, type NbaFatPair, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
+import { nbaFlow, nbaV4, type NbaFatPair, volleyFlow, halfLine, ouRec, isKrOu, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, dogPick, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { krRule, krStake, useKrTiers, KR_TIER_KO, type KrTier } from '../lib/krRule'
@@ -23,9 +23,9 @@ const Title = ({ sub, name = '배당 흐름 추천' }: { sub: string; name?: str
   </div>
 )
 
-// 언오버 흐름 따라가기 한 줄 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA). 계산 src/lib/flowPick.ts ouFlow
-export function OuFlowLine({ lines, start }: { lines?: OddsLine[]; start?: string }) {
-  const o = ouFlow(lines, start)
+// 언오버 흐름 따라가기 한 줄 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA). KBL·WKBL은 최근 미세 움직임 (2026-12-25). 계산 src/lib/flowPick.ts ouRec
+export function OuFlowLine({ lines, start, league }: { lines?: OddsLine[]; start?: string; league: string }) {
+  const o = ouRec(league, lines, start)
   const mv = ouMove(lines, start)
   return (
     <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px dashed var(--border)' }}>
@@ -34,8 +34,8 @@ export function OuFlowLine({ lines, start }: { lines?: OddsLine[]; start?: strin
         {o ? <>
           <StarTag s={o.stars} />
           <span style={{ fontSize: 15, fontWeight: 800 }}>{o.side === 'over' ? '오버' : '언더'} {o.betLine}</span>
-          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>흐름 따라가기 · {o.why}</span>
-        </> : <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{mv ? `총점 ${mv.start} → ${mv.now} (${mv.move > 0 ? '+' : ''}${mv.move}점) — 2.5~4.5점 이동만 추천, 그 밖은 노이즈` : '피나클 총점 기록 없음'}</span>}
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{isKrOu(league) ? '' : '흐름 따라가기 · '}{o.why}</span>
+        </> : <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{mv ? isKrOu(league) ? `총점 ${mv.start} → ${mv.now} — 최근 움직임 없음, 추천 없음` : `총점 ${mv.start} → ${mv.now} (${mv.move > 0 ? '+' : ''}${mv.move}점) — 2.5~4.5점 이동만 추천, 그 밖은 노이즈` : '피나클 총점 기록 없음'}</span>}
       </div>
     </div>
   )
@@ -45,7 +45,7 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
   // NBA = 구간 룰 최우선 (정배 7↑ 역배 플핸 · 3.5↓ 정배 마핸), 흐름은 보조 — 2026-12-20 사용자 요청
   const v4 = sizeRule ? nbaV4(nbaFlow(lines, odds, start), fat, ov) : null   // 박빙 3.5 이하 = 일반승 (2026-12-22 사용자 요청)
   const r = sizeRule ? v4 : nbaFlow(lines, odds, start)
-  if (!r) return <div style={box}><Title sub="라인 변경 → 같은 라인 배당 → 일반승 배당 → 라인 미세 → 배당 미세 → 황금 플핸" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div>{ou && <OuFlowLine lines={lines} start={start} />}</div>
+  if (!r) return <div style={box}><Title sub="라인 변경 → 같은 라인 배당 → 일반승 배당 → 라인 미세 → 배당 미세 → 황금 플핸" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div>{ou && <OuFlowLine league="NBA" lines={lines} start={start} />}</div>
   const nm = (s: 'home' | 'away') => (s === 'home' ? hName : aName)
   const sideTxt = v4?.wait ? '박빙 — 오버롤 대기' : v4?.win ? `${nm(r.side)} 승` : `${nm(r.side)}${r.betLine != null ? ` ${fmtLine(r.betLine)}` : ''}`
   const ml = r.ml
@@ -93,7 +93,7 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
           사이트가 아직 시작 근처(<b>{nm(r.side)} {fmtLine(halfLine(r.sideLineOpen))}</b>)를 주면 더 유리. 지금 기준점({fmtLine(r.betLine)})보다 나쁜 기준점이면 패스.
         </div>
       )}
-      {ou && <OuFlowLine lines={lines} start={start} />}
+      {ou && <OuFlowLine league="NBA" lines={lines} start={start} />}
     </div>
   )
 }
@@ -120,7 +120,7 @@ export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { le
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · 지금 기준점 홈 {fmtLine(r.lineNow)}</div>
       </>}
-      {ou && <OuFlowLine lines={lines} start={start} />}
+      {ou && <OuFlowLine league={league} lines={lines} start={start} />}
     </div>
   )
 }
