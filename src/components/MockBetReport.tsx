@@ -17,9 +17,9 @@ type Sport = 'soccer' | 'basketball' | 'volleyball'
 const SPORTS: [Sport, string][] = [['soccer', '축구'], ['basketball', '농구'], ['volleyball', '배구']]
 const OLD = ['pre22', 'bet', 'close']   // NBA·KBL 예전 방법 (sport 칸 비어 있음)
 
-// 2026-12-25 사용자 요청: 농구·배구 통계 초기화(이 날 경기부터 — supabase/mock_reset.sql 뷰와 같은 날짜), 농구는 지금 추천 두 개만
+// 2026-12-25 사용자 요청: 농구·배구 통계 초기화(이 날 경기부터 — supabase/mock_reset.sql 뷰와 같은 날짜), 농구·배구는 지금 추천만
 const RESET_FROM = '2026-12-25'
-const BK_SHOW = ['kr_v2', 'nba_v4']
+const SHOW: Partial<Record<Sport, string[]>> = { basketball: ['kr_v2', 'nba_v4'], volleyball: ['vb_v3', 'vb_v2_pts'] }   // 배구 V2 승의 키는 vb_v3
 
 const sportOf = (s: Stat): Sport => (s.sport as Sport) ?? 'basketball'
 
@@ -54,7 +54,7 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'kbl', title: 'KBL 예전 방법', desc: '평일 14:40 · 주말 09:40 (괄호 = 시작 30분 전 비교)' },
   ],
   volleyball: [
-    { id: 'vbver', title: '배구 추천 V1 · V2', desc: 'V2 = 지금 추천(홈 승, 홈 배당이 오르면 원정 승 — 2026-12-26 경기부터), 늘 홈 승 = 비교용, V1 = 그 전 추천(오버롤 룰) — 시작 4시간 반 전, 2026-12-25 경기부터 새로 쌓음. 승 = 피나클 배당, 포인트 = 추정 기준점 1.85' },
+    { id: 'vbver', title: '배구 추천 (V2)', desc: '지금 추천 그대로 · 시작 4시간 반 전 — 승 = 피나클 배당(2026-12-26 경기부터), 포인트 = Bet365 기준점 · 배당 1.85 가정(12-25 경기부터)' },
     { id: 'vbrule', title: 'V1 오버롤 룰 (예전 추천)', desc: '오버롤 높은 팀이 역배 & 차 2점↑ → 역배 승 · 높은 팀이 정배 & 1.60~1.99 → 정배 승. 시작 약 4시간 반 전 (2026-12-23 경기~)' },
     { id: 'ovflow', title: '오버롤 × 배당 흐름', desc: '흐름 = 처음 받은 피나클 대비 승패 확률 변화. 세트 상품 배당은 곡선 추정(0.95/p)' },
     { id: 'ov', title: '오버롤로 베팅', desc: '시작 약 4시간 반 전 팀 오버롤(결장 반영)과 그때 피나클 배당 (2026-12-23 경기~)' },
@@ -143,8 +143,8 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
         out.push(...((data ?? []) as Stat[]))
         if (!data || data.length < 1000) break
       }
-      // 농구 다른 방법(예전 버전·바탕 줄)은 기록만 남기고 숨김
-      setStats(out.filter(s => sportOf(s) !== 'basketball' || BK_SHOW.includes(s.strategy))); setLoading(false)
+      // 농구·배구 다른 방법(예전 버전·바탕 줄)은 기록만 남기고 숨김
+      setStats(out.filter(s => SHOW[sportOf(s)]?.includes(s.strategy) ?? true)); setLoading(false)
     })()
   }
   useEffect(load, [])
