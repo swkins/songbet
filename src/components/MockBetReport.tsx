@@ -20,7 +20,7 @@ const OLD = ['pre22', 'bet', 'close']   // NBA·KBL 예전 방법 (sport 칸 비
 // 2026-12-25 사용자 요청: 농구·배구 통계 초기화(이 날 경기부터 — supabase/mock_reset.sql 뷰와 같은 날짜), 농구·배구는 지금 추천만
 const RESET_FROM = '2026-12-25'
 const NBA_V4_FROM = '2026-12-23'   // v4는 만든 뒤 실제로 쌓인 기록부터 (그 전은 소급 계산이라 뺌)
-const SHOW: Partial<Record<Sport, string[]>> = { basketball: ['kr_v2', 'nba_v4'], volleyball: ['vb_v3', 'vb_v2_m15', 'vb_v2_pts'] }   // 배구 V2 승의 키는 vb_v3
+const SHOW: Partial<Record<Sport, string[]>> = { basketball: ['kr_v2', 'nba_v4'], volleyball: ['vb_v3', 'vb_v2_m15', 'vb_v2_pts', 'vo_v2', 'vo_v2_m15'] }   // 배구 V2 승의 키는 vb_v3
 
 const sportOf = (s: Stat): Sport => (s.sport as Sport) ?? 'basketball'
 
@@ -56,6 +56,7 @@ const GROUPS: Record<Sport, Group[]> = {
   ],
   volleyball: [
     { id: 'vbver', title: '배구 추천 (V2)', desc: '지금 추천 그대로 · 시작 4시간 반 전 — 승 = 피나클 배당(2026-12-26 경기부터), 포인트 = Bet365 기준점 · 배당 1.85 가정(12-25 경기부터)' },
+    { id: 'voover', title: '해외 배구 V2 (이탈리아 · 폴란드 · 터키 · 브라질 남녀)', desc: '한국과 같은 룰 · 시작 4시간 반 전 Bet365 배당 — 줄을 누르면 리그별. -1.5세트는 최소 배당 가정' },
     { id: 'vbrule', title: 'V1 오버롤 룰 (예전 추천)', desc: '오버롤 높은 팀이 역배 & 차 2점↑ → 역배 승 · 높은 팀이 정배 & 1.60~1.99 → 정배 승. 시작 약 4시간 반 전 (2026-12-23 경기~)' },
     { id: 'ovflow', title: '오버롤 × 배당 흐름', desc: '흐름 = 처음 받은 피나클 대비 승패 확률 변화. 세트 상품 배당은 곡선 추정(0.95/p)' },
     { id: 'ov', title: '오버롤로 베팅', desc: '시작 약 4시간 반 전 팀 오버롤(결장 반영)과 그때 피나클 배당 (2026-12-23 경기~)' },
@@ -71,6 +72,7 @@ function groupOf(sport: Sport, key: string, timing: string): string {
   }
   if (key.startsWith('nba_lead_') || key.startsWith('soc_lead_')) return 'lead'
   if (/^vb_v\d/.test(key)) return 'vbver'
+  if (key.startsWith('vo_')) return 'voover'
   if (['vbo_rule', 'vbo_dog', 'vbo_fav'].includes(key)) return 'vbrule'
   if (key.startsWith('vbo_')) return 'ovflow'
   if (key.startsWith('ovb_')) return 'ov'
