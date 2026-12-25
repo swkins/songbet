@@ -5,6 +5,7 @@ import { soccerSignal, dogPick, type DogPick, o25Pick, favWinPick, reversalPick,
 import { krRule, krStake, useKrTiers, KR_TIER_KO, type KrTier } from '../lib/krRule'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
 import { vbV2, loadVbShift, vbPtsFlip } from '../lib/vbRule'
+import { loadVbPts, type VbPtsLine } from '../lib/odds'
 import { ptsOverProb, ptsPick } from '../lib/volleySets'
 import { volleyPointLine } from '../lib/volleyPredict'
 
@@ -125,12 +126,16 @@ export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { le
 }
 
 // 배구 V2 = 일반승 곡선 + 포인트 언오버, 전 경기 (2026-12-25 사용자 요청). 계산 src/lib/vbRule.ts
-export function VbRuleBox({ league, odds, hName, aName, start }: { league: string; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
+export function VbRuleBox({ gameId, league, odds, hName, aName, start }: { gameId: string; league: string; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
   const [shift, setShift] = useState<number | null>(null)
   useEffect(() => { let off = false; loadVbShift().then(m => { if (!off) setShift(m[league] ?? 0) }).catch(() => {}); return () => { off = true } }, [league])
+  // 실제 기준점 = Bet365 (피나클엔 경기 전체 포인트가 없음)
+  const [real, setReal] = useState<VbPtsLine | null>(null)
+  useEffect(() => { let off = false; setReal(null); loadVbPts([gameId]).then(m => { if (!off) setReal(m[gameId] ?? null) }).catch(() => {}); return () => { off = true } }, [gameId])
   const r = vbV2(odds, start)
   const f = r && shift != null ? vbPtsFlip(league, r.h, r.a, shift) : null
-  const mid = r ? volleyPointLine(Math.min(r.h, r.a)) : 0
+  const mid = real?.line ?? (r ? volleyPointLine(Math.min(r.h, r.a)) : 0)
+  const rk = f && real ? ptsPick(ptsOverProb(f.women, f.dist, shift!, real.line)) : null
   return (
     <div style={box}>
       <Title name="배구 추천 (V2)" sub="일반승 = 홈정배/원정정배 과거 곡선 · 포인트 = 기준점별 과거 오버/언더 확률 (롤링용)" />
@@ -141,15 +146,17 @@ export function VbRuleBox({ league, odds, hName, aName, start }: { league: strin
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}</div>
         {f && <>
-          <div style={{ fontSize: 13, fontWeight: 800, marginTop: 8 }}>포인트 {f.over} 이하 오버 · {f.over + 1} 이상 언더</div>
+          <div style={{ fontSize: 13, fontWeight: 800, marginTop: 8 }}>{rk && real
+            ? <>포인트 {real.line} {rk.side === 'over' ? '오버' : '언더'} {Math.round(rk.p * 100)}% <span style={{ fontSize: 11, fontWeight: 600, color: rk.strong ? 'var(--green)' : 'var(--gold)' }}>{rk.strong ? '강추' : '약추 · 롤링용'}</span> <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-secondary)' }}>Bet365 오버 {real.over.toFixed(2)} / 언더 {real.under.toFixed(2)}</span></>
+            : <>포인트 {f.over} 이하 오버 · {f.over + 1} 이상 언더</>}</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginTop: 4, textAlign: 'center', fontFamily: 'var(--font-num)', fontSize: 11 }}>
-            {Array.from({ length: 7 }, (_, i) => mid - 6 + i * 2).map(l => {
+            {Array.from({ length: 7 }, (_, i) => mid - 3 + i).map(l => {
               const k = ptsPick(ptsOverProb(f.women, f.dist, shift!, l))
               return <div key={l} style={{ border: '1px solid var(--border)', borderRadius: 4, padding: '3px 0', color: k.strong ? 'var(--green)' : 'var(--gold)' }}>
-                <div style={{ color: 'var(--text-secondary)' }}>{l}</div><b>{k.side === 'over' ? '오버' : '언더'} {Math.round(k.p * 100)}%</b></div>
+                <div style={{ color: l === real?.line ? 'var(--gold)' : 'var(--text-secondary)', fontWeight: l === real?.line ? 800 : 400 }}>{l}</div><b>{k.side === 'over' ? '오버' : '언더'} {Math.round(k.p * 100)}%</b></div>
             })}
           </div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>초록 = 배당 1.85 본전(54%) 이상 · 금색 = 롤링용. 정확한 기준점은 베팅슬립에서</div>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>초록 = 배당 1.85 본전(54%) 이상 · 금색 = 롤링용. {real ? '가운데 = Bet365 지금 기준점' : '가운데 = 추정 기준점 (Bet365에 아직 없음)'}, 사이트 기준점은 베팅슬립에서</div>
         </>}
       </>}
     </div>

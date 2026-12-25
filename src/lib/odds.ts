@@ -131,6 +131,16 @@ export async function loadPinLines(gameIds: string[], market?: 'spread' | 'total
   }
   return out
 }
+/** V리그 경기 전체 포인트 기준점 — Bet365(365Scores), 피나클엔 없음 (2026-12-25 사용자 요청). 경기마다 지금 값, 시작 뒤 기록은 없음 */
+export interface VbPtsLine { line: number; over: number; under: number; at: string }
+export async function loadVbPts(gameIds: string[]): Promise<Record<string, VbPtsLine>> {
+  const out: Record<string, VbPtsLine> = {}
+  if (!gameIds.length) return out
+  const { data, error } = await supabase.from('odds_lines').select('game_id,line,home_odds,away_odds,fetched_at').eq('source', '365-bet365').eq('market', 'pts_total').in('game_id', gameIds).order('fetched_at', { ascending: false }).limit(1000)
+  if (error) throw new Error(error.message)
+  for (const r of data ?? []) out[r.game_id] ??= { line: Number(r.line), over: Number(r.home_odds), under: Number(r.away_odds), at: r.fetched_at }
+  return out
+}
 export const lastLine = (list: OddsLine[] | undefined, market: 'spread' | 'total') => [...(list ?? [])].reverse().find(l => l.market === market) ?? null
 
 // 정규분포 누적 근사 (DB 트리거 phi_approx와 같은 식)

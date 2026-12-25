@@ -1,6 +1,7 @@
 // 365Scores 배구·KBL 일정·결과·배당 (2026-11-22 사용자 요청 — BetExplorer보다 365Scores를 먼저; 2026-11-28 KBL 추가 — 배당만, 일정은 KBL 공식 그대로; KBL은 핸디·언오버 기준점도 odds_lines에)
 //  - V리그 남·여: 일정·결과는 KOVO 그대로(경기 id·선수 기록·예측이 이어지게), 배당만 365Scores(Bet365 승패, 오픈 포함) → KOVO 경기에 시작 시각(±40분)으로 맞춤.
 //    collect-odds(BetExplorer)는 최근 3시간 안에 365Scores가 남은 경기 배당을 다 받았으면 건너뛴다 (백업).
+//  - 2026-12-25 사용자 요청: V리그는 **경기 전체 포인트 기준점만** (피나클에 없어서) — odds_lines market 'pts_total'(home_odds = 오버, away_odds = 언더), 승패·세트 핸디는 피나클만이라 저장 안 함. 과거 경기는 안 줌.
 //  - (해외 배구 일정·결과·배당은 2026-11-22 사용자 요청으로 뺐다 — own: true 리그는 일정·결과도 365Scores → game_schedules id '365-경기id')
 // 출처: webws.365scores.com/web/games/current/?competitions=<id> (그 리그 앞뒤 경기 약 15~20개, userCountryId=1이어야 배당이 붙음 — 한국·미국은 배당 없음).
 //   공식 공개 API가 아니라 앱이 쓰는 주소 — 막히면 odds_fetch_log status blocked/error. 리그 사이 1~2.5초 쉼.
@@ -111,7 +112,7 @@ Deno.serve(async (req) => {
     }
     // 배당: 같은 출처 마지막 값과 다를 때만
     let changed = 0
-    for (const o of odds) {
+    for (const o of L.sport === 'volleyball' && !L.own ? [] : odds) {   // V리그 승패는 피나클만
       const { data: prev } = await db.from('odds_snapshots').select('home_odds, away_odds').eq('game_id', o.id).eq('source', SRC).order('fetched_at', { ascending: false }).limit(1)
       const p = prev?.[0]
       if (p && Number(p.home_odds) === o.h && Number(p.away_odds) === o.a) continue
@@ -122,7 +123,7 @@ Deno.serve(async (req) => {
     //  기준점 = 양쪽 배당이 가장 비슷한 라인 (NBA와 같은 규칙, 같으면 .5 라인). Spread 'Home' 옵션 lead = 홈 기준 핸디(+1.5 = 홈 플핸) → odds_lines.line 그대로.
     //  Total: home_odds = 오버, away_odds = 언더. open_line = 우리가 처음 받은 기준점 (365는 라인별 첫 배당만 줌 — 진짜 오픈 라인은 없음). 바뀐 때만 한 줄.
     let lineChanged = 0, lineGames = 0
-    if (L.league === 'KBL' && linked.size) {
+    if (!L.own && linked.size) {
       try {
         await sleep(800 + Math.random() * 1200)
         const r = await fetch(`https://webws.365scores.com/web/bets/lines/?appTypeId=5&langId=1&timezoneName=Asia/Seoul&userCountryId=1&games=${[...linked.keys()].join(',')}`, { headers: UA })
@@ -134,13 +135,15 @@ Deno.serve(async (req) => {
               return { line: Number(h.lead), h: h.rate.decimal, a: a.rate.decimal, oh: h.originalRate?.decimal ?? null, oa: a.originalRate?.decimal ?? null } }
             const ov = o('Over'), un = o('Under'), v = Number(l.internalOptionValue)
             if (!ov?.rate?.decimal || !un?.rate?.decimal || !Number.isFinite(v)) return null
-            return { line: v, h: ov.rate.decimal, a: un.rate.decimal, oh: ov.originalRate?.decimal ?? null, oa: un.originalRate?.decimal ?? null }
-          }).filter(Boolean) as { line: number; h: number; a: number; oh: number | null; oa: number | null }[]
+            return { line: v, h: ov.rate.decimal, a: un.rate.decimal, oh: ov.originalRate?.decimal ?? null, oa: un.originalRate?.decimal ?? null, id: Number(l.lineId) }
+          }).filter(Boolean) as { line: number; h: number; a: number; oh: number | null; oa: number | null; id?: number }[]
+          // 배구 포인트(128): 기준점이 움직이면 예전 라인도 같은 1.83/1.83으로 남는다 → lineId가 가장 큰(나중에 만든) 라인이 지금 기준점
+          if (type === 128) return cands.sort((x, y) => (y.id ?? 0) - (x.id ?? 0))[0] ?? null
           return cands.sort((x, y) => Math.abs(x.h - x.a) - Math.abs(y.h - y.a) || (Math.abs(y.line % 1) - Math.abs(x.line % 1)))[0] ?? null
         }
         for (const [gid, ours] of linked) {
           let any = false
-          for (const [type, market] of [[35, 'spread'], [34, 'total']] as const) {
+          for (const [type, market] of (L.sport === 'volleyball' ? [[128, 'pts_total']] : [[35, 'spread'], [34, 'total']]) as [number, string][]) {
             const m = pick(gid, type); if (!m) continue
             any = true
             const { data: prev } = await db.from('odds_lines').select('line, home_odds, away_odds, open_line').eq('game_id', ours.id).eq('market', market).eq('source', SRC).order('fetched_at', { ascending: false }).limit(1)
@@ -154,7 +157,7 @@ Deno.serve(async (req) => {
         }
       } catch (e) { results[`${L.league} lines`] = String(e).slice(0, 120) }
     }
-    await log('ok', { games: games.length, odds: odds.length, changed, ...(L.own ? {} : { matched, linked: linked.size }), ...(L.league === 'KBL' ? { lineGames, lineChanged } : {}) })
+    await log('ok', { games: games.length, odds: odds.length, changed, ...(L.own ? {} : { matched, linked: linked.size }), ...(L.own ? {} : { lineGames, lineChanged }) })
   }
   return new Response(JSON.stringify(results), { headers: { 'Content-Type': 'application/json' } })
 })
