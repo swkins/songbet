@@ -8,7 +8,7 @@ import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, loadPinLines, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
 import { loadVbOv, vbOvRule, type VbOv } from '../lib/vbRule'
 import { nbaFlow, nbaV4, nbaFatigue, ouFlow, volleyFlow, VB_FLOW_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
-import { krRule, krStake, useKrTiers, KR_TIER_KO, krAt, type KrRule } from '../lib/krRule'
+import { krRule, krStake, useKrTiers, KR_TIER_KO, krAt, krBestValue, type KrRule } from '../lib/krRule'
 import B2bTag from './B2bTag'
 import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, recOdds, ptsShift, ptsOverProb, ptsPick, ptsBounds, PTS_ASSUME } from '../lib/volleySets'
@@ -816,7 +816,15 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
   const stakeKey = pickKey(pick, game.sport, favSide)
   // KBL·WKBL: 고른 핸디 기준점 = 사이트 기준점으로 보고 그 구간 룰·티어 금액 (피나클과 달라도), 승은 피나클 지금 기준점 (2026-12-25 사용자 요청)
   const krTiers = useKrTiers()
-  const krNow = !kr?.tier ? null : pick?.kind === 'hcap' ? krAt(kr.league, pick.line, favSide, krTiers) : pick?.kind === 'win' ? kr : null
+  // 핸디 버튼 옆에 적은 사이트 배당 `${side}|${line}` → 글자 (2026-12-25 사용자 요청 — 가장 가치 있는 핸디 찾기)
+  const [cmp, setCmp] = useState<Record<string, string>>({})
+  const cmpList = Object.entries(cmp).flatMap(([k, v]) => {
+    const o = v.length >= 3 ? parseOdds(v) : 0, [sd, l] = k.split('|') as ['home' | 'away', string]
+    return o > 1 ? [{ side: sd, line: sd === favSide ? -Number(l) : Number(l), odds: o }] : []
+  })
+  const cmpRes = kr && cmpList.length ? krBestValue(kr, cmpList) : null
+  // 배당을 두 개 이상 비교 중이면 고른 숫자가 사이트 기준점이 아닐 수 있어서 피나클 지금 기준점의 티어로
+  const krNow = !kr?.tier ? null : pick?.kind === 'hcap' && cmpList.length >= 2 ? kr : pick?.kind === 'hcap' ? krAt(kr.league, pick.line, favSide, krTiers) : pick?.kind === 'win' ? kr : null
   const krHit = !!krNow?.tier && (pick?.kind === 'win' || pick?.kind === 'hcap') && krNow.side === pick.side && krNow.win === (pick.kind === 'win')
   const krAmt = krHit ? krStake(krNow!) : krNow ? 5000 : null   // 룰과 다른 쪽을 고르면 5,000
   useEffect(() => { setAmount(!site ? '' : site.currency === 'usd' ? String(site.default_stake > 0 ? site.default_stake : 5) : String(krAmt ?? stakeOf(stakeMap, game.sport, stakeKey))); amtFresh.current = true }, [siteId, stakeKey, stakeMap]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -879,11 +887,23 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
       <span style={{ fontSize: 11, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {shortOf(side)} <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>{sideKo(side)}{soccer || volley ? '' : ` · ${sign === '-' ? '마핸' : '플핸'}`}</span>
       </span>
-      {hLines.map(l => (
-        <button key={l} type="button" style={{ ...chip(isH(side, l)), padding: '6px 0', fontFamily: 'var(--font-num)', textAlign: 'center' }} onClick={() => choose({ kind: 'hcap', side, line: l })}>
-          {soccer || volley ? (l > 0 ? `+${l} 플핸` : `${l} 마핸`) : `${sign}${l}`}
-        </button>
-      ))}
+      {hLines.map(l => {
+        const btn = (
+          <button key={l} type="button" style={{ ...chip(isH(side, l)), flex: 1, minWidth: 0, padding: '6px 0', fontFamily: 'var(--font-num)', textAlign: 'center' }}
+            onClick={() => { choose({ kind: 'hcap', side, line: l }); const o = cmp[`${side}|${l}`]; if (o && parseOdds(o) > 1) setOddsRaw(o) }}>
+            {soccer || volley ? (l > 0 ? `+${l} 플핸` : `${l} 마핸`) : `${sign}${l}`}
+          </button>)
+        if (!kr?.hcOdds) return btn
+        // KBL·WKBL: 사이트 배당 칸 + 피나클 기준 가치
+        const k = `${side}|${l}`, val = cmpRes?.vals.find(x => x.side === side && Math.abs(x.line) === l), top = val != null && val === cmpRes!.best
+        return <div key={l} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          {btn}
+          <input value={cmp[k] ?? ''} inputMode="decimal" placeholder="배당" aria-label={`${sideKo(side)} ${sign}${l} 배당`}
+            onChange={e => { const c = e.target.value.replace(/[^0-9.]/g, ''); setCmp(m => ({ ...m, [k]: /^\d{3}$/.test(c) ? (Number(c) / 100).toFixed(2) : c })) }}
+            style={{ width: 46, padding: '5px 4px', fontSize: 11, fontFamily: 'var(--font-num)', textAlign: 'center', borderRadius: 'var(--radius-sm)', background: 'var(--bg)', color: 'var(--text-primary)', border: `1px solid ${top ? 'var(--green)' : 'var(--border)'}` }} />
+          <span style={{ width: 34, fontSize: 10, fontFamily: 'var(--font-num)', fontWeight: top ? 800 : 400, color: top ? 'var(--green)' : 'var(--text-muted)' }}>{val ? `${val.value.toFixed(1)}` : ''}</span>
+        </div>
+      })}
     </div>
   )
   const isSets = (ou: 'over' | 'under') => pick?.kind === 'sets' && pick.ou === ou
@@ -916,6 +936,17 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
         {hCol('home', favSide === 'home' ? '-' : '+')}
         {hCol('away', favSide === 'away' ? '-' : '+')}
       </div>
+      {cmpRes && cmpList.length >= 2 && (() => {
+        const t = (v: { side: 'home' | 'away'; line: number; odds: number }) => `${shortOf(v.side)} ${v.line > 0 ? '+' : ''}${v.line} (${v.odds.toFixed(2)})`
+        const { best, pick: go, why } = cmpRes
+        return <div style={{ marginTop: 6, padding: '6px 8px', border: '1px solid var(--gold-border)', borderRadius: 'var(--radius-sm)', fontSize: 11, lineHeight: 1.6 }}>
+          <div>배당 가치 1위 <b style={{ color: 'var(--green)' }}>{t(best)} · {best.value.toFixed(1)}%</b> <span style={{ color: 'var(--text-muted)' }}>적중 {vbPct(best.prob)} · 100% = 본전</span></div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ flex: 1 }}>추천 <b style={{ color: 'var(--gold)' }}>{t(go)}</b> <span style={{ color: 'var(--text-secondary)' }}>{why}</span></span>
+            <button type="button" style={{ ...chip(false), padding: '4px 8px' }} onClick={() => { choose({ kind: 'hcap', side: go.side, line: Math.abs(go.line) }); setOddsRaw(go.odds.toFixed(2)) }}>고르기</button>
+          </div>
+        </div>
+      })()}
       {kr?.tier && krNow?.tier && (() => {
         const txt = (r: { side: 'home' | 'away'; win: boolean; betLine: number | null }) => `${shortOf(r.side)} ${r.win ? '승' : `${r.betLine! > 0 ? '+' : ''}${r.betLine}`}`
         const moved = pick?.kind === 'hcap' && krNow.bucket !== kr.bucket

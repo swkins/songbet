@@ -44,6 +44,7 @@ export interface KrRule {
   tier: KrTier | null; row: KrTierRow | null
   side: 'home' | 'away'; win: boolean; betLine: number | null
   bucket: number; fav: 'home' | 'away'; lineNow: number; favMl: number | null
+  hcOdds: [number, number] | null   // 피나클 지금 핸디 배당 [홈, 원정]
   stars: 1 | 2; verdict: string; why: string
 }
 
@@ -87,8 +88,45 @@ export function krRule(league: 'KBL' | 'WKBL', lines: OddsLine[] | undefined, od
   const past = row ? `적중 ${pct(row.base_w + row.new_w, row.base_n + row.new_n)}% (과거 ${row.base_n}경기 + 이번 시즌 ${row.new_n}경기, 본전 ${row.be}%)` : p.past
   const betLine = p.win ? null : p.side === fav ? -bucket : bucket
   return {
-    league, side: p.side, win: p.win, betLine, bucket, fav, lineNow: line, favMl, stars: p.strong ? 2 : 1, tier: row?.tier ?? null, row,
+    league, side: p.side, win: p.win, betLine, bucket, fav, lineNow: line, favMl, hcOdds: Number(sp.home_odds) > 1 && Number(sp.away_odds) > 1 ? [Number(sp.home_odds), Number(sp.away_odds)] : null, stars: p.strong ? 2 : 1, tier: row?.tier ?? null, row,
     verdict: p.win ? (p.side === fav ? '정배 승' : '생역배') : p.side === fav ? '정배 마핸' : '역배 플핸',
     why: `${fav === 'home' ? '홈' : '원정'} 정배 ${bucket} 칸${bucket !== abs ? ` (지금 ${abs})` : ''} · ${past}`,
   }
+}
+
+// ── 배당 가치 비교 (2026-12-25 사용자 요청 — 슬립 핸디 버튼 옆에 사이트 배당을 적으면 가장 가치 있는 것) ──
+//  가치 = 피나클 지금 핸디 배당(마진 뺀 확률)으로 본 적중 확률 × 사이트 배당. 100% = 본전.
+//  기준점이 다르면 점수차 정규분포로 옮긴다 — σ는 과거 실제 점수차(추정 기준점 대비) KBL 12.2 · WKBL 11.0
+const KR_SD = { KBL: 12, WKBL: 11 }
+/** 룰의 반대쪽 가치가 이만큼(%p) 이상 높으면 배당 쪽으로 — 티어가 높을수록 안 뒤집음 (과거 적중률을 경기 수만큼 깎은 추정, 검증 전) */
+export const KR_FLIP: Record<KrTier, number> = { S: 10, A: 8, B: 5, C: 2, X: 2 }
+const cdf = (x: number) => {   // 표준정규 누적 (Abramowitz-Stegun 26.2.17)
+  const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989422804 * Math.exp(-x * x / 2)
+  const q = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
+  return x >= 0 ? 1 - q : q
+}
+/** 홈 핸디 homeLine(.5)이 적중할 확률 */
+export function krHomeCover(r: KrRule, homeLine: number): number | null {
+  if (!r.hcOdds) return null
+  const [h, a] = r.hcOdds, q = (1 / h) / (1 / h + 1 / a), sd = KR_SD[r.league], L = r.lineNow, half = Number.isInteger(L) ? 0.5 : 0
+  // 기준점 L에서 (적특 뺀) 홈 적중이 q가 되는 평균 점수차 찾기
+  const at = (mu: number) => { const w = 1 - cdf((-L + half - mu) / sd), l = cdf((-L - half - mu) / sd); return w / (w + l) }
+  let lo = -60, hi = 60
+  for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (at(m) < q) lo = m; else hi = m }
+  return 1 - cdf((-homeLine - (lo + hi) / 2) / sd)
+}
+export interface KrVal { side: 'home' | 'away'; line: number; odds: number; prob: number; value: number }   // line = 그 팀 기준 (마핸 −)
+/** 적은 배당들 → 가치 순, 룰·티어까지 본 결론 */
+export function krBestValue(r: KrRule, entries: { side: 'home' | 'away'; line: number; odds: number }[]): { vals: KrVal[]; best: KrVal; pick: KrVal; why: string } | null {
+  const vals = entries.map(e => { const c = krHomeCover(r, e.side === 'home' ? e.line : -e.line); const prob = c == null ? 0 : e.side === 'home' ? c : 1 - c; return { ...e, prob, value: prob * e.odds * 100 } })
+    .filter(v => v.prob > 0).sort((a, b) => b.value - a.value)
+  if (!vals.length) return null
+  const best = vals[0]
+  if (r.win || !r.tier) return { vals, best, pick: best, why: r.win ? '룰의 픽은 핸디가 아니라 승이라, 핸디끼리만 비교' : '' }
+  const mine = vals.find(v => v.side === r.side)
+  if (!mine) return { vals, best, pick: best, why: '룰 쪽 배당을 적으면 룰까지 같이 비교' }
+  if (mine === best) return { vals, best, pick: best, why: '룰과 배당이 같은 쪽' }
+  const gap = best.value - mine.value, need = KR_FLIP[r.tier]
+  return gap >= need ? { vals, best, pick: best, why: `배당 쪽이 ${gap.toFixed(1)}%p 좋아 룰을 뒤집음 (${KR_TIER_KO[r.tier]} 기준 ${need}%p)` }
+    : { vals, best, pick: mine, why: `배당은 반대쪽이 ${gap.toFixed(1)}%p 좋지만 ${KR_TIER_KO[r.tier]} 기준 ${need}%p 미만 → 룰대로` }
 }
