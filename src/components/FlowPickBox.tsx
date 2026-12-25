@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { nbaFlow, nbaV4, type NbaFatPair, wkblRule, kblFlow, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
+import { nbaFlow, nbaV4, type NbaFatPair, volleyFlow, halfLine, ouFlow, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, dogPick, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
+import { krRule } from '../lib/krRule'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
 import { loadVbOv, vbOvRule, VB_OV_GAP, VB_FAV_MIN, type VbOv } from '../lib/vbRule'
 
@@ -94,38 +95,24 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
   )
 }
 
-// KBL = 처음 대비 2%p 이상 크게 움직인 경기만 (2026-12-22 사용자 요청)
-export function KblFlowBox({ lines, odds, hName, aName, start, ou }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean }) {
-  const r = kblFlow(lines, odds, start)
-  const sub = 'KBL · 처음 받은 배당 대비 승패 확률 2%p 이상 움직인 경기만 그쪽 핸디'
-  if (!r) return <div style={box}><Title sub={sub} /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div>{ou && <OuFlowLine lines={lines} start={start} />}</div>
+// KBL·WKBL 고정 룰 (2026-12-25 사용자 요청): 기준점 × 홈정배/원정정배마다 한 가지, 패스 없음, 배당 흐름은 참고만. 계산 src/lib/krRule.ts
+export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { league: 'KBL' | 'WKBL'; lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean }) {
+  const r = krRule(league, lines, odds, start)
+  const sub = league === 'KBL'
+    ? '2.5까지 원정 · 3.5~4.5 홈 핸디 · 5.5부터 플핸 (5.5 원정 정배는 원정 승)'
+    : '2.5까지 홈 승 · 3.5~4.5 홈 핸디 · 5.5 홈 · 6.5부터 정배 승 (1.30 미만이면 플핸)'
   return (
     <div style={box}>
-      <Title sub={`피나클 · ${sub}`} />
-      <div style={{ fontSize: 16, fontWeight: 800, color: r.side ? undefined : 'var(--text-muted)' }}>
-        {r.side ? <>{r.side === 'home' ? hName : aName} {fmtLine(r.betLine!)} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span></> : r.verdict}
-      </div>
-      <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · 기준점 홈 {fmtLine(r.lineStart!)} → {fmtLine(r.lineNow!)}</div>
-      {ou && <OuFlowLine lines={lines} start={start} />}
-    </div>
-  )
-}
-
-// WKBL 고정 룰 (2026-12-20 사용자 요청): 역배 +2.5 이상 → 역배 플핸, +2 이하 → 생역배 (흐름 안 봄)
-export function WkblRuleBox({ lines, odds, hName, aName, start, ou }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean }) {
-  const r = wkblRule(lines, odds, start)
-  const sub = 'WKBL 룰 · 역배 핸디 +2.5 이상 → 역배 플핸 · +2 이하 → 생역배 (흐름 안 봄)'
-  if (!r) return <div style={box}><Title sub={sub} /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div>{ou && <OuFlowLine lines={lines} start={start} />}</div>
-  const nm = r.side === 'home' ? hName : aName
-  return (
-    <div style={box}>
-      <Title sub={`피나클 · ${sub}`} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 16, fontWeight: 800 }}>
-          {nm} {r.win ? '승' : fmtLine(r.betLine!)} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span>
-        </span>
-      </div>
-      <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}{r.lineNow != null ? ` · 지금 기준점 홈 ${fmtLine(r.lineNow)}` : ''}</div>
+      <Title name={`${league} 룰 추천`} sub={`피나클 지금 기준점 · ${sub}`} />
+      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 핸디 기준점이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div> : <>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <StarTag s={r.stars} />
+          <span style={{ fontSize: 16, fontWeight: 800 }}>
+            {r.side === 'home' ? hName : aName} {r.win ? '승' : fmtLine(r.betLine!)} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span>
+          </span>
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · 지금 기준점 홈 {fmtLine(r.lineNow)}</div>
+      </>}
       {ou && <OuFlowLine lines={lines} start={start} />}
     </div>
   )

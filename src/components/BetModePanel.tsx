@@ -7,7 +7,8 @@ import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, loadPinLines, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
 import { loadVbOv, vbOvRule, type VbOv } from '../lib/vbRule'
-import { nbaFlow, nbaV4, nbaFatigue, ouFlow, volleyFlow, wkblRule, kblFlow, VB_FLOW_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
+import { nbaFlow, nbaV4, nbaFatigue, ouFlow, volleyFlow, VB_FLOW_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
+import { krRule } from '../lib/krRule'
 import B2bTag from './B2bTag'
 import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, recOdds, ptsShift, ptsOverProb, ptsPick, ptsBounds, PTS_ASSUME } from '../lib/volleySets'
@@ -154,12 +155,11 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
       return r?.ok ? r : null
     })()
     const bFlow = !live && g.sport === 'basketball' && FLOW_BASKET.includes(g.league)
-    // WKBL = 고정 룰 (2026-12-20 사용자 요청 — 역배 +2.5 이상 플핸, +2 이하 생역배), 그 밖 = 핸디 배당 흐름
+    // KBL·WKBL = 고정 룰 (2026-12-25 사용자 요청 — 기준점 × 홈정배/원정정배, 패스 없음, 흐름 안 봄), NBA = v4
     const pinOdds = (oddsRaw[g.id] ?? []).filter(x => x.source === 'pinnacle')
-    const kb = bFlow && g.league === 'KBL' ? kblFlow(bLines[g.id], pinOdds, g.start) : null   // KBL = 2%p 이상 움직인 경기만 (2026-12-22 사용자 요청)
-    const wk = bFlow && g.league === 'WKBL' ? wkblRule(bLines[g.id], pinOdds, g.start) : null
+    const kr = bFlow && (g.league === 'KBL' || g.league === 'WKBL') ? krRule(g.league, bLines[g.id], pinOdds, g.start) : null
     const bHcap: { side: 'home' | 'away'; betLine: number | null; stars: number; verdict: string; why: string; win?: boolean; wait?: boolean; ovGap?: number } | null =
-      wk ?? (kb?.side ? { ...kb, side: kb.side } : null) ?? (bFlow && g.league !== 'WKBL' && g.league !== 'KBL'
+      kr ?? (bFlow && g.league !== 'WKBL' && g.league !== 'KBL'
         ? (g.league === 'NBA' ? nbaV4(nbaFlow(bLines[g.id], pinOdds, g.start), nbaFatigue(nbaRec, g.id), nbaOv[g.id]) : nbaFlow(bLines[g.id], pinOdds, g.start))  // NBA = v4 (구간 룰 + 박빙 일반승)
         : null)
     const bOu = bFlow && OU_FLOW_LEAGUES.includes(g.league) ? ouFlow(bLines[g.id], g.start) : null
@@ -381,7 +381,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                           <span>{live ? '● 경기중' : d.format('HH:mm')}{!league && <span style={{ fontWeight: 600, fontFamily: 'var(--font-body)', marginLeft: 6 }}>{leagueLabel(g.league)}</span>}</span>
                           {rec && <span title={dogTip(rec, koName(rec.side === 'home' ? g.home.name : g.away.name))} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>역배 +{rec.line}{rec.min ? ` · ${rec.min.min.toFixed(2)}↑` : ''}</span>}
                           {favW && <span title={`롤링 정배 승 · ${favW.why} · 사이트 배당 ${fwSiteMin(favW.favNow).toFixed(2)} 이상이면 감`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--cyan, #38bdf8)', color: 'var(--cyan, #38bdf8)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>정배 승 {'★'.repeat(favW.stars)} · {fwSiteMin(favW.favNow).toFixed(2)}↑</span>}
-                          {bHcap && <span title={`핸디 배당 흐름 · ${bHcap.verdict} · ${bHcap.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>{bHcap.wait ? '박빙 · 오버롤 대기' : <>추천 {koName(bHcap.side === 'home' ? g.home.name : g.away.name)}{bHcap.win ? ' 승' : bHcap.betLine != null ? ` ${bHcap.betLine > 0 ? '+' : ''}${bHcap.betLine}` : ''} {'★'.repeat(bHcap.stars)}{bHcap.ovGap != null ? ` · 차 ${bHcap.ovGap}` : ''}</>}</span>}
+                          {bHcap && <span title={`${g.league === 'NBA' ? '핸디 배당 흐름' : `${g.league} 룰`} · ${bHcap.verdict} · ${bHcap.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>{bHcap.wait ? '박빙 · 오버롤 대기' : <>추천 {koName(bHcap.side === 'home' ? g.home.name : g.away.name)}{bHcap.win ? ' 승' : bHcap.betLine != null ? ` ${bHcap.betLine > 0 ? '+' : ''}${bHcap.betLine}` : ''} {'★'.repeat(bHcap.stars)}{bHcap.ovGap != null ? ` · 차 ${bHcap.ovGap}` : ''}</>}</span>}
                           {bOu && <span title={`언오버 흐름 따라가기 · ${bOu.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>{bOu.side === 'over' ? '오버' : '언더'} {bOu.betLine} {'★'.repeat(bOu.stars)}</span>}
                           {vb && <span title={`배구 오버롤 · ${vb.verdict} · ${vb.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {koName(vb.side === 'home' ? g.home.name : g.away.name)} 승</span>}
                           {vFlow && <span title={`배구 배당 흐름 · ${vFlow.verdict} · ${vFlow.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {koName(vFlow.side === 'home' ? g.home.name : g.away.name)} {vFlow.option.replace(' 세트 핸디', '')} {'★'.repeat(vFlow.stars)}</span>}

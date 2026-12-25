@@ -81,7 +81,7 @@ function groupOf(sport: Sport, key: string, timing: string): string {
   if (sport === 'volleyball' && key.startsWith('vb_')) return 'vb'
   if (sport === 'basketball') {
     if (/^nba_v\d$/.test(key) || key.startsWith('nba_cl_')) return 'nbaver'
-    if (key.startsWith('flow_pick') || key === 'wkbl_rule' || key === 'nba_steam_minus' || key === 'nba_weak_b2b') return 'pick'
+    if (key.startsWith('flow_pick') || key === 'wkbl_rule' || key.startsWith('kr_rule') || key === 'nba_steam_minus' || key === 'nba_weak_b2b') return 'pick'
     if (key === 'ov_tier') return 'tier'
     if (OLD.includes(timing)) return key.startsWith('kbl_') ? 'kbl' : 'nba'
   }

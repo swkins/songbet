@@ -516,58 +516,6 @@ export function ouFlow(lines: OddsLine[] | undefined, startAt?: string): OuFlow 
   return { side, stars, betLine, now: last.line, start: first.line, move, dSame, dt, changes, overOdds: last.home_odds ?? null, underOdds: last.away_odds ?? null, why }
 }
 
-// WKBL 고정 룰 (2026-12-20 사용자 요청 — 흐름 추천 16경기 −42%, 올 플핸 +20% / 2.5부터 플핸, 그 아래는 생역배):
-//  피나클 지금 핸디 기준점(시작 전 마지막)으로 역배를 정하고, 역배 +2.5 이상 → 역배 플핸(정수면 .5 붙임), +2 이하 → 역배 승.
-//  기준점이 없으면 승패 배당 높은 쪽 승. 흐름은 보지 않는다.
-export const WKBL_PLUS_FROM = 2.5
-export interface WkblRule {
-  side: 'home' | 'away'; win: boolean; betLine: number | null; lineNow: number | null
-  dogMl: number | null; stars: Stars; verdict: string; why: string
-}
-export function wkblRule(lines: OddsLine[] | undefined, odds?: OddsSnap[], startAt?: string): WkblRule | null {
-  const cut = startAt ? Date.parse(startAt) : Infinity
-  const sp = (lines ?? []).filter(l => l.market === 'spread' && Date.parse(l.fetched_at) < cut)
-  const ml = (odds ?? []).filter(o => Date.parse(o.fetched_at) < cut && o.home_odds && o.away_odds)
-  const last = sp[sp.length - 1], m = ml[ml.length - 1]
-  if (!last && !m) return null
-  let side: 'home' | 'away'
-  let dogLine: number | null = null
-  if (last && last.line !== 0) { side = last.line > 0 ? 'home' : 'away'; dogLine = Math.abs(last.line) }
-  else if (m) { side = m.home_odds! >= m.away_odds! ? 'home' : 'away'; dogLine = last ? 0 : null }
-  else return null
-  const dogMl = m ? Number(side === 'home' ? m.home_odds : m.away_odds) : null
-  const plus = dogLine != null && dogLine >= WKBL_PLUS_FROM
-  const betLine = plus ? halfLine(dogLine!) : null
-  const why = dogLine == null
-    ? '핸디 기준점 없음 → 승패 배당 높은 쪽 승'
-    : plus ? `역배 핸디 +${dogLine} (2.5 이상) → 역배 플핸${betLine !== dogLine ? ` (정수라 +${betLine})` : ''}`
-      : `역배 핸디 +${dogLine} (2 이하) → 생역배${dogMl ? ` @${dogMl.toFixed(2)}` : ''}`
-  return { side, win: !plus, betLine, lineNow: last ? last.line : null, dogMl, stars: 1, verdict: plus ? '역배 플핸 (WKBL 룰)' : '생역배 (WKBL 룰)', why }
-}
-
-// KBL = 크게 움직인 경기만 (2026-12-22 사용자 요청 — 작은 움직임은 추천 없음): 처음 받은 피나클 대비 지금 승패 확률(마진 뺀 값)이 2%p 이상 오른 쪽의 핸디
-//  승패 배당 기록이 없으면 핸디 기준점 이동 × 3%p. 모의베팅 fl_follow2와 같은 기준 — 5시간 전 KBL 2%p↑ 11/18 +17% · 0.5~2%p 1/5 (12/3~21, 표본 작음)
-export const KBL_FLOW_MIN = 2
-export interface KblFlow { side: 'home' | 'away' | null; betLine: number | null; lineStart: number | null; lineNow: number | null; pp: number; stars: Stars; verdict: string; why: string }
-export function kblFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startAt?: string): KblFlow | null {
-  const cut = startAt ? Date.parse(startAt) : Infinity
-  const byT = <T extends { fetched_at: string }>(a: T[]) => a.filter(x => Date.parse(x.fetched_at) < cut).sort((x, y) => Date.parse(x.fetched_at) - Date.parse(y.fetched_at))
-  const sp = byT((lines ?? []).filter(l => l.market === 'spread' && l.source === 'pinnacle'))
-  const ml = byT((odds ?? []).filter(o => o.source === 'pinnacle' && Number(o.home_odds) > 1 && Number(o.away_odds) > 1))
-  const s0 = sp[0], s1 = sp[sp.length - 1]
-  if (!s1) return null
-  const nv = (h: number, a: number) => (1 / h) / (1 / h + 1 / a) * 100
-  const l0 = Number(s0.line), l1 = Number(s1.line)
-  const d = ml.length
-    ? nv(Number(ml[ml.length - 1].home_odds), Number(ml[ml.length - 1].away_odds)) - nv(Number(ml[0].home_odds), Number(ml[0].away_odds))
-    : (l0 - l1) * 3
-  const pp = Math.round(d * 10) / 10, big = Math.abs(d) >= KBL_FLOW_MIN
-  const side = big ? (d > 0 ? 'home' as const : 'away' as const) : null
-  return { side, betLine: side ? halfLine(side === 'home' ? l1 : -l1) : null, lineStart: l0, lineNow: l1, pp, stars: 2,
-    verdict: side ? '크게 움직인 쪽' : '추천 없음 (움직임 작음)',
-    why: `${ml.length ? '승패 확률' : '기준점 환산'} 홈 ${pp > 0 ? '+' : ''}${pp}%p (처음 → 지금) · ${KBL_FLOW_MIN}%p 이상일 때만 추천` }
-}
-
 // 배구 흐름 추천은 끔 (2026-12-22 사용자 요청 — 5시간 전 따라가기 10/23 −18%, 근거 없음). 흐름 모의베팅(fl_*)은 계속. 다시 켜려면 true
 export const VB_FLOW_REC = false
 

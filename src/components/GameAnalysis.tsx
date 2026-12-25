@@ -4,7 +4,7 @@ import PlayerOverall from './PlayerOverall'
 import PinFairBox from './PinFairBox'
 import { VB_FLOW_REC, OU_FLOW_LEAGUES, nbaFatigue, type NbaFatPair } from '../lib/flowPick'
 import { FW_REC, O25_REC, REV_REC, OUF_REC } from '../lib/flowSignal'
-import { NbaFlowBox, KblFlowBox, WkblRuleBox, SoccerFavBox, SoccerOverBox, SoccerPlusBox, SoccerRevOuBox, VolleyFlowBox, VbOvBox } from './FlowPickBox'
+import { NbaFlowBox, KrRuleBox, SoccerFavBox, SoccerOverBox, SoccerPlusBox, SoccerRevOuBox, VolleyFlowBox, VbOvBox } from './FlowPickBox'
 import OddsHistory, { LineHistory } from './OddsHistory'
 import OverallAnalysisView, { type OverallAnalysis } from './OverallAnalysisView'
 import { gameState, koName, loadNbaRecent, loadNbaOv, type ScheduleGame, type ScheduleTeam } from '../lib/gameSchedule'
@@ -64,9 +64,8 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
         {side(g.away, '원정')}
       </div>
       {/* 축구 = 배당 흐름만 (2026-11-28 사용자 요청). NBA는 배당 흐름 + 선수 오버롤 (2026-12-02 사용자 요청으로 오버롤 되살림). 국내 리그는 PlayerOverall 그대로 */}
-      {g.league === 'KBL' && <KblFlowBox ou={OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
+      {(g.league === 'KBL' || g.league === 'WKBL') && <KrRuleBox league={g.league} ou={OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {isFlowBasket && g.league !== 'WKBL' && g.league !== 'KBL' && <NbaFlowBox sizeRule={g.league === 'NBA'} fat={fat} ov={ov} ou={OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
-      {g.league === 'WKBL' && <WkblRuleBox ou={OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {/* V리그 배당 흐름 추천은 2026-12-22 사용자 요청으로 끔 (VB_FLOW_REC) */}
       {g.sport === 'volleyball' && <VbOvBox gameId={g.id} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {VB_FLOW_REC && g.sport === 'volleyball' && <VolleyFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
