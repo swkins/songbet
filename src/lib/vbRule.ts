@@ -1,4 +1,4 @@
-// 배구 추천 V3 (2026-12-25 사용자 요청 — 일반승 + 포인트 언오버만). V2(늘 홈 승)·V1(오버롤 룰)은 모의베팅으로만 계속
+// 배구 추천 V2 (2026-12-25 사용자 요청 — 일반승 + 포인트 언오버만). 비교용 '늘 홈 승'(모의 키 vb_v2)·V1(오버롤 룰)은 모의베팅으로만 계속. 지금 V2의 모의 키는 vb_v3
 //  일반승: 홈 기본, 홈 배당이 오르면(처음 받은 피나클 대비 홈 승률 −2%p 이상) 원정 승(정배·역배 모두). 어느 쪽이든 정배 1.30 미만이면 승은 추천하지 않고(low) 포인트만
 //   금액: 홈 10,000 · 홈 배당 2.20 이상 5,000 · 원정 7,000 (사용자 결정)
 //   근거 supabase/vb_v3.sql — Bet365 처음→마감 377경기 (2024-12~, 마감 배당, 마진 7.7%): 늘 홈 -0.8% · 홈/오르면 원정 +9.6% (시즌 +18·+10·-6), 원정만 99경기 +11% (+37·-1·-24). 최근은 나빠지는 중, 롤링용
@@ -15,7 +15,7 @@ export const VB_MIN_WIN = 1.30       // 정배가 이보다 낮으면 승 추천
 export const VB_RISE = 2             // 홈 승률이 이만큼(%p) 떨어지면 원정
 export const VB_HOME_HIGH = 2.20
 export const VB_STAKE = { home: 10000, homeHigh: 5000, away: 7000 }   // 사용자가 정한 금액 (2026-12-25)
-export interface VbV3 { side: 'home' | 'away'; h: number; a: number; pHome: number; n: number; dp: number; low: boolean; stake: number; verdict: string; why: string }
+export interface VbV2 { side: 'home' | 'away'; h: number; a: number; pHome: number; n: number; dp: number; low: boolean; stake: number; verdict: string; why: string }
 
 let curves: Record<'home' | 'away', { c: [number, number]; n: number }> | null = null
 function winCurves() {
@@ -35,8 +35,8 @@ export function vbHomeProb(h: number, a: number): { p: number; n: number } {
   return { p: homeFav ? p : 1 - p, n }
 }
 
-/** V3 일반승: 홈 기본, 처음 받은 피나클 대비 홈 승률이 2%p 이상 떨어졌으면(홈 배당 오름) 원정. dp = 홈 승률 변화 %p */
-export function vbWinPick(h: number, a: number, dp = 0): VbV3 {
+/** V2 일반승: 홈 기본, 처음 받은 피나클 대비 홈 승률이 2%p 이상 떨어졌으면(홈 배당 오름) 원정. dp = 홈 승률 변화 %p */
+export function vbWinPick(h: number, a: number, dp = 0): VbV2 {
   const { p, n } = vbHomeProb(h, a)
   const side = dp <= -VB_RISE + 1e-9 ? 'away' as const : 'home' as const
   const verdict = side === 'away' ? `홈 배당 오름 → 원정 ${a <= h ? '정배' : '역배'}` : `${h > a ? '홈 역배' : '홈 정배'} · 홈 배당 ${dp >= VB_RISE ? '떨어짐' : '그대로'}`
@@ -46,7 +46,7 @@ export function vbWinPick(h: number, a: number, dp = 0): VbV3 {
 }
 
 /** 피나클 처음(24시간 전부터) → 지금(시작 전 마지막) 승패 배당으로 추천. 배당이 없으면 null */
-export function vbV3(odds: OddsSnap[] | undefined, startAt?: string): VbV3 | null {
+export function vbV2(odds: OddsSnap[] | undefined, startAt?: string): VbV2 | null {
   const cut = startAt ? Date.parse(startAt) : Infinity
   const l = (odds ?? []).filter(x => x.source === 'pinnacle' && Date.parse(x.fetched_at) < cut && Number(x.home_odds) > 1 && Number(x.away_odds) > 1)
     .sort((a, b) => Date.parse(a.fetched_at) - Date.parse(b.fetched_at))

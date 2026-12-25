@@ -4,7 +4,7 @@ import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, dogPick, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { krRule, krStake, useKrTiers, KR_TIER_KO, type KrTier } from '../lib/krRule'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
-import { vbV3, loadVbShift, vbPtsFlip } from '../lib/vbRule'
+import { vbV2, loadVbShift, vbPtsFlip } from '../lib/vbRule'
 import { loadVbPts, type VbPtsLine } from '../lib/odds'
 import { ptsOverProb, ptsPick } from '../lib/volleySets'
 import { volleyPointLine } from '../lib/volleyPredict'
@@ -125,20 +125,20 @@ export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { le
   )
 }
 
-// 배구 V3 = 일반승(홈 기본, 홈 배당 오르면 원정) + 포인트 언오버, 전 경기 (2026-12-25 사용자 요청). 계산 src/lib/vbRule.ts
+// 배구 V2 = 일반승(홈 기본, 홈 배당 오르면 원정) + 포인트 언오버, 전 경기 (2026-12-25 사용자 요청). 계산 src/lib/vbRule.ts
 export function VbRuleBox({ gameId, league, odds, hName, aName, start }: { gameId: string; league: string; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
   const [shift, setShift] = useState<number | null>(null)
   useEffect(() => { let off = false; loadVbShift().then(m => { if (!off) setShift(m[league] ?? 0) }).catch(() => {}); return () => { off = true } }, [league])
   // 실제 기준점 = Bet365 (피나클엔 경기 전체 포인트가 없음)
   const [real, setReal] = useState<VbPtsLine | null>(null)
   useEffect(() => { let off = false; setReal(null); loadVbPts([gameId]).then(m => { if (!off) setReal(m[gameId] ?? null) }).catch(() => {}); return () => { off = true } }, [gameId])
-  const r = vbV3(odds, start)
+  const r = vbV2(odds, start)
   const f = r && shift != null ? vbPtsFlip(league, r.h, r.a, shift) : null
   const mid = real?.line ?? (r ? volleyPointLine(Math.min(r.h, r.a)) : 0)
   const rk = f && real ? ptsPick(ptsOverProb(f.women, f.dist, shift!, real.line)) : null
   return (
     <div style={box}>
-      <Title name="배구 추천 (V3)" sub="일반승 = 홈 기본, 홈 배당이 오르면 원정 · 포인트 = 기준점별 과거 오버/언더 확률 (롤링용)" />
+      <Title name="배구 추천 (V2)" sub="일반승 = 홈 기본, 홈 배당이 오르면 원정 · 포인트 = 기준점별 과거 오버/언더 확률 (롤링용)" />
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 승패 배당이 아직 없습니다 (보통 경기 하루 전).</div> : <>
         <div style={{ fontSize: 16, fontWeight: 800 }}>
           {r.low ? <span style={{ color: 'var(--text-muted)' }}>승은 패스 (정배 1.30 미만) → 포인트로</span> : <>{r.side === 'home' ? hName : aName} 승 <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}>@{(r.side === 'home' ? r.h : r.a).toFixed(2)}</span>{' '}

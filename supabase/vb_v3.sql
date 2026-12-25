@@ -1,14 +1,14 @@
--- 배구 추천 V3 (2026-12-25 사용자 요청): 홈 승, 처음 받은 피나클 대비 홈 승률 −2%p 이상이면 원정 승. 정배 1.30 미만이면 없음 — src/lib/vbRule.ts vbV3와 같은 계산
+-- 배구 추천 V2 (모의 키 vb_v3 — vb_v2는 비교용 '늘 홈 승') (2026-12-25 사용자 요청): 홈 승, 처음 받은 피나클 대비 홈 승률 −2%p 이상이면 원정 승. 정배 1.30 미만이면 없음 — src/lib/vbRule.ts vbV2와 같은 계산
 --  금액(ctx.stake): 홈 10,000 · 홈 배당 2.20 이상 5,000 · 원정 7,000. timing 'vb' = 시작 4시간 30분 전, 2026-12-26 경기부터
 -- 근거 자료: vb_b365_flow = 365Scores 지난 경기 Bet365 처음(oh·oa)·마감(ch·ca) 승패 배당 (2024-12-25~2026-12-24, 497경기)
 create table if not exists public.vb_b365_flow (id bigint primary key, league text, start_at timestamptz, home text, away text, hs int, as_ int, oh numeric, oa numeric, ch numeric, ca numeric);
 alter table public.vb_b365_flow enable row level security;
 
 insert into public.mock_strategies (key, label, market, source, note, sort) values
- ('vb_v3', 'V3 (지금 추천): 홈 승, 홈 배당이 오르면 원정 승', 'spread', '사용자 룰', '피나클 승 배당, 2026-12-26 경기부터', 0)
+ ('vb_v3', 'V2 (지금 추천): 홈 승, 홈 배당이 오르면 원정 승', 'spread', '사용자 룰', '피나클 승 배당, 2026-12-26 경기부터', 0)
 on conflict (key) do update set label = excluded.label, note = excluded.note, sort = excluded.sort;
-update public.mock_strategies set label = 'V2 (예전 추천): 일반승 — 늘 홈 승, 정배 1.30 미만 경기는 없음' where key = 'vb_v2';
-update public.mock_strategies set label = 'V2 · V3 포인트 (지금 추천): 과거 확률 높은 쪽, 전 경기' where key = 'vb_v2_pts';
+update public.mock_strategies set label = '비교용: 늘 홈 승, 정배 1.30 미만 경기는 없음' where key = 'vb_v2';
+update public.mock_strategies set label = 'V2 포인트 (지금 추천): 과거 확률 높은 쪽, 전 경기' where key = 'vb_v2_pts';
 
 create or replace function public.vb_place_v3(p_league text, p_gid text, p_start timestamptz, p_home text, p_away text, p_asof timestamptz)
 returns int language plpgsql as $$
