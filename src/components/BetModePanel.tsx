@@ -8,7 +8,7 @@ import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, loadPinLines, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
 import { loadVbOv, vbOvRule, type VbOv } from '../lib/vbRule'
 import { nbaFlow, nbaV4, nbaFatigue, ouFlow, volleyFlow, VB_FLOW_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
-import { krRule, krStake, useKrTiers, KR_TIER_KO, KR_LOW_ODDS, type KrRule } from '../lib/krRule'
+import { krRule, krStake, useKrTiers, KR_TIER_KO, krAt, type KrRule } from '../lib/krRule'
 import B2bTag from './B2bTag'
 import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, recOdds, ptsShift, ptsOverProb, ptsPick, ptsBounds, PTS_ASSUME } from '../lib/volleySets'
@@ -814,10 +814,13 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
   // 기본 금액 = 고른 베팅옵션의 금액 (⚙ 기본 금액, 2026-12-16 사용자 요청), 옵션 없음·안 정함 = 5,000원 / 달러 사이트는 예전 그대로
   const stakeMap = useStakeDefaults()
   const stakeKey = pickKey(pick, game.sport, favSide)
-  const krHit = !!kr?.tier && pick != null && (pick.kind === 'win' ? kr.win : pick.kind === 'hcap' && !kr.win) && (pick as { side: string }).side === kr.side
-  const krAmt = krHit ? krStake(kr!, oddsRaw.length >= 3 ? parseOdds(oddsRaw) : null) : null
+  // KBL·WKBL: 고른 핸디 기준점 = 사이트 기준점으로 보고 그 구간 룰·티어 금액 (피나클과 달라도), 승은 피나클 지금 기준점 (2026-12-25 사용자 요청)
+  const krTiers = useKrTiers()
+  const krNow = !kr?.tier ? null : pick?.kind === 'hcap' ? krAt(kr.league, pick.line, favSide, krTiers) : pick?.kind === 'win' ? kr : null
+  const krHit = !!krNow?.tier && (pick?.kind === 'win' || pick?.kind === 'hcap') && krNow.side === pick.side && krNow.win === (pick.kind === 'win')
+  const krAmt = krHit ? krStake(krNow!) : krNow ? 5000 : null   // 룰과 다른 쪽을 고르면 5,000
   useEffect(() => { setAmount(!site ? '' : site.currency === 'usd' ? String(site.default_stake > 0 ? site.default_stake : 5) : String(krAmt ?? stakeOf(stakeMap, game.sport, stakeKey))); amtFresh.current = true }, [siteId, stakeKey, stakeMap]) // eslint-disable-line react-hooks/exhaustive-deps
-  // 티어가 늦게 오거나 배당(1.85 미만이면 한 단계 내림)이 바뀌면 금액도 — 금액을 직접 만졌으면 그대로 둔다
+  // 티어가 늦게 오거나 기준점을 바꾸면 금액도 — 금액을 직접 만졌으면 그대로 둔다
   useEffect(() => { if (site && !isusd && amtFresh.current) setAmount(String(krAmt ?? stakeOf(stakeMap, game.sport, stakeKey))) }, [krAmt]) // eslint-disable-line react-hooks/exhaustive-deps
   // 금액 핫키 (사용자 요청 2026-11-24): 기본 금액 그대로일 때 처음 누르면 그 금액으로 바꾸고, 그다음부터 더한다
   const amtFresh = useRef(true)
@@ -913,6 +916,15 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
         {hCol('home', favSide === 'home' ? '-' : '+')}
         {hCol('away', favSide === 'away' ? '-' : '+')}
       </div>
+      {kr?.tier && krNow?.tier && (() => {
+        const txt = (r: { side: 'home' | 'away'; win: boolean; betLine: number | null }) => `${shortOf(r.side)} ${r.win ? '승' : `${r.betLine! > 0 ? '+' : ''}${r.betLine}`}`
+        const moved = pick?.kind === 'hcap' && krNow.bucket !== kr.bucket
+        return <div style={{ fontSize: 11, marginTop: 6, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+          {krHit ? <b style={{ color: 'var(--green)' }}>{pick?.kind === 'hcap' ? `기준점 ${krNow.bucket} · ` : ''}{KR_TIER_KO[krNow.tier]}{krNow.tier === 'X' ? '' : ' 티어'} · {krStake(krNow)!.toLocaleString()}원</b>
+            : <b style={{ color: 'var(--red)' }}>룰과 다른 선택 — {pick?.kind === 'hcap' ? `기준점 ${krNow.bucket}이면 ` : ''}{txt(krNow)} ({KR_TIER_KO[krNow.tier]} · {krStake(krNow)!.toLocaleString()}원)</b>}
+          <div>피나클 지금 홈 {kr.lineNow > 0 ? '+' : ''}{kr.lineNow} → {txt(kr)} · {KR_TIER_KO[kr.tier]}{moved ? ' (고른 기준점과 다름)' : ''}</div>
+        </div>
+      })()}
 
       {soccer && <>
         <div style={label}>언오버</div>

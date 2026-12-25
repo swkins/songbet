@@ -14,8 +14,6 @@ import type { OddsLine, OddsSnap } from './odds'
 export type KrTier = 'S' | 'A' | 'B' | 'C' | 'X'
 export const KR_STAKE: Record<KrTier, number> = { S: 15000, A: 10000, B: 7000, C: 5000, X: 5000 }
 export const KR_TIER_KO: Record<KrTier, string> = { S: 'S', A: 'A', B: 'B', C: 'C', X: '위험' }
-/** 핸디 배당이 이보다 낮으면 금액 한 단계 내림 */
-export const KR_LOW_ODDS = 1.85
 export interface KrTierRow { league: string; bucket: number; fav: string; base_n: number; base_w: number; be: number; tier: KrTier; new_n: number; new_w: number }
 export type KrTiers = Record<string, KrTierRow>
 const tierBucket = (league: string, b: number) => (league === 'WKBL' && b > 10.5 ? 11.5 : b > 8.5 ? 9.5 : b > 6.5 ? 7.5 : b)
@@ -30,12 +28,15 @@ export function useKrTiers(): KrTiers {
   useEffect(() => { let off = false; const f = () => loadKrTiers().then(x => { if (!off) setM(x) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [])
   return m
 }
-/** 추천 금액 — 핸디 배당이 1.85 미만이면 한 단계 내림 (15,000 → 10,000 → 7,000 → 5,000) */
-export function krStake(r: { league: 'KBL' | 'WKBL'; tier: KrTier | null; win: boolean }, odds?: number | null): number | null {
-  if (!r.tier) return null
-  const low = !r.win && odds != null && odds > 1 && odds < KR_LOW_ODDS
-  const amt = r.league === 'WKBL' ? Math.min(KR_STAKE[r.tier], 10000) : KR_STAKE[r.tier]   // WKBL은 표본이 작아 S도 10,000
-  return low ? ({ 15000: 10000, 10000: 7000 } as Record<number, number>)[amt] ?? 5000 : amt
+/** 티어 금액 — 배당과 상관없이 그대로 (2026-12-25 사용자 요청: 1.85 미만이면 내리던 규칙 뺌). WKBL은 표본이 작아 S도 10,000 */
+export function krStake(r: { league: 'KBL' | 'WKBL'; tier: KrTier | null }): number | null {
+  return !r.tier ? null : r.league === 'WKBL' ? Math.min(KR_STAKE[r.tier], 10000) : KR_STAKE[r.tier]
+}
+/** 이 기준점이면 룰이 어디에 얼마 — 사이트 기준점이 피나클과 다를 때 베팅슬립에서 (2026-12-25 사용자 요청) */
+export function krAt(league: 'KBL' | 'WKBL', line: number, fav: 'home' | 'away', tiers: KrTiers) {
+  const abs = Math.abs(line), bucket = Math.max(1.5, Number.isInteger(abs) ? abs + 0.5 : abs)
+  const p = krPick(league, bucket, fav), row = tiers[`${league}|${tierBucket(league, bucket)}|${fav}`] ?? null
+  return { league, side: p.side, win: p.win, betLine: p.win ? null : p.side === fav ? -bucket : bucket, bucket, tier: row?.tier ?? null }
 }
 
 export interface KrRule {
