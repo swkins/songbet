@@ -13,7 +13,7 @@ export interface SetDist { p3: number; p4: number; p5: number; n: number }
 const logitFav = (a: number, b: number) => { const x = 1 / a, y = 1 / b; return Math.log(Math.max(x, y) / Math.min(x, y)) }
 
 /** 로지스틱 회귀 (뉴턴) → [절편, 기울기] */
-function fitLogit(x: number[], y: number[]): [number, number] {
+export function fitLogit(x: number[], y: number[]): [number, number] {
   let a = 0, b = 0
   for (let it = 0; it < 40; it++) {
     let g0 = 0, g1 = 0, h0 = 1e-9, h1 = 0, h2 = 1e-6

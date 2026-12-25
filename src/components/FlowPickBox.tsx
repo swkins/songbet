@@ -4,7 +4,9 @@ import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, dogPick, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { krRule, krStake, useKrTiers, KR_TIER_KO, type KrTier } from '../lib/krRule'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
-import { loadVbOv, vbOvRule, VB_OV_GAP, VB_FAV_MIN, type VbOv } from '../lib/vbRule'
+import { vbV2, loadVbShift, vbPtsFlip } from '../lib/vbRule'
+import { ptsOverProb, ptsPick } from '../lib/volleySets'
+import { volleyPointLine } from '../lib/volleyPredict'
 
 // 배당 흐름 추천 칸 (2026-11-28 사용자 요청 — NBA·축구는 배당 흐름만으로 추천). 계산·근거는 src/lib/flowPick.ts
 const box: React.CSSProperties = { border: '1px solid var(--gold-border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)', marginTop: 10 }
@@ -122,19 +124,33 @@ export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { le
   )
 }
 
-// 배구 = 오버롤 룰 (2026-12-22 사용자 요청 — 배당 흐름 추천 대신, 소액 테스트). 계산 src/lib/vbRule.ts
-export function VbOvBox({ gameId, odds, hName, aName, start }: { gameId: string; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
-  const [ov, setOv] = useState<VbOv | null>(null)
-  useEffect(() => { let off = false; setOv(null); loadVbOv().then(m => { if (!off) setOv(m[gameId] ?? null) }).catch(() => {}); return () => { off = true } }, [gameId])
-  const r = vbOvRule(ov, odds, start)
+// 배구 V2 = 일반승 곡선 + 포인트 언오버, 전 경기 (2026-12-25 사용자 요청). 계산 src/lib/vbRule.ts
+export function VbRuleBox({ league, odds, hName, aName, start }: { league: string; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
+  const [shift, setShift] = useState<number | null>(null)
+  useEffect(() => { let off = false; loadVbShift().then(m => { if (!off) setShift(m[league] ?? 0) }).catch(() => {}); return () => { off = true } }, [league])
+  const r = vbV2(odds, start)
+  const f = r && shift != null ? vbPtsFlip(league, r.h, r.a, shift) : null
+  const mid = r ? volleyPointLine(Math.min(r.h, r.a)) : 0
   return (
     <div style={box}>
-      <Title name="오버롤 추천" sub={`높은 팀이 역배 & 차 ${VB_OV_GAP}점↑ → 역배 승 · 높은 팀이 정배 & ${VB_FAV_MIN.toFixed(2)}~1.99 → 정배 승 (소액 테스트)`} />
-      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{ov ? '피나클 승패 배당이 아직 없습니다.' : '오버롤 저장 전입니다 (매시 25분, 하루 반 안 경기).'}</div> : <>
-        <div style={{ fontSize: 16, fontWeight: 800, color: r.side ? undefined : 'var(--text-muted)' }}>
-          {r.side ? <>{r.side === 'home' ? hName : aName} 승 <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}>@{r.odds!.toFixed(2)}</span> <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span></> : r.verdict}
+      <Title name="배구 추천 (V2)" sub="일반승 = 홈정배/원정정배 과거 곡선 · 포인트 = 기준점별 과거 오버/언더 확률 (롤링용)" />
+      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 승패 배당이 아직 없습니다 (보통 경기 하루 전).</div> : <>
+        <div style={{ fontSize: 16, fontWeight: 800 }}>
+          {r.low ? <span style={{ color: 'var(--text-muted)' }}>승은 패스 (정배 1.30 미만) → 포인트로</span> : <>{r.side === 'home' ? hName : aName} 승 <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}>@{(r.side === 'home' ? r.h : r.a).toFixed(2)}</span>{' '}
+          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span></>}
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}</div>
+        {f && <>
+          <div style={{ fontSize: 13, fontWeight: 800, marginTop: 8 }}>포인트 {f.over} 이하 오버 · {f.over + 1} 이상 언더</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginTop: 4, textAlign: 'center', fontFamily: 'var(--font-num)', fontSize: 11 }}>
+            {Array.from({ length: 7 }, (_, i) => mid - 6 + i * 2).map(l => {
+              const k = ptsPick(ptsOverProb(f.women, f.dist, shift!, l))
+              return <div key={l} style={{ border: '1px solid var(--border)', borderRadius: 4, padding: '3px 0', color: k.strong ? 'var(--green)' : 'var(--gold)' }}>
+                <div style={{ color: 'var(--text-secondary)' }}>{l}</div><b>{k.side === 'over' ? '오버' : '언더'} {Math.round(k.p * 100)}%</b></div>
+            })}
+          </div>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>초록 = 배당 1.85 본전(54%) 이상 · 금색 = 롤링용. 정확한 기준점은 베팅슬립에서</div>
+        </>}
       </>}
     </div>
   )

@@ -50,7 +50,8 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'kbl', title: 'KBL 예전 방법', desc: '평일 14:40 · 주말 09:40 (괄호 = 시작 30분 전 비교)' },
   ],
   volleyball: [
-    { id: 'vbrule', title: '지금 쓰는 추천 (오버롤 룰)', desc: '오버롤 높은 팀이 역배 & 차 2점↑ → 역배 승 · 높은 팀이 정배 & 1.60~1.99 → 정배 승. 시작 약 4시간 반 전 (2026-12-23 경기~)' },
+    { id: 'vbver', title: '배구 추천 V1 · V2', desc: 'V2 = 지금 추천(일반승 곡선 · 포인트, 전 경기), V1 = 그 전 추천(오버롤 룰) — 시작 4시간 반 전, 2026-12-25 경기부터 새로 쌓음. 승 = 피나클 배당, 포인트 = 추정 기준점 1.85' },
+    { id: 'vbrule', title: 'V1 오버롤 룰 (예전 추천)', desc: '오버롤 높은 팀이 역배 & 차 2점↑ → 역배 승 · 높은 팀이 정배 & 1.60~1.99 → 정배 승. 시작 약 4시간 반 전 (2026-12-23 경기~)' },
     { id: 'ovflow', title: '오버롤 × 배당 흐름', desc: '흐름 = 처음 받은 피나클 대비 승패 확률 변화. 세트 상품 배당은 곡선 추정(0.95/p)' },
     { id: 'ov', title: '오버롤로 베팅', desc: '시작 약 4시간 반 전 팀 오버롤(결장 반영)과 그때 피나클 배당 (2026-12-23 경기~)' },
     { id: 'vb', title: '배구 기본 룰 (시작 4시간 반 전)', desc: '정배·역배 승 · 세트 핸디 · 세트 언오버 · 총득점 · 1세트 — 정배 배당대별. 승 = 피나클 배당, 세트 상품 = 피나클 같은 기준점 없으면 곡선 추정(0.95/p), 득점 = 1.85 가정' },
@@ -64,6 +65,7 @@ function groupOf(sport: Sport, key: string, timing: string): string {
     return key.startsWith('nx_') || /_rv$/.test(key) ? 'nbasub' : 'nba'
   }
   if (key.startsWith('nba_lead_') || key.startsWith('soc_lead_')) return 'lead'
+  if (/^vb_v\d/.test(key)) return 'vbver'
   if (['vbo_rule', 'vbo_dog', 'vbo_fav'].includes(key)) return 'vbrule'
   if (key.startsWith('vbo_')) return 'ovflow'
   if (key.startsWith('ovb_')) return 'ov'
