@@ -2,6 +2,8 @@
 //  일반승: 홈 기본, 홈 배당이 오르면(처음 받은 피나클 대비 홈 승률 −2%p 이상) 원정 승(정배·역배 모두). 어느 쪽이든 정배 1.30 미만이면 승은 추천하지 않고(low) 포인트만
 //   금액: 홈 10,000 · 홈 배당 2.20 이상 5,000 · 원정 7,000 (사용자 결정)
 //   근거 supabase/vb_v3.sql — Bet365 처음→마감 377경기 (2024-12~, 마감 배당, 마진 7.7%): 늘 홈 -0.8% · 홈/오르면 원정 +9.6% (시즌 +18·+10·-6), 원정만 99경기 +11% (+37·-1·-24). 최근은 나빠지는 중, 롤링용
+//  정배 1.30 미만 → 정배 -1.5세트 (vbHcap, 2026-12-25 사용자 요청 — 빈 구간 채우기, 롤링용 5,000): 1.22~1.29 홈·원정 정배 모두 1.60 이상 · 1.15~1.21 홈 정배만 1.40 이상 · 그 밖 포인트만
+//   근거 5시즌 vb_hist_games 적중: 1.22~1.29 홈 61%(74)·원정 62%(64) · 1.15~1.21 홈 71%(58)·원정 60%(52, 본전 1.68이라 뺌) · 1.15 미만 86%(배당이 1.30을 못 넘음). 최소 배당 = 약 0.98/적중
 //  승률·본전 배당 = 과거 5시즌 1,245경기 홈정배/원정정배 따로 맞춘 로지스틱 곡선 (쪽 고르기엔 안 씀)
 //  포인트: 세트 수 곡선 × 세트 수별 실제 총득점 + 이번 시즌 득점 차이 (src/lib/volleySets.ts) — 사이트 기준점마다 확률 높은 쪽
 //  DB 모의베팅 vb_place_v3(supabase/vb_v3.sql)와 같은 계산 — 바꾸면 같이 바꾼다.
@@ -15,7 +17,16 @@ export const VB_MIN_WIN = 1.30       // 정배가 이보다 낮으면 승 추천
 export const VB_RISE = 2             // 홈 승률이 이만큼(%p) 떨어지면 원정
 export const VB_HOME_HIGH = 2.20
 export const VB_STAKE = { home: 10000, homeHigh: 5000, away: 7000 }   // 사용자가 정한 금액 (2026-12-25)
-export interface VbV2 { side: 'home' | 'away'; h: number; a: number; pHome: number; n: number; dp: number; low: boolean; stake: number; verdict: string; why: string }
+export interface VbV2 { side: 'home' | 'away'; h: number; a: number; pHome: number; n: number; dp: number; low: boolean; stake: number; verdict: string; why: string; hc: VbHcap | null }
+export interface VbHcap { side: 'home' | 'away'; line: -1.5; stake: number; min: number; hit: number; n: number }   // min = 갈 만한 사이트 최소 배당
+
+/** 정배 1.30 미만일 때 정배 -1.5세트 */
+export function vbHcap(h: number, a: number): VbHcap | null {
+  const f = Math.min(h, a), home = h <= a, side = home ? 'home' as const : 'away' as const
+  if (f >= 1.22 && f < VB_MIN_WIN) return { side, line: -1.5, stake: 5000, min: 1.60, hit: home ? 61 : 62, n: home ? 74 : 64 }
+  if (f >= 1.15 && f < 1.22 && home) return { side, line: -1.5, stake: 5000, min: 1.40, hit: 71, n: 58 }
+  return null
+}
 
 let curves: Record<'home' | 'away', { c: [number, number]; n: number }> | null = null
 function winCurves() {
@@ -41,7 +52,7 @@ export function vbWinPick(h: number, a: number, dp = 0): VbV2 {
   const side = dp <= -VB_RISE + 1e-9 ? 'away' as const : 'home' as const
   const verdict = side === 'away' ? `홈 배당 오름 → 원정 ${a <= h ? '정배' : '역배'}` : `${h > a ? '홈 역배' : '홈 정배'} · 홈 배당 ${dp >= VB_RISE ? '떨어짐' : '그대로'}`
   const pc = (v: number) => `${(v * 100).toFixed(0)}%`
-  return { side, h, a, pHome: p, n, dp, verdict, low: Math.min(h, a) < VB_MIN_WIN, stake: side === 'away' ? VB_STAKE.away : h >= VB_HOME_HIGH ? VB_STAKE.homeHigh : VB_STAKE.home,
+  return { side, h, a, pHome: p, n, dp, verdict, low: Math.min(h, a) < VB_MIN_WIN, hc: vbHcap(h, a), stake: side === 'away' ? VB_STAKE.away : h >= VB_HOME_HIGH ? VB_STAKE.homeHigh : VB_STAKE.home,
     why: `승 배당 ${h.toFixed(2)}/${a.toFixed(2)} · 처음 대비 홈 승률 ${dp > 0 ? '+' : ''}${dp.toFixed(1)}%p · 과거 ${h <= a ? '홈정배' : '원정정배'} ${n}경기 곡선 홈 ${pc(p)} · 원정 ${pc(1 - p)} · 본전 배당 홈 ${(1 / p).toFixed(2)} · 원정 ${(1 / (1 - p)).toFixed(2)}` }
 }
 

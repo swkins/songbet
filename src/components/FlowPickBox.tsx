@@ -138,10 +138,12 @@ export function VbRuleBox({ gameId, league, odds, hName, aName, start }: { gameI
   const rk = f && real ? ptsPick(ptsOverProb(f.women, f.dist, shift!, real.line)) : null
   return (
     <div style={box}>
-      <Title name="배구 추천 (V2)" sub="일반승 = 홈 기본, 홈 배당이 오르면 원정 · 포인트 = 기준점별 과거 오버/언더 확률 (롤링용)" />
+      <Title name="배구 추천 (V2)" sub="일반승 = 홈 기본, 홈 배당이 오르면 원정 · 정배 1.30 미만은 −1.5세트 · 포인트 = 기준점별 과거 오버/언더 확률 (롤링용)" />
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 승패 배당이 아직 없습니다 (보통 경기 하루 전).</div> : <>
         <div style={{ fontSize: 16, fontWeight: 800 }}>
-          {r.low ? <span style={{ color: 'var(--text-muted)' }}>승은 패스 (정배 1.30 미만) → 포인트로</span> : <>{r.side === 'home' ? hName : aName} 승 <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}>@{(r.side === 'home' ? r.h : r.a).toFixed(2)}</span>{' '}
+          {r.low && r.hc ? <>{r.hc.side === 'home' ? hName : aName} −1.5세트 마핸 <span style={{ fontSize: 13, color: 'var(--gold)', fontFamily: 'var(--font-num)' }}>{r.hc.stake.toLocaleString()}원 · 사이트 {r.hc.min.toFixed(2)} 이상일 때만</span>
+            <div style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-secondary)' }}>정배 1.30 미만이라 승 대신 · 과거 {r.hc.n}경기 적중 {r.hc.hit}%</div></>
+            : r.low ? <span style={{ color: 'var(--text-muted)' }}>승은 패스 (정배 1.30 미만) → 포인트로</span> : <>{r.side === 'home' ? hName : aName} 승 <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}>@{(r.side === 'home' ? r.h : r.a).toFixed(2)}</span>{' '}
           <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span> <span style={{ fontSize: 13, color: 'var(--gold)', fontFamily: 'var(--font-num)' }}>{r.stake.toLocaleString()}원</span></>}
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}</div>

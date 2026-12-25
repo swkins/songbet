@@ -20,7 +20,7 @@ const OLD = ['pre22', 'bet', 'close']   // NBA·KBL 예전 방법 (sport 칸 비
 // 2026-12-25 사용자 요청: 농구·배구 통계 초기화(이 날 경기부터 — supabase/mock_reset.sql 뷰와 같은 날짜), 농구·배구는 지금 추천만
 const RESET_FROM = '2026-12-25'
 const NBA_V4_FROM = '2026-12-23'   // v4는 만든 뒤 실제로 쌓인 기록부터 (그 전은 소급 계산이라 뺌)
-const SHOW: Partial<Record<Sport, string[]>> = { basketball: ['kr_v2', 'nba_v4'], volleyball: ['vb_v3', 'vb_v2_pts'] }   // 배구 V2 승의 키는 vb_v3
+const SHOW: Partial<Record<Sport, string[]>> = { basketball: ['kr_v2', 'nba_v4'], volleyball: ['vb_v3', 'vb_v2_m15', 'vb_v2_pts'] }   // 배구 V2 승의 키는 vb_v3
 
 const sportOf = (s: Stat): Sport => (s.sport as Sport) ?? 'basketball'
 
@@ -118,7 +118,7 @@ function sideText(b: Bet, sport: Sport) {
   const l = Number(b.line), home = b.side === 'home', mine = home ? l : -l
   const team = koName(home ? b.home : b.away)
   if ((sport === 'soccer' || sport === 'volleyball') && mine === -0.5) return `${team} 승`
-  if (sport === 'basketball' && l === 0 && b.market === 'spread') return `${team} 승`   // NBA v4 박빙 일반승 (line 0)
+  if (sport !== 'soccer' && l === 0 && b.market === 'spread') return `${team} 승`   // NBA v4 박빙 일반승 (line 0)
   return `${team} ${mine > 0 ? '+' : ''}${mine}${sport === 'volleyball' ? '세트' : ''}`
 }
 
