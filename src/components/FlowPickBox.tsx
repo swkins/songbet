@@ -105,7 +105,7 @@ export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { le
     : '홈 정배 4.5까지 마핸 · 그 위와 원정 정배는 플핸 · 정배 승이 더 나으면 승'
   return (
     <div style={box}>
-      <Title name={`${league} 룰 추천`} sub={`피나클 지금 기준점 · ${sub}`} />
+      <Title name={`${league} 룰 추천 V2`} sub={`피나클 지금 기준점 · ${sub}`} />
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 핸디 기준점이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div> : <>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {r.win ? null : r.tier ? <span style={{ fontSize: 13, fontWeight: 800, color: tierColor(r.tier), whiteSpace: 'nowrap' }}>{KR_TIER_KO[r.tier]}{r.tier === 'X' ? '' : ' 티어'}</span> : <StarTag s={r.stars} />}

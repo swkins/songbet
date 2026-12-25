@@ -68,7 +68,7 @@ begin
   from kr_tiers k2 left join (
     select b.league, case when b.league = 'WKBL' and (ctx->>'bucket')::numeric > 10.5 then 11.5 when (ctx->>'bucket')::numeric > 8.5 then 9.5 when (ctx->>'bucket')::numeric > 6.5 then 7.5 else (ctx->>'bucket')::numeric end bk,
       ctx->>'fav' fv, count(*) n, count(*) filter (where hit) w, sum(profit) p
-    from mock_bets b where strategy in ('kr_rule_kbl3', 'kr_rule_wkbl5') and graded_at is not null and hit is not null group by 1, 2, 3) m
+    from mock_bets b where strategy in ('kr_rule_kbl3', 'kr_rule_wkbl5') and graded_at is not null and hit is not null and b.game_date >= date '2026-12-25' group by 1, 2, 3) m
   on m.league = k2.league and m.bk = k2.bucket and m.fv = k2.fav
   where k.league = k2.league and k.bucket = k2.bucket and k.fav = k2.fav;
   get diagnostics n = row_count;
