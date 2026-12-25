@@ -6,7 +6,7 @@ import type { Site, Bet } from '../types'
 import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, loadPinLines, loadVbPts, type VbPtsLine, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
-import { vbV2, vbHomeProb, loadVbShift, vbPtsFlip } from '../lib/vbRule'
+import { vbV3, vbHomeProb, loadVbShift, vbPtsFlip } from '../lib/vbRule'
 import { nbaFlow, nbaV4, nbaFatigue, ouFlow, volleyFlow, VB_FLOW_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { krRule, krStake, useKrTiers, KR_TIER_KO, krAt, krRow, krWinOver, KR_WIN_STAKE, type KrRule } from '../lib/krRule'
 import B2bTag from './B2bTag'
@@ -173,8 +173,8 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
         ? (g.league === 'NBA' ? nbaV4(nbaFlow(bLines[g.id], pinOdds, g.start), nbaFatigue(nbaRec, g.id), nbaOv[g.id]) : nbaFlow(bLines[g.id], pinOdds, g.start))  // NBA = v4 (구간 룰 + 박빙 일반승)
         : null)
     const bOu = bFlow && OU_FLOW_LEAGUES.includes(g.league) ? ouFlow(bLines[g.id], g.start) : null
-    // 배구 V2 = 일반승 곡선(늘 한쪽) + 포인트 전환 기준점 (2026-12-25 사용자 요청)
-    const vbR = !live && g.sport === 'volleyball' ? vbV2(oddsRaw[g.id], g.start) : null
+    // 배구 V3 = 일반승(홈 기본, 홈 배당 오르면 원정) + 포인트 전환 기준점 (2026-12-25 사용자 요청)
+    const vbR = !live && g.sport === 'volleyball' ? vbV3(oddsRaw[g.id], g.start) : null
     const vb = vbR ? { ...vbR, flip: vbSh[g.league] != null ? vbPtsFlip(g.league, vbR.h, vbR.a, vbSh[g.league]).over : null, pts: vbPtsLn[g.id] ?? null } : null
     const vFlow = VB_FLOW_REC && !live && g.sport === 'volleyball' && bLines[g.id] ? volleyFlow(bLines[g.id], (oddsRaw[g.id] ?? []).filter(x => x.source === 'pinnacle'), g.start) : null
     const over = (() => {
@@ -394,7 +394,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                           {favW && <span title={`롤링 정배 승 · ${favW.why} · 사이트 배당 ${fwSiteMin(favW.favNow).toFixed(2)} 이상이면 감`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--cyan, #38bdf8)', color: 'var(--cyan, #38bdf8)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>정배 승 {'★'.repeat(favW.stars)} · {fwSiteMin(favW.favNow).toFixed(2)}↑</span>}
                           {bHcap && <span title={`${g.league === 'NBA' ? '핸디 배당 흐름' : `${g.league} 룰`} · ${bHcap.verdict} · ${bHcap.why}${kr?.winOver != null ? ` · ${koName(kr.fav === 'home' ? g.home.name : g.away.name)} 승 배당이 ${kr.winOver.toFixed(2)} 이상이면 승, 아니면 핸디` : ''}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>{bHcap.wait ? '박빙 · 오버롤 대기' : <>추천 {koName(bHcap.side === 'home' ? g.home.name : g.away.name)}{bHcap.win ? ' 승' : bHcap.betLine != null ? ` ${bHcap.betLine > 0 ? '+' : ''}${bHcap.betLine}` : ''} {kr?.tier ? `· ${kr.win ? '' : `${KR_TIER_KO[kr.tier]} `}${krStake(kr)!.toLocaleString()}` : '★'.repeat(bHcap.stars)}{bHcap.ovGap != null ? ` · 차 ${bHcap.ovGap}` : ''}</>}</span>}
                           {bOu && <span title={`언오버 흐름 따라가기 · ${bOu.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>{bOu.side === 'over' ? '오버' : '언더'} {bOu.betLine} {'★'.repeat(bOu.stars)}</span>}
-                          {vb && !vb.low && <span title={`배구 V2 · ${vb.verdict} · ${vb.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {koName(vb.side === 'home' ? g.home.name : g.away.name)} 승</span>}
+                          {vb && !vb.low && <span title={`배구 V3 · ${vb.verdict} · ${vb.stake.toLocaleString()}원 · ${vb.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {koName(vb.side === 'home' ? g.home.name : g.away.name)} 승 · {vb.stake.toLocaleString()}</span>}
                           {vb?.flip != null && vb.pts && <span title={`Bet365 지금 기준점 ${vb.pts.line} (오버 ${vb.pts.over.toFixed(2)} / 언더 ${vb.pts.under.toFixed(2)}) · 과거 기준 ${vb.flip} 이하 오버, 위는 언더 — 사이트 기준점이 다르면 슬립에서 확인`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>포인트 {vb.pts.line} {vb.pts.line <= vb.flip ? '오버' : '언더'}</span>}
                           {vb?.flip != null && !vb.pts && <span title={`사이트 포인트 기준점이 ${vb.flip} 이하면 오버, ${vb.flip + 1} 이상이면 언더 (과거 5시즌 + 이번 시즌 득점)`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>포인트 {vb.flip}↓오버 · 위 언더</span>}
                           {vFlow && <span title={`배구 배당 흐름 · ${vFlow.verdict} · ${vFlow.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {koName(vFlow.side === 'home' ? g.home.name : g.away.name)} {vFlow.option.replace(' 세트 핸디', '')} {'★'.repeat(vFlow.stars)}</span>}
@@ -453,7 +453,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
             {addSite && renderAddForm ? renderAddForm(addSite, () => setAddSiteId(null))
               : !game ? <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: 6 }}>경기를 고르면 여기서 베팅합니다</div>
               : game.sport === 'basketball' || game.sport === 'volleyball' || game.sport === 'soccer'
-                ? <BasketSlip vbLine={vbPtsLn[game.id]} kr={game.league === 'KBL' || game.league === 'WKBL' ? recOf(game).kr : null} soc={game.sport === 'soccer' ? { now: odds[game.id]?.hist.slice(-1)[0], ou: o25[game.id]?.now, over: recOf(game).over?.min, lines: ah[game.id]?.lines } : undefined} key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId} registered={teamsBySport[game.sport] ?? []} onBet={onBet} />
+                ? <BasketSlip vbLine={vbPtsLn[game.id]} vbWin={game.sport === 'volleyball' ? recOf(game).vb : null} kr={game.league === 'KBL' || game.league === 'WKBL' ? recOf(game).kr : null} soc={game.sport === 'soccer' ? { now: odds[game.id]?.hist.slice(-1)[0], ou: o25[game.id]?.now, over: recOf(game).over?.min, lines: ah[game.id]?.lines } : undefined} key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId} registered={teamsBySport[game.sport] ?? []} onBet={onBet} />
                 : <BetSlip key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId}
                   options={betOptionsBySport[game.sport] ?? []} numeric={numericBetOptionsBySport[game.sport] ?? []}
                   registered={teamsBySport[game.sport] ?? []} onBet={onBet} />}
@@ -726,7 +726,8 @@ function pickKey(p: BPick | null, sport: string, favSide: 'home' | 'away'): stri
 
 const vbPct = (p: number) => `${Math.round(p * 100)}%`
 
-function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, kr, vbLine }: {
+function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, kr, vbLine, vbWin }: {
+  vbWin?: { side: 'home' | 'away'; low: boolean; stake: number } | null   // 배구 V3 — 추천 쪽 승을 고르면 금액 자동 (2026-12-25 사용자 요청)
   vbLine?: VbPtsLine   // V리그 Bet365 포인트 기준점 (2026-12-25 사용자 요청)
   kr?: KrRule | null   // KBL 구간 룰 — 추천 쪽을 고르면 금액 = 티어 금액 (2026-12-25 사용자 요청)
   soc?: { now?: PlusPoint; ou?: { o: number; u: number }; over?: number; lines?: AhLines }   // 축구 피나클 지금 승무패·2.5 언오버 (사이트 최소 배당용)
@@ -860,7 +861,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
   // 승은 적은 배당이 기준 이상(아직 안 적었으면 피나클 추천이 승)일 때만 룰대로
   const krHit = !!krNow?.tier && (pick?.kind === 'hcap' ? krNow.side === pick.side
     : pick?.kind === 'win' && !!krCmp && (parseOdds(oddsRaw) > 1 ? parseOdds(oddsRaw) >= krCmp.win - 1e-9 : !!kr?.win))
-  const krAmt = !krNow ? null : pick?.kind === 'win' ? KR_WIN_STAKE : krHit ? krStake(krNow) : 5000   // 일반승은 늘 10,000 · 룰과 다른 핸디 = 5,000
+  const krAmt = volley ? (vbWin && !vbWin.low && pick?.kind === 'win' && pick.side === vbWin.side ? vbWin.stake : null) : !krNow ? null : pick?.kind === 'win' ? KR_WIN_STAKE : krHit ? krStake(krNow) : 5000   // 일반승은 늘 10,000 · 룰과 다른 핸디 = 5,000
   useEffect(() => { setAmount(!site ? '' : site.currency === 'usd' ? String(site.default_stake > 0 ? site.default_stake : 5) : String(krAmt ?? stakeOf(stakeMap, game.sport, stakeKey))); amtFresh.current = true }, [siteId, stakeKey, stakeMap]) // eslint-disable-line react-hooks/exhaustive-deps
   // 티어가 늦게 오거나 기준점을 바꾸면 금액도 — 금액을 직접 만졌으면 그대로 둔다
   useEffect(() => { if (site && !isusd && amtFresh.current) setAmount(String(krAmt ?? stakeOf(stakeMap, game.sport, stakeKey))) }, [krAmt]) // eslint-disable-line react-hooks/exhaustive-deps

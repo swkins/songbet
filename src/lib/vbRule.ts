@@ -1,9 +1,10 @@
-// 배구 추천 V2 (2026-12-25 사용자 요청 — 일반승 + 포인트 언오버만으로 전 경기, 패스 없음). 그 전 추천(오버롤 룰) = V1은 모의베팅으로만 계속
-//  일반승: 과거 5시즌 1,245경기에서 홈정배/원정정배 따로 "정배 확률(마진 뺀 값) → 정배 승" 로지스틱 곡선 → 승률·본전 배당 표시
-//   추천 쪽 = 홈 (곡선이 배당 대비 유리하다고 본 쪽이 사실상 늘 홈), 어느 쪽이든 정배 1.30 미만이면 승은 추천하지 않고(low) 포인트만
-//   시즌 하나씩 빼고 검증(사이트 마진 7.7%): 이 룰 886경기 -2.4% · 곡선이 고른 쪽 그대로 -7.2% · 늘 정배 -8.6% (scripts/vleague_v2_ml_points.py). 롤링용이지 이기는 룰은 아니다
+// 배구 추천 V3 (2026-12-25 사용자 요청 — 일반승 + 포인트 언오버만). V2(늘 홈 승)·V1(오버롤 룰)은 모의베팅으로만 계속
+//  일반승: 홈 기본, 홈 배당이 오르면(처음 받은 피나클 대비 홈 승률 −2%p 이상) 원정 승(정배·역배 모두). 어느 쪽이든 정배 1.30 미만이면 승은 추천하지 않고(low) 포인트만
+//   금액: 홈 10,000 · 홈 배당 2.20 이상 5,000 · 원정 7,000 (사용자 결정)
+//   근거 supabase/vb_v3.sql — Bet365 처음→마감 377경기 (2024-12~, 마감 배당, 마진 7.7%): 늘 홈 -0.8% · 홈/오르면 원정 +9.6% (시즌 +18·+10·-6), 원정만 99경기 +11% (+37·-1·-24). 최근은 나빠지는 중, 롤링용
+//  승률·본전 배당 = 과거 5시즌 1,245경기 홈정배/원정정배 따로 맞춘 로지스틱 곡선 (쪽 고르기엔 안 씀)
 //  포인트: 세트 수 곡선 × 세트 수별 실제 총득점 + 이번 시즌 득점 차이 (src/lib/volleySets.ts) — 사이트 기준점마다 확률 높은 쪽
-//  DB 모의베팅 vb_place_v2(supabase/vb_versions.sql)와 같은 계산 — 바꾸면 같이 바꾼다.
+//  DB 모의베팅 vb_place_v3(supabase/vb_v3.sql)와 같은 계산 — 바꾸면 같이 바꾼다.
 import { supabase } from './supabase'
 import type { OddsSnap } from './odds'
 import { KRMEN_GAMES } from '../data/krMenGames'
@@ -11,7 +12,10 @@ import { KRWOMEN_GAMES } from '../data/krWomenGames'
 import { fitLogit, setCountProb, ptsShift, ptsFlip } from './volleySets'
 
 export const VB_MIN_WIN = 1.30       // 정배가 이보다 낮으면 승 추천 없음 (1.30 미만 배당은 추천하지 않는다 — 사용자 원칙)
-export interface VbV2 { side: 'home' | 'away'; h: number; a: number; pHome: number; n: number; low: boolean; verdict: string; why: string }
+export const VB_RISE = 2             // 홈 승률이 이만큼(%p) 떨어지면 원정
+export const VB_HOME_HIGH = 2.20
+export const VB_STAKE = { home: 10000, homeHigh: 5000, away: 7000 }   // 사용자가 정한 금액 (2026-12-25)
+export interface VbV3 { side: 'home' | 'away'; h: number; a: number; pHome: number; n: number; dp: number; low: boolean; stake: number; verdict: string; why: string }
 
 let curves: Record<'home' | 'away', { c: [number, number]; n: number }> | null = null
 function winCurves() {
@@ -31,21 +35,24 @@ export function vbHomeProb(h: number, a: number): { p: number; n: number } {
   return { p: homeFav ? p : 1 - p, n }
 }
 
-/** 배당 두 개로 일반승 추천 (low = 승은 패스, 포인트만) */
-export function vbWinPick(h: number, a: number): VbV2 {
+/** V3 일반승: 홈 기본, 처음 받은 피나클 대비 홈 승률이 2%p 이상 떨어졌으면(홈 배당 오름) 원정. dp = 홈 승률 변화 %p */
+export function vbWinPick(h: number, a: number, dp = 0): VbV3 {
   const { p, n } = vbHomeProb(h, a)
-  const verdict = h > a ? '홈 역배' : '홈 정배'
+  const side = dp <= -VB_RISE + 1e-9 ? 'away' as const : 'home' as const
+  const verdict = side === 'away' ? `홈 배당 오름 → 원정 ${a <= h ? '정배' : '역배'}` : `${h > a ? '홈 역배' : '홈 정배'} · 홈 배당 ${dp >= VB_RISE ? '떨어짐' : '그대로'}`
   const pc = (v: number) => `${(v * 100).toFixed(0)}%`
-  return { side: 'home', h, a, pHome: p, n, verdict, low: Math.min(h, a) < VB_MIN_WIN,
-    why: `승 배당 ${h.toFixed(2)}/${a.toFixed(2)} · 과거 ${h <= a ? '홈정배' : '원정정배'} ${n}경기 곡선 홈 ${pc(p)} · 원정 ${pc(1 - p)} · 본전 배당 홈 ${(1 / p).toFixed(2)} · 원정 ${(1 / (1 - p)).toFixed(2)}` }
+  return { side, h, a, pHome: p, n, dp, verdict, low: Math.min(h, a) < VB_MIN_WIN, stake: side === 'away' ? VB_STAKE.away : h >= VB_HOME_HIGH ? VB_STAKE.homeHigh : VB_STAKE.home,
+    why: `승 배당 ${h.toFixed(2)}/${a.toFixed(2)} · 처음 대비 홈 승률 ${dp > 0 ? '+' : ''}${dp.toFixed(1)}%p · 과거 ${h <= a ? '홈정배' : '원정정배'} ${n}경기 곡선 홈 ${pc(p)} · 원정 ${pc(1 - p)} · 본전 배당 홈 ${(1 / p).toFixed(2)} · 원정 ${(1 / (1 - p)).toFixed(2)}` }
 }
 
-/** 피나클 지금(시작 전 마지막) 승패 배당으로 추천. 배당이 없으면 null */
-export function vbV2(odds: OddsSnap[] | undefined, startAt?: string): VbV2 | null {
+/** 피나클 처음(24시간 전부터) → 지금(시작 전 마지막) 승패 배당으로 추천. 배당이 없으면 null */
+export function vbV3(odds: OddsSnap[] | undefined, startAt?: string): VbV3 | null {
   const cut = startAt ? Date.parse(startAt) : Infinity
-  const o = (odds ?? []).filter(x => x.source === 'pinnacle' && Date.parse(x.fetched_at) < cut && Number(x.home_odds) > 1 && Number(x.away_odds) > 1)
-    .sort((a, b) => Date.parse(a.fetched_at) - Date.parse(b.fetched_at)).pop()
-  return o ? vbWinPick(Number(o.home_odds), Number(o.away_odds)) : null
+  const l = (odds ?? []).filter(x => x.source === 'pinnacle' && Date.parse(x.fetched_at) < cut && Number(x.home_odds) > 1 && Number(x.away_odds) > 1)
+    .sort((a, b) => Date.parse(a.fetched_at) - Date.parse(b.fetched_at))
+  if (!l.length) return null
+  const ph = (o: OddsSnap) => 100 * Number(o.away_odds) / (Number(o.home_odds) + Number(o.away_odds)), now = l[l.length - 1]
+  return vbWinPick(Number(now.home_odds), Number(now.away_odds), ph(now) - ph(l[0]))
 }
 
 /** 이번 시즌 득점 차이 (남·여) — 30분 캐시 */
