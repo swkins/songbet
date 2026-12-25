@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { nbaFlow, nbaV4, type NbaFatPair, volleyFlow, halfLine, ouRec, isKrOu, ouMove, type Stars } from '../lib/flowPick'
+import { nbaFlow, nbaV4, type NbaFatPair, volleyFlow, halfLine, ouRec, OU_STAKE, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, dogPick, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { krRule, krStake, useKrTiers, KR_TIER_KO, type KrTier } from '../lib/krRule'
@@ -23,7 +23,7 @@ const Title = ({ sub, name = '배당 흐름 추천' }: { sub: string; name?: str
   </div>
 )
 
-// 언오버 흐름 따라가기 한 줄 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA). KBL·WKBL은 오픈 대비 지금 방향 (2026-12-25). 계산 src/lib/flowPick.ts ouRec
+// 언오버 흐름 따라가기 한 줄 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA). 2.5점 미만 이동은 오픈 대비 지금 방향 (2026-12-25). 계산 src/lib/flowPick.ts ouRec
 export function OuFlowLine({ lines, start, league }: { lines?: OddsLine[]; start?: string; league: string }) {
   const o = ouRec(league, lines, start)
   const mv = ouMove(lines, start)
@@ -34,8 +34,8 @@ export function OuFlowLine({ lines, start, league }: { lines?: OddsLine[]; start
         {o ? <>
           <StarTag s={o.stars} />
           <span style={{ fontSize: 15, fontWeight: 800 }}>{o.side === 'over' ? '오버' : '언더'} {o.betLine}</span>
-          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{isKrOu(league) ? '' : '흐름 따라가기 · '}{o.why}</span>
-        </> : <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{mv ? isKrOu(league) ? `총점 ${mv.start} → ${mv.now} — 오픈 대비 0.2점 미만, 추천 없음` : `총점 ${mv.start} → ${mv.now} (${mv.move > 0 ? '+' : ''}${mv.move}점) — 2.5~4.5점 이동만 추천, 그 밖은 노이즈` : '피나클 총점 기록 없음'}</span>}
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{OU_STAKE[o.stars] ? `${OU_STAKE[o.stars].toLocaleString()}원 · ` : '흐름 따라가기 · '}{o.why}</span>
+        </> : <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{mv ? `총점 ${mv.start} → ${mv.now} — ${Math.abs(mv.move) > 4.5 ? '4.5점 넘게 움직임' : '오픈 대비 0.2점 미만'}, 추천 없음` : '피나클 총점 기록 없음'}</span>}
       </div>
     </div>
   )

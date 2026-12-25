@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, loadPinLines, lastLine, loadVbPts, type VbPtsLine, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
 import { type VbHcap, vbV2, vbHomeProb, loadVbShift, vbPtsFlip } from '../lib/vbRule'
-import { nbaFlow, nbaV4, nbaFatigue, ouRec, isKrOu, volleyFlow, VB_FLOW_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
+import { nbaFlow, nbaV4, nbaFatigue, ouRec, OU_STAKE, volleyFlow, VB_FLOW_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { krRule, krStake, useKrTiers, KR_TIER_KO, krAt, krRow, krWinOver, KR_WIN_STAKE, type KrRule } from '../lib/krRule'
 import B2bTag from './B2bTag'
 import { volleyPointLine } from '../lib/volleyPredict'
@@ -397,7 +397,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                           {bHcap && <span title={`${g.league === 'NBA' ? '핸디 배당 흐름' : `${g.league} 룰`} · ${bHcap.verdict} · ${bHcap.why}${kr?.winOver != null ? ` · ${koName(kr.fav === 'home' ? g.home.name : g.away.name)} 승 배당이 ${kr.winOver.toFixed(2)} 이상이면 승, 아니면 핸디` : ''}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>{bHcap.wait ? '박빙 · 오버롤 대기' : <>추천 {koName(bHcap.side === 'home' ? g.home.name : g.away.name)}{bHcap.win ? ' 승' : bHcap.betLine != null ? ` ${bHcap.betLine > 0 ? '+' : ''}${bHcap.betLine}` : ''} {kr?.tier ? `· ${kr.win ? '' : `${KR_TIER_KO[kr.tier]} `}${krStake(kr)!.toLocaleString()}` : '★'.repeat(bHcap.stars)}{bHcap.ovGap != null ? ` · 차 ${bHcap.ovGap}` : ''}</>}</span>}
                           {/* KBL·WKBL 피나클 지금 총점 기준점 (2026-12-25 사용자 요청 — 사이트 기준점이 더 작으면 오버, 더 크면 언더) */}
                           {pinTot && <span title={`피나클 지금 총점 ${pinTot.line} (오버 ${pinTot.home_odds?.toFixed(2) ?? '–'} / 언더 ${pinTot.away_odds?.toFixed(2) ?? '–'}) · ${dayjs(pinTot.fetched_at).format('HH:mm')} 변동 · 사이트 기준점이 더 작으면 오버, 더 크면 언더`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--border)', color: 'var(--text-secondary)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>피나클 총점 {pinTot.line}</span>}
-                          {bOu && <span title={isKrOu(g.league) ? `언오버 · ${bOu.why}` : `언오버 흐름 따라가기 · ${bOu.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>{bOu.side === 'over' ? '오버' : '언더'} {bOu.betLine} {'★'.repeat(bOu.stars)}</span>}
+                          {bOu && <span title={`언오버 · ${bOu.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>{bOu.side === 'over' ? '오버' : '언더'} {bOu.betLine} {'★'.repeat(bOu.stars)}{OU_STAKE[bOu.stars] ? ` · ${OU_STAKE[bOu.stars].toLocaleString()}` : ''}</span>}
                           {vb?.low && vb.hc && <span title={`배구 V2 · 정배 1.30 미만이라 승 대신 정배 -1.5세트 · 과거 ${vb.hc.n}경기 적중 ${vb.hc.hit}% · 사이트 배당 ${vb.hc.min.toFixed(2)} 이상일 때만`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {koName(vb.hc.side === 'home' ? g.home.name : g.away.name)} -1.5 · {vb.hc.stake.toLocaleString()} · {vb.hc.min.toFixed(2)}↑</span>}
                           {vb && !vb.low && <span title={`배구 V2 · ${vb.verdict} · ${vb.stake.toLocaleString()}원 · ${vb.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {koName(vb.side === 'home' ? g.home.name : g.away.name)} 승 · {vb.stake.toLocaleString()}</span>}
                           {vb?.flip != null && vb.pts && <span title={`Bet365 지금 기준점 ${vb.pts.line} (오버 ${vb.pts.over.toFixed(2)} / 언더 ${vb.pts.under.toFixed(2)}) · 과거 기준 ${vb.flip} 이하 오버, 위는 언더 — 사이트 기준점이 다르면 슬립에서 확인`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>포인트 {vb.pts.line} {vb.pts.line <= vb.flip ? '오버' : '언더'}</span>}
@@ -458,7 +458,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
             {addSite && renderAddForm ? renderAddForm(addSite, () => setAddSiteId(null))
               : !game ? <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: 6 }}>경기를 고르면 여기서 베팅합니다</div>
               : game.sport === 'basketball' || game.sport === 'volleyball' || game.sport === 'soccer'
-                ? <BasketSlip ouRc={isKrOu(game.league) ? recOf(game).bOu : null} pinTot={game.league === 'KBL' || game.league === 'WKBL' ? lastLine(bLines[game.id], 'total') : null} vbLine={vbPtsLn[game.id]} vbWin={game.sport === 'volleyball' ? recOf(game).vb : null} kr={game.league === 'KBL' || game.league === 'WKBL' ? recOf(game).kr : null} soc={game.sport === 'soccer' ? { now: odds[game.id]?.hist.slice(-1)[0], ou: o25[game.id]?.now, over: recOf(game).over?.min, lines: ah[game.id]?.lines } : undefined} key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId} registered={teamsBySport[game.sport] ?? []} onBet={onBet} />
+                ? <BasketSlip ouRc={game.sport === 'basketball' ? recOf(game).bOu : null} pinTot={game.league === 'KBL' || game.league === 'WKBL' ? lastLine(bLines[game.id], 'total') : null} vbLine={vbPtsLn[game.id]} vbWin={game.sport === 'volleyball' ? recOf(game).vb : null} kr={game.league === 'KBL' || game.league === 'WKBL' ? recOf(game).kr : null} soc={game.sport === 'soccer' ? { now: odds[game.id]?.hist.slice(-1)[0], ou: o25[game.id]?.now, over: recOf(game).over?.min, lines: ah[game.id]?.lines } : undefined} key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId} registered={teamsBySport[game.sport] ?? []} onBet={onBet} />
                 : <BetSlip key={game.id + (preset?.gameId === game.id ? '-p' : '')} preset={preset?.gameId === game.id ? preset.p : undefined} game={game} sites={sites} lastSiteId={lastSiteId}
                   options={betOptionsBySport[game.sport] ?? []} numeric={numericBetOptionsBySport[game.sport] ?? []}
                   registered={teamsBySport[game.sport] ?? []} onBet={onBet} />}
@@ -732,7 +732,7 @@ function pickKey(p: BPick | null, sport: string, favSide: 'home' | 'away'): stri
 const vbPct = (p: number) => `${Math.round(p * 100)}%`
 
 function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, kr, vbLine, vbWin, pinTot, ouRc }: {
-  ouRc?: { side: 'over' | 'under'; why: string } | null   // KBL·WKBL 언오버 추천 (오픈 대비 지금 방향)
+  ouRc?: { side: 'over' | 'under'; why: string; stars: number } | null   // 농구 언오버 추천 — 추천 쪽을 고르면 금액 자동 (★ 5,000 · ★★ 7,000)
   pinTot?: OddsLine | null   // KBL·WKBL 피나클 지금 총점 (5분마다 다시)
   vbWin?: { side: 'home' | 'away'; low: boolean; stake: number; hc: VbHcap | null } | null   // 배구 V2 — 추천 쪽 승(정배 1.30 미만은 -1.5)을 고르면 금액 자동 (2026-12-25 사용자 요청)
   vbLine?: VbPtsLine   // V리그 Bet365 포인트 기준점 (2026-12-25 사용자 요청)
@@ -869,7 +869,8 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
   const krHit = !!krNow?.tier && (pick?.kind === 'hcap' ? krNow.side === pick.side
     : pick?.kind === 'win' && !!krCmp && (parseOdds(oddsRaw) > 1 ? parseOdds(oddsRaw) >= krCmp.win - 1e-9 : !!kr?.win))
   const vbHc = volley && vbWin?.hc && pick?.kind === 'hcap' && pick.side === vbWin.hc.side && pick.line === vbWin.hc.line ? vbWin.hc : null   // 추천 -1.5를 골랐나
-  const krAmt = volley ? (vbHc ? vbHc.stake : vbWin && !vbWin.low && pick?.kind === 'win' && pick.side === vbWin.side ? vbWin.stake : null) : !krNow ? null : pick?.kind === 'win' ? KR_WIN_STAKE : krHit ? krStake(krNow) : 5000   // 일반승은 늘 10,000 · 룰과 다른 핸디 = 5,000
+  const ouAmt = !volley && !soccer && ouRc && pick?.kind === 'total' && pick.ou === ouRc.side ? OU_STAKE[ouRc.stars] ?? null : null
+  const krAmt = ouAmt != null ? ouAmt : volley ? (vbHc ? vbHc.stake : vbWin && !vbWin.low && pick?.kind === 'win' && pick.side === vbWin.side ? vbWin.stake : null) : !krNow ? null : pick?.kind === 'win' ? KR_WIN_STAKE : krHit ? krStake(krNow) : 5000   // 일반승은 늘 10,000 · 룰과 다른 핸디 = 5,000
   useEffect(() => { setAmount(!site ? '' : site.currency === 'usd' ? String(site.default_stake > 0 ? site.default_stake : 5) : String(krAmt ?? stakeOf(stakeMap, game.sport, stakeKey))); amtFresh.current = true }, [siteId, stakeKey, stakeMap]) // eslint-disable-line react-hooks/exhaustive-deps
   // 티어가 늦게 오거나 기준점을 바꾸면 금액도 — 금액을 직접 만졌으면 그대로 둔다
   useEffect(() => { if (site && !isusd && amtFresh.current) setAmount(String(krAmt ?? stakeOf(stakeMap, game.sport, stakeKey))) }, [krAmt]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -994,8 +995,8 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
         {pinTot && <div style={{ marginBottom: 6, fontSize: 11, color: 'var(--text-secondary)' }}>
           <div>피나클 지금 <b style={{ fontSize: 15, color: 'var(--gold)', fontFamily: 'var(--font-num)' }}>{pinTot.line}</b> · 오버 {pinTot.home_odds?.toFixed(2) ?? '–'} / 언더 {pinTot.away_odds?.toFixed(2) ?? '–'} <span style={{ color: 'var(--text-muted)' }}>({dayjs(pinTot.fetched_at).format('HH:mm')} 변동)</span></div>
           <div style={{ color: 'var(--text-muted)' }}>사이트가 더 작으면 오버 · 더 크면 언더 · 같으면 오픈 대비 움직인 쪽</div>
-          <div style={{ color: ouRc ? 'var(--green)' : 'var(--text-muted)', fontWeight: ouRc ? 700 : 400 }}>{ouRc ? `${ouRc.side === 'over' ? '오버' : '언더'} — ${ouRc.why}` : '오픈 대비 0.2점 미만 — 추천 없음'}</div>
         </div>}
+        {(pinTot || ouRc) && <div style={{ marginBottom: 6, fontSize: 11, color: ouRc ? 'var(--green)' : 'var(--text-muted)', fontWeight: ouRc ? 700 : 400 }}>{ouRc ? `${ouRc.side === 'over' ? '오버' : '언더'} ${'★'.repeat(ouRc.stars)}${OU_STAKE[ouRc.stars] ? ` ${OU_STAKE[ouRc.stars].toLocaleString()}원` : ''} — ${ouRc.why}` : '추천 없음 (오픈 대비 0.2점 미만이거나 4.5점 넘게 움직임)'}</div>}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           {ouLines.map(l => (
             <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>

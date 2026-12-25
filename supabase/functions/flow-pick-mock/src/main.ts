@@ -3,10 +3,10 @@
 // 베팅 시점 = NBA 시작 12시간 전 · KBL·WKBL·CBA 4시간 전 (사용자 베팅 시각 근처, scripts/flow_backtest.ts와 같음), 그때까지 받은 피나클 기록만.
 // body: { from?: 'YYYY-MM-DD' } — 주면 그 날짜(KST) 이후 이미 시작한 경기도 그 시점 기록으로 소급. pg_cron 'flow-pick-mock' 10분마다.
 // 언오버 흐름 따라가기 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA): 같은 시점 ouFlow → strategy 'flow_pick_ou' (market total, 총점 2.5~4.5점 이동일 때만 — 2026-12-10, 그 밖은 안 걸음).
-// 2026-12-25 사용자 요청: KBL·WKBL 언오버는 오픈 대비 지금 방향(ouMicro, 시작 6시간 전 — 사용자 베팅 시각) → strategy 'kr_ou', NBA만 flow_pick_ou.
+// 2026-12-25 사용자 요청: 총점 2.5점 미만 이동은 오픈 대비 지금 방향(ouMicro) → 'kr_ou'(KBL·WKBL)·'nba_ou', 2.5~4.5점 이동(★★★)은 예전 'flow_pick_ou'. 언오버 시점 KBL·WKBL 6시간 전·NBA 12시간 전.
 // 묶기: node supabase/functions/flow-pick-mock/build.mjs → index.ts
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
-import { nbaFlow, nbaSizeRule, nbaFatigue, ouRec, isKrOu, OU_FLOW_LEAGUES } from '../../../../src/lib/flowPick'
+import { nbaFlow, nbaSizeRule, nbaFatigue, ouRec, OU_FLOW_LEAGUES } from '../../../../src/lib/flowPick'
 
 const LEAD_H: Record<string, number> = { NBA: 12, KBL: 4, WKBL: 4, CBA: 4 }
 const OU_LEAD_H: Record<string, number> = { KBL: 6, WKBL: 6 }   // 언오버만 다른 시점 (없으면 LEAD_H)
@@ -81,11 +81,11 @@ Deno.serve(async req => {
   const leadPlaced = LEAD_ON ? await placeLeads(now) : 'off'
   if (!games.length) return Response.json({ placed: 0, lead: leadPlaced })
   const ids = games.map(g => g.id)
-  const { data: done } = await sb.from('mock_bets').select('game_id, strategy').in('strategy', ['flow_pick', 'flow_pick_ou', 'kr_ou']).in('game_id', ids)
+  const { data: done } = await sb.from('mock_bets').select('game_id, strategy').in('strategy', ['flow_pick', 'flow_pick_ou', 'kr_ou', 'nba_ou']).in('game_id', ids)
   const have = new Set((done ?? []).filter((r: any) => r.strategy === 'flow_pick').map((r: any) => r.game_id))
-  const haveOu = new Set((done ?? []).filter((r: any) => r.strategy !== 'flow_pick').map((r: any) => `${r.game_id}|${r.strategy}`))
-  const ouKey = (league: string) => (isKrOu(league) ? 'kr_ou' : 'flow_pick_ou')
-  const todo = games.filter(g => (g.betT <= now && !have.has(g.id)) || (g.ouT <= now && OU_FLOW_LEAGUES.includes(g.league) && !haveOu.has(`${g.id}|${ouKey(g.league)}`)))
+  const haveOu = new Set((done ?? []).filter((r: any) => r.strategy !== 'flow_pick').map((r: any) => r.game_id))
+  const ouKey = (league: string, stars: number) => (stars === 3 ? 'flow_pick_ou' : league === 'NBA' ? 'nba_ou' : 'kr_ou')
+  const todo = games.filter(g => (g.betT <= now && !have.has(g.id)) || (g.ouT <= now && OU_FLOW_LEAGUES.includes(g.league) && !haveOu.has(g.id)))
   if (!todo.length) return Response.json({ placed: 0, lead: leadPlaced })
   const tids = todo.map(g => g.id)
   // 1,000줄씩 나눠 받음 (소급 때 경기가 많으면 한 번에 1,000줄까지만 옴)
@@ -100,12 +100,12 @@ Deno.serve(async req => {
     const odds = (M ?? []).filter((r: any) => r.game_id === g.id && r.fetched_at <= iso).map((r: any) => ({ ...r, home_odds: r.home_odds == null ? null : Number(r.home_odds), away_odds: r.away_odds == null ? null : Number(r.away_odds) }))
     // 언오버 (흐름 0.5%p 미만이면 추천 없음 → 걸지 않음; 시작 전까지 다음 실행에 다시 봄 — 시점 기록만 쓰므로 결과는 같음)
     const ouIso = new Date(g.ouT).toISOString()
-    if (g.ouT <= now && OU_FLOW_LEAGUES.includes(g.league) && !haveOu.has(`${g.id}|${ouKey(g.league)}`)) {
+    if (g.ouT <= now && OU_FLOW_LEAGUES.includes(g.league) && !haveOu.has(g.id)) {
       const tl = (T ?? []).filter((r: any) => r.game_id === g.id && r.fetched_at <= ouIso).map((r: any) => ({ ...r, line: Number(r.line), home_odds: r.home_odds == null ? null : Number(r.home_odds), away_odds: r.away_odds == null ? null : Number(r.away_odds) }))
       const o = ouRec(g.league, tl, g.start)
       if (o) rows.push({
         sport: 'basketball', league: g.league, game_id: g.id, game_date: g.date, start_at: g.start, home: g.home, away: g.away,
-        timing: 'pick', strategy: ouKey(g.league), market: 'total', side: o.side, line: o.betLine,
+        timing: 'pick', strategy: ouKey(g.league, o.stars), market: 'total', side: o.side, line: o.betLine,
         odds: o.side === 'over' ? o.overOdds : o.underOdds,
         placed_at: body.from ? ouIso : new Date(now).toISOString(),
         ctx: { stars: o.stars, why: o.why, start: o.start, now: o.now, move: o.move, d_same: o.dSame, dt: o.dt, odds_est: o.oddsEst ?? false, line_at: tl[tl.length - 1]?.fetched_at },
