@@ -8,6 +8,7 @@ import { Trash2, X, Check, Pencil } from 'lucide-react'
 import { inferBaseballLeague, inferSoccerLeague, koCompare, KBO_TEAMS, MLB_TEAMS, NPB_TEAMS, type LeagueOverride } from '../lib/league'
 import { sportGlyph } from '../components/SportIcons'
 import { applyNumericTemplate, extractNumericTemplateValueFromText } from '../lib/betOptions'
+import { koFull } from '../lib/gameSchedule'
 import { settledDayOf, aggregatePnL } from '../lib/pnl'
 
 // 리그 관리 시스템(베팅옵션·리그별 순위, 리그 미지정 베팅 지정) — 데이터/로직은 유지하되 화면에는 표출하지 않음
@@ -1958,11 +1959,25 @@ function SportPanel({ bets, sport, onDeleteRequest, onDeleteTargetRequest, leagu
 }
 
 // 종목별 통계 시작일 (2026-12-06 사용자 요청 — 배당 흐름 보고 베팅 시작한 날) — 이 날짜(bet_date) 이전 베팅은 통계에서 안 보임, 표에 없는 종목은 전체
-const STATS_FROM: Record<string, string> = { soccer: '2026-12-05', basketball: '2026-12-02', volleyball: '2026-12-03' }
+const STATS_FROM: Record<string, string> = { soccer: '2026-12-05', basketball: '2026-12-25', volleyball: '2026-12-25' }
+// 2026-12-25 사용자 요청: 농구·배구 초기화(KBL·WKBL·배구 V2 시작한 날). NBA 12/23~24는 실제 베팅 대신 v4 모의베팅(mock_bets nba_v4)을 통계에만 넣는다
+//  — 1건 1만원 가정, bets 표·잔액·결산에는 없음. 12/25부터는 실제 베팅
+const V4_FROM = '2026-12-23', V4_STAKE = 10000
+interface V4Row { id: number; game_date: string; home: string; away: string; side: 'home' | 'away'; line: number; odds: number; hit: boolean | null; push: boolean | null; graded_at: string }
+const isV4 = (b: Pick<Bet, 'id'>) => b.id.startsWith('v4-')
+function v4ToBet(m: V4Row): Bet {
+  const home = m.side === 'home', mine = home ? Number(m.line) : -Number(m.line), odds = Number(m.odds)
+  const text = `${koFull(home ? m.home : m.away)} ${home ? '홈' : '원정'} ${mine === 0 ? '승리' : `${Math.abs(mine)} ${mine > 0 ? '플핸' : '마핸'}`}`
+  const result = m.push ? 'push' : m.hit ? 'win' : 'loss'
+  return { id: `v4-${m.id}`, created_at: m.graded_at, result_at: m.graded_at, bet_date: m.game_date, sport: 'basketball', league: 'NBA', match: text, pick: text,
+    market: mine === 0 ? 'moneyline' : 'handicap', odds, stake: V4_STAKE, result, profit: result === 'win' ? Math.round(V4_STAKE * (odds - 1)) : result === 'loss' ? -V4_STAKE : 0,
+    memo: 'NBA v4 모의', site_id: null, parlay_group: null, parlay_leg: 1, is_live: false, is_pinned: false, usd_krw_rate: null, cashout_amount: null, stats_excluded: false, bet_option: null, is_mock: false } as Bet
+}
 const inStatsRange = (b: Bet) => !STATS_FROM[b.sport] || b.bet_date >= STATS_FROM[b.sport]
 
 export default function Stats() {
   const [rawBets, setRawBets] = useState<Bet[]>([])
+  const [v4Bets, setV4Bets] = useState<Bet[]>([])
   const [sites, setSites]     = useState<Site[]>([])
   const [rateMap, setRateMap] = useState<Record<string, number>>({})
   const [period, setPeriod]   = useState<'all' | '7d' | '30d' | '90d'>('all')
@@ -1988,6 +2003,11 @@ export default function Stats() {
 
   const BASEBALL_FIXED_LEAGUES = ['KBO', 'MLB', 'NPB', 'CPBL', 'LMB']
 
+  useEffect(() => {
+    supabase.from('mock_bets').select('id,game_date,home,away,side,line,odds,hit,push,graded_at').eq('strategy', 'nba_v4').eq('timing', 'pick')
+      .gte('game_date', V4_FROM).lt('game_date', STATS_FROM.basketball).not('graded_at', 'is', null).order('start_at')
+      .then(({ data }) => setV4Bets(((data ?? []) as V4Row[]).map(v4ToBet)))
+  }, [])
   useEffect(() => { loadSoccerTracked(); loadBets(); loadSites(); loadRates(); loadSoccerLeagueData(); loadBaseballLeagueData(); loadEsportsLeagueData(); loadBasketballLeagueData(); loadVolleyballLeagueData(); loadBetOptions() }, [])
   async function loadSoccerTracked() {
     const { data } = await supabase.from('stats_tracked_options').select('*').eq('sport', 'soccer').order('sort_order').order('created_at')
@@ -2024,12 +2044,14 @@ export default function Stats() {
   // "기타"로 빠진 베팅을 등록된 베팅옵션 중 하나로 수동 재지정 — 문구가 제각각이라 패턴매칭이
   // 안 되는 과거 베팅도 옵션별 통계에 잡히게 해준다. 그 옵션이 나중에 삭제되면 다시 기타로 빠진다.
   async function assignBetOptionToBets(ids: string[], label: string) {
+    ids = ids.filter(id => !isV4({ id }))
     if (!label || ids.length === 0) return
     await supabase.from('bets').update({ bet_option: label }).in('id', ids)
     await loadBets()
   }
   // 통계 제외/복구: 베팅 자체는 그대로 두고 stats_excluded 플래그만 바꾼다 (잔액·결산에는 영향 없음).
   async function setStatsExcluded(bet: Bet, exclude: boolean) {
+    if (isV4(bet)) { alert('NBA v4 모의 기록이라 여기서 뺄 수 없어요'); return }
     const { error } = await supabase.from('bets').update({ stats_excluded: exclude }).eq('id', bet.id)
     if (error) { alert('처리 실패: ' + error.message); return }
     setRawBets(prev => prev.map(b => b.id === bet.id ? { ...b, stats_excluded: exclude } : b))
@@ -2189,7 +2211,7 @@ export default function Stats() {
   // 모의베팅도 실제 통계에서는 전부 빼고 "모의" 탭에서만 따로 집계한다.
   const mockAll: Bet[] = allBets.filter(b => !b.stats_excluded && b.is_mock && inStatsRange(b))
   // 카지노는 더 이상 쓰지 않으므로 예전 카지노 기록도 통계에서 뺀다
-  const bets: Bet[] = allBets.filter(b => !b.stats_excluded && !b.is_mock && b.sport !== 'casino' && inStatsRange(b))
+  const bets: Bet[] = [...allBets.filter(b => !b.stats_excluded && !b.is_mock && b.sport !== 'casino' && inStatsRange(b)), ...v4Bets]
   // 현재 종목 탭의 "최근 합류" 대상 (라이브 탭은 라이브 베팅, 종목 탭은 그 종목의 단폴·비라이브 베팅)
   const recentSportBets = activeSport === 'all' || activeSport === 'mock' ? [] : allBets.filter(b => !b.is_mock).filter(b => activeSport === 'live' ? b.is_live : (b.sport === activeSport && b.parlay_group === null && !b.is_live))
 
@@ -2238,7 +2260,7 @@ export default function Stats() {
   return (
     <div className="page">
       <div className="flex-between mb-16">
-        <h1 className="page-title">통계 <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-muted)' }}>축구 12.05 · 농구 12.02 · 배구 12.03부터</span></h1>
+        <h1 className="page-title">통계 <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-muted)' }}>축구 12.05 · 농구·배구 12.25부터{v4Bets.length > 0 && ` · NBA 12.23~24는 v4 모의 ${v4Bets.length}건 (1만원 가정)`}</span></h1>
         <div className="filter-bar" style={{ margin: 0 }}>
           {(['all','7d','30d','90d'] as const).map(p => (
             <button key={p} className={`filter-chip ${period === p ? 'active' : ''}`} onClick={() => setPeriod(p)}>

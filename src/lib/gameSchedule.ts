@@ -63,6 +63,8 @@ export function shortTeamName(name: string): string {
 }
 /** 화면용 짧은 이름 */
 export const koName = (n?: string) => (n && NBA[n]?.[0]) || n || '?'
+/** 베팅 기록과 같은 NBA 정식 한글 이름 */
+export const koFull = (n?: string) => (n && NBA[n]?.[1]) || n || '?'
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '')
 
