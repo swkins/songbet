@@ -19,6 +19,7 @@ const OLD = ['pre22', 'bet', 'close']   // NBA·KBL 예전 방법 (sport 칸 비
 
 // 2026-12-25 사용자 요청: 농구·배구 통계 초기화(이 날 경기부터 — supabase/mock_reset.sql 뷰와 같은 날짜), 농구·배구는 지금 추천만
 const RESET_FROM = '2026-12-25'
+const NBA_V4_FROM = '2026-12-23'   // v4는 만든 뒤 실제로 쌓인 기록부터 (그 전은 소급 계산이라 뺌)
 const SHOW: Partial<Record<Sport, string[]>> = { basketball: ['kr_v2', 'nba_v4'], volleyball: ['vb_v3', 'vb_v2_pts'] }   // 배구 V2 승의 키는 vb_v3
 
 const sportOf = (s: Stat): Sport => (s.sport as Sport) ?? 'basketball'
@@ -39,7 +40,7 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'rv', title: '반대 (나쁜 방법의 반대쪽)', desc: '반대 방법이 없던 나쁜 방법을 뒤집음 — 배당은 마진 3.5% 가정 추정' },
   ],
   basketball: [
-    { id: 'nbaver', title: 'NBA 추천 (v4)', desc: '지금 추천 그대로 · 시작 12시간 전 — 2026-12-25 경기부터 새로 쌓음' },
+    { id: 'nbaver', title: 'NBA 추천 (v4)', desc: '지금 추천 그대로 · 시작 12시간 전 — v4를 쓰기 시작한 2026-12-23 경기부터' },
     { id: 'krver', title: 'KBL · WKBL 추천 (V2)', desc: '지금 추천 그대로 · 시작 4시간 전 — 2026-12-25 경기부터 새로 쌓음' },
     { id: 'pick', title: '배당 흐름 추천 (실제 픽)', desc: '분석 칸 추천을 그대로 — NBA 12시간 전 · 국내 4시간 전' },
     { id: 'lead', title: 'NBA 베팅 시각 비교 (지금 룰 · 시작 1~15시간 전)', desc: '핸디 크기 구간 + 배당 흐름을 매시간 하나씩 — 그 시각까지 받은 피나클 기록만 (2026-12-22 경기~). 시간 순' },
@@ -183,7 +184,7 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
       .eq('strategy', openRow.key)
     if (['nba', 'nbasub', 'kbl'].includes(openRow.group)) q = q.in('timing', OLD)
     else q = q.eq('sport', sport).neq('timing', 'close')
-    if (sport !== 'soccer') q = q.gte('game_date', RESET_FROM)
+    if (sport !== 'soccer') q = q.gte('game_date', openRow.key === 'nba_v4' ? NBA_V4_FROM : RESET_FROM)
     if (league !== '전체') q = q.eq('league', league)
     q.order('start_at', { ascending: false }).limit(40).then(({ data }) => setBets((data ?? []) as Bet[]))
   }, [open, league]) // eslint-disable-line react-hooks/exhaustive-deps
