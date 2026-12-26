@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
 import { loadOdds, loadPinLines, lastLine, loadVbPts, type VbPtsLine, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
 import { type VbHcap, vbV2, vbHomeProb, loadVbShift, vbPtsFlip } from '../lib/vbRule'
-import { nbaFlow, nbaV4, nbaFatigue, ouRec, OU_STAKE, volleyFlow, VB_FLOW_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
+import { nbaFlow, nbaV4, nbaFatigue, ouRec, OU_STAKE, volleyFlow, VB_FLOW_REC, OU_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { cbaRule, CBA_STAKE, type CbaRule } from '../lib/cbaRule'
 import { krRule, krStake, useKrTiers, KR_TIER_KO, krAt, krRow, krWinOver, KR_WIN_STAKE, type KrRule } from '../lib/krRule'
 import B2bTag from './B2bTag'
@@ -176,7 +176,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
       kr ?? cba ?? (bFlow && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA'
         ? (g.league === 'NBA' ? nbaV4(nbaFlow(bLines[g.id], pinOdds, g.start), nbaFatigue(nbaRec, g.id), nbaOv[g.id]) : nbaFlow(bLines[g.id], pinOdds, g.start))  // NBA = v4 (구간 룰 + 박빙 일반승)
         : null)
-    const bOu = bFlow && OU_FLOW_LEAGUES.includes(g.league) ? ouRec(g.league, bLines[g.id], g.start) : null
+    const bOu = OU_REC && bFlow && OU_FLOW_LEAGUES.includes(g.league) ? ouRec(g.league, bLines[g.id], g.start) : null
     // 배구 V2 = 일반승(홈 기본, 홈 배당 오르면 원정) + 포인트 전환 기준점 (2026-12-25 사용자 요청)
     const vbR = !live && g.sport === 'volleyball' ? vbV2(oddsRaw[g.id], g.start) : null
     const vb = vbR ? { ...vbR, flip: vbSh[g.league] != null ? vbPtsFlip(g.league, vbR.h, vbR.a, vbSh[g.league]).over : null, pts: vbPtsLn[g.id] ?? null } : null
@@ -1004,9 +1004,9 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
         <div style={label}>언오버 <span style={{ fontWeight: 400 }}>{totalLn ? `(${totalLn.pin ? '피나클' : '최근'} 총점 기준점 ${totalLn.line} 근처)` : '(총점 기준점 없음)'}</span></div>
         {pinTot && <div style={{ marginBottom: 6, fontSize: 11, color: 'var(--text-secondary)' }}>
           <div>피나클 지금 <b style={{ fontSize: 15, color: 'var(--gold)', fontFamily: 'var(--font-num)' }}>{pinTot.line}</b> · 오버 {pinTot.home_odds?.toFixed(2) ?? '–'} / 언더 {pinTot.away_odds?.toFixed(2) ?? '–'} <span style={{ color: 'var(--text-muted)' }}>({dayjs(pinTot.fetched_at).format('HH:mm')} 변동)</span></div>
-          <div style={{ color: 'var(--text-muted)' }}>사이트가 더 작으면 오버 · 더 크면 언더 · 같으면 오픈 대비 움직인 쪽</div>
+          {OU_REC && <div style={{ color: 'var(--text-muted)' }}>사이트가 더 작으면 오버 · 더 크면 언더 · 같으면 오픈 대비 움직인 쪽</div>}
         </div>}
-        {(pinTot || ouRc) && <div style={{ marginBottom: 6, fontSize: 11, color: ouRc ? 'var(--green)' : 'var(--text-muted)', fontWeight: ouRc ? 700 : 400 }}>{ouRc ? `${ouRc.side === 'over' ? '오버' : '언더'} ${'★'.repeat(ouRc.stars)}${OU_STAKE[ouRc.stars] ? ` ${OU_STAKE[ouRc.stars].toLocaleString()}원` : ''} — ${ouRc.why}` : '추천 없음 (오픈 대비 0.2점 미만이거나 4.5점 넘게 움직임)'}</div>}
+        {OU_REC && (pinTot || ouRc) && <div style={{ marginBottom: 6, fontSize: 11, color: ouRc ? 'var(--green)' : 'var(--text-muted)', fontWeight: ouRc ? 700 : 400 }}>{ouRc ? `${ouRc.side === 'over' ? '오버' : '언더'} ${'★'.repeat(ouRc.stars)}${OU_STAKE[ouRc.stars] ? ` ${OU_STAKE[ouRc.stars].toLocaleString()}원` : ''} — ${ouRc.why}` : '추천 없음 (오픈 대비 0.2점 미만이거나 4.5점 넘게 움직임)'}</div>}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           {ouLines.map(l => (
             <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>

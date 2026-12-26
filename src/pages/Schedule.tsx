@@ -7,7 +7,7 @@ import SoccerPlusList from '../components/SoccerPlusList'
 import { dogPick, dogTip, o25Pick, favWinPick, reversalPick, ouFadePick } from '../lib/flowSignal'
 import { loadO25, loadPinAh } from '../lib/fairOdds'
 import B2bTag from '../components/B2bTag'
-import { ouRec, OU_FLOW_LEAGUES, nbaFatigue } from '../lib/flowPick'
+import { ouRec, OU_REC, OU_FLOW_LEAGUES, nbaFatigue } from '../lib/flowPick'
 import type { BetPreset } from '../components/BetModePanel'
 import GameAnalysis from '../components/GameAnalysis'
 import { Activity, ClipboardCheck } from 'lucide-react'
@@ -111,7 +111,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     loadPinAh(soccerIds.split(',')).then(m => { if (!off) setAh(m) }).catch(() => {})
     return () => { off = true }
   }, [soccerIds])
-  const basketIds = useMemo(() => items.filter(g => g.sport === 'basketball' && OU_FLOW_LEAGUES.includes(g.league) && gameState(g) === 'pre').map(g => g.id).join(','), [items])
+  const basketIds = useMemo(() => items.filter(g => OU_REC && g.sport === 'basketball' && OU_FLOW_LEAGUES.includes(g.league) && gameState(g) === 'pre').map(g => g.id).join(','), [items])
   useEffect(() => {
     let off = false
     if (!basketIds) { setOuLines({}); return }
@@ -137,7 +137,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     const r = favWinPick(plusHist(odds[g.id]))
     return r?.ok ? r : null
   }
-  const ouOf = (g: Item) => (g.sport === 'basketball' && OU_FLOW_LEAGUES.includes(g.league) ? ouRec(g.league, ouLines[g.id], g.start) : null)
+  const ouOf = (g: Item) => (OU_REC && g.sport === 'basketball' && OU_FLOW_LEAGUES.includes(g.league) ? ouRec(g.league, ouLines[g.id], g.start) : null)
   const overOf = (g: Item) => {
     if (g.sport !== 'soccer') return null
     const x = o25[g.id]; if (!x) return null
