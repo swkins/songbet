@@ -7,8 +7,7 @@ import { nbaArenaKm } from './fatigue'
 // 기본 = 오픈(처음 받은 기록) 대비 지금 떨어진 쪽 — 돈이 몰린 쪽 (2026-12-07 사용자 요청: 오픈 대비가 가장 중요).
 // 우선순위: 1 라인 변경 → 2 같은 라인 배당 하락 → 3 일반승 배당 하락 → 4 라인 미세(1점 미만) → 5 배당 미세(오픈 대비 NEAR_P+)
 // → 오픈과 거의 같으면 오픈 대비 아주 작은 움직임 → 6 황금 플핸 → 롤링 홈 (최근 한 번 움직인 것은 안 봄 — 2026-12-15 사용자 요청).
-// 단 역배 쪽 최근 연속 흐름(라인·핸디 배당·일반승 중 2번+ 연속, 정배 쪽 연속은 무시)이 있으면 그게 최우선 — 반대면 뒤집음 (2026-12-13 사용자 요청). 한 번만 바뀐 건 오픈 대비 그대로.
-// 최근 연속 흐름(라인·핸디 배당·일반승 중 연속이 가장 긴 것): 같은 쪽 2번 ★+1·3번+ ★+2, 반대 2번 ★−1·3번+ 최근 흐름 쪽으로 뒤집음.
+// 마지막 연속 흐름으로 뒤집기·★ 더하기는 2026-12-26 사용자 요청으로 끔 (`RUN_FOLLOW` false) — 오픈 대비 지금까지의 큰 흐름만 본다.
 // 왔다갔다하면 지켜보기 −★. 추천도 ★5~★1, 신호 없으면 롤링 홈.
 // 시작 배당: 오픈(Action Network book 30)은 며칠 전 대략 잡은 값일 수 있어, 우리가 처음 받은 기준점이 오픈과 다르면 그걸 '실제 시작'으로 본다.
 // 과거 근거(오픈→마감, 손익분기 52.4%): 역배 쪽 2.5점+ 55~57% (2011-22·2025-26 둘 다) · 정배 쪽 2.5점+ 49~51% (신호 없음) · 1.5~2점 엇갈림.
@@ -18,6 +17,8 @@ export const LINE_MIN = 1          // 점 — 1순위 라인 변경
 export const SAME_MIN = 1.5        // %p — 2순위 같은 라인 배당 하락 (마진 뺀 확률)
 export const ML_MIN = 2            // %p — 3순위 일반승 배당 하락
 export const ML_STRONG = 4.5       // %p — 일반승 크게
+// 마지막 연속 흐름(역배 쪽 2번+)으로 뒤집기·★ 더하기 — 2026-12-26 사용자 요청으로 끔: 오픈 대비 지금까지의 큰 흐름만 본다 (다시 켜려면 true)
+export const RUN_FOLLOW = false
 export const STREAK_N = 3          // 연속 횟수 — 이 이상이면 +★
 export const MICRO_P = 0.25       // %p — 피나클 한 칸 정도 (이보다 작으면 안 움직인 것)
 export const NEAR_P = 1           // %p — 오픈 대비 배당 변화가 이보다 작으면 '오픈과 거의 같음' → 그때만 최근 흐름 (2026-12-07 사용자 요청)
@@ -273,7 +274,7 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
   // 라인(0.5점+)·핸디 배당·일반승(0.5%p+) 중 연속 횟수가 가장 긴 것이 2번+면 그 방향을 따른다 —
   // 같은 쪽 2번 ★+1·3번+ ★+2 / 반대면 정배·역배·크기 상관없이 최근 흐름 쪽으로 뒤집음 (★2, 합 2%p+·라인 1점+ ★3, 3번+ ★+1).
   // 황금 플핸·롤링 홈(신호 없음)에도 적용.
-  if (!flipped) {
+  if (RUN_FOLLOW && !flipped) {
     type Rn = { name: string; side: 'home' | 'away'; n: number; sum: number; unit: string; big: boolean }
     const rns: Rn[] = []
     if (lineRun.dir && Math.abs(lineRun.sum) >= 0.5) rns.push({ name: '라인', side: dirSide(lineRun.dir)!, n: lineRun.n, sum: Math.abs(lineRun.sum), unit: '점', big: Math.abs(lineRun.sum) >= 1 })

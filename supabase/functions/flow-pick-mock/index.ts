@@ -53,6 +53,7 @@ var LINE_MIN = 1;
 var SAME_MIN = 1.5;
 var ML_MIN = 2;
 var ML_STRONG = 4.5;
+var RUN_FOLLOW = false;
 var STREAK_N = 3;
 var NEAR_P = 1;
 var CLASH_P = 2;
@@ -284,7 +285,7 @@ function nbaFlow(lines, odds, startAt) {
       }
     }
   }
-  if (!flipped) {
+  if (RUN_FOLLOW && !flipped) {
     const rns = [];
     if (lineRun.dir && Math.abs(lineRun.sum) >= 0.5) rns.push({ name: "라인", side: dirSide(lineRun.dir), n: lineRun.n, sum: Math.abs(lineRun.sum), unit: "점", big: Math.abs(lineRun.sum) >= 1 });
     for (const [name, run] of [["핸디 배당", same?.run], ["일반승", ml?.run]])
