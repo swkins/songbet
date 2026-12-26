@@ -317,6 +317,8 @@ export function ahPair(lines: AhLines | null | undefined, side: Side, line: numb
 //   안 뺀 것: +1.5 리그별(앞에서 나빴던 스코틀랜드·그리스 등은 뒤 시즌 괜찮음), +2.5 그리스(뒤 +0.8%), 정배 1.55~1.59.
 // 2.5 오버 배당이 아직 없으면 걸러 볼 수 없어 추천 보류. 뺀 경기는 모의베팅 fl_s_min_out으로 비교 (supabase/soccer_min_mock.sql — 고치면 같이).
 export const DOG_OVER_MIN = 1.395
+// +1.5: 챔피언스리그 167건 −13.4% · 터키 322건 −7.4% (2026-12-26 사용자 결정 — 전력 격차가 커서 나아지기 어려운 리그)
+export const DOG15_SKIP = ['챔피언스리그', '터키']
 export const DOG25_SKIP = ['분데스리가', '프리메이라리가']
 /** 플핸 위험구간이면 이유, 아니면 null */
 export function dogSkip(line: number, fav: number, over: number | null | undefined, league: string | null | undefined): string | null {
@@ -324,6 +326,7 @@ export function dogSkip(line: number, fav: number, over: number | null | undefin
   if (!over || !(over > 1)) return '2.5 오버 배당 기다림'
   if (over < DOG_OVER_MIN) return `골 많이 나는 경기 — 2.5 오버 ${over.toFixed(2)} (1.40 미만)`
   if (line === 1.5 && fav >= 1.65 && over >= 1.695 && over < 1.895) return `위험구간 — 정배 ${fav.toFixed(2)}(1.65~1.79) & 2.5 오버 ${over.toFixed(2)}(1.70~1.89)`
+  if (line === 1.5 && league && DOG15_SKIP.includes(league)) return `위험구간 — ${league} +1.5`
   if (line === 2.5 && league && DOG25_SKIP.includes(league)) return `위험구간 — ${league} +2.5`
   return null
 }
