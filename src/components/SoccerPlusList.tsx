@@ -45,7 +45,7 @@ export default function SoccerPlusList({ onGoBet }: { onGoBet?: (t: RulebookBet)
     <div className="card" style={{ padding: '12px 14px' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         <span style={{ fontSize: 15, fontWeight: 800 }}>📈 역배 플핸 추천</span>
-        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>오늘·내일 경기 전 · 정배 배당 구간으로만 (배당 흐름 안 봄) · 1.80↑ +0.5 · 1.45~1.79 +1.5 · 1.10~1.29 +2.5 · 사이트 최소 배당 이상일 때만</span>
+        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>오늘·내일 경기 전 · 정배 배당 구간으로만 (배당 흐름 안 봄) · 1.45~1.79 +1.5 · 1.10~1.29 +2.5 · 사이트 최소 배당 이상일 때만</span>
         <button type="button" className="btn" onClick={() => setReload(x => x + 1)} style={{ marginLeft: 'auto', fontSize: 11, padding: '3px 10px' }}>새로고침</button>
       </div>
       {!rows ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>찾는 중…</div> : <>
@@ -83,7 +83,7 @@ export default function SoccerPlusList({ onGoBet }: { onGoBet?: (t: RulebookBet)
                     <tr key={x.id}>
                       <td style={{ ...cell, whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>{when(x.start)}<div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{leagueLabel(x.league)}</div></td>
                       <td style={cell}>{x.home} vs {x.away}</td>
-                      <td style={{ ...cell, fontSize: 11, color: 'var(--text-muted)' }}>{!x.f ? '해외 배당 없음' : `승무패 ${now(x)} — 정배 승 구간(1.30~1.44) 또는 1.10 미만`}</td>
+                      <td style={{ ...cell, fontSize: 11, color: 'var(--text-muted)' }}>{!x.f ? '해외 배당 없음' : `승무패 ${now(x)} — 정배 1.80 이상 · 정배 승 구간(1.30~1.44) · 1.10 미만`}</td>
                     </tr>
                   ))}
                 </tbody>

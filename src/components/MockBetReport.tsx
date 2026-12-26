@@ -28,7 +28,7 @@ const sportOf = (s: Stat): Sport => (s.sport as Sport) ?? 'basketball'
 interface Group { id: string; title: string; desc: string }
 const GROUPS: Record<Sport, Group[]> = {
   soccer: [
-    { id: 'rec', title: '지금 쓰는 추천 룰', desc: '분석 칸 추천과 같은 조건 — 역배 플핸 · 2.5 오버 · 롤링 정배 승' },
+    { id: 'rec', title: '지금 추천 — 사이트 최소 배당', desc: '화면 추천과 같은 조건 · 시작 5시간 전 · 최소 배당에 딱 맞춰 걸었다고 계산 (2026-12-27 새벽 경기부터) — 실제 배당이 더 높으면 성적은 더 좋음' },
     { id: 'zone', title: '배당 구간별 (흐름 안 봄)', desc: '역배 +0.5 · +1.5 · +2.5 · 정배 승 · 2.5 오버를 배당 구간마다 — 시작 5시간 전 Bet365 배당(2026-12-26부터, 그 전 피나클). Bet365에 없는 +1.5·+2.5는 추정 배당. 구간 순' },
     { id: 'lead', title: '베팅 시각 비교 (흐름 룰 · 시작 1~24시간 전)', desc: '같은 룰을 매시간 하나씩 — 그 시각까지 받은 피나클 기록만 (2026-12-21~). 시간 순' },
     { id: 'plus', title: '역배 플핸 — 비교 · 구간', desc: '예전 룰과 역배·무 확률 변화 구간별' },
@@ -65,7 +65,7 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'gen', title: '흐름 공통 방법', desc: '시작 5시간 전 피나클 흐름으로' },
   ],
 }
-const SOCCER_REC = ['fl_s_zn_all', 'fl_s_o25_up2', 'fl_s_zn_w_130']
+const SOCCER_REC = ['fl_s_min_w', 'fl_s_min_o25', 'fl_s_min_p15', 'fl_s_min_p25']
 function groupOf(sport: Sport, key: string, timing: string): string {
   if (OLD.includes(timing)) {
     if (key.startsWith('kbl_')) return 'kbl'

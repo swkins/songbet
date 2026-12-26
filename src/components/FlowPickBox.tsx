@@ -306,7 +306,7 @@ export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: 
     <div style={{ ...box, marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 800 }}>역배 플핸 추천</span>
-        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>정배 배당 구간으로만 (배당 흐름 안 봄) · 1.80↑ +0.5 · 1.45~1.79 +1.5 · 1.10~1.29 +2.5 · 사이트 최소 배당 이상일 때만</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>정배 배당 구간으로만 (배당 흐름 안 봄) · 1.45~1.79 +1.5 · 1.10~1.29 +2.5 · 사이트 최소 배당 이상일 때만</span>
       </div>
       {!pin?.history.length ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>해외 배당 기록이 아직 없습니다.</div> : (
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
@@ -314,7 +314,7 @@ export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: 
             : <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>해당 없음</span>}
           {d && <PlusMinTag d={d} />}
           {d && <PlusLineOdds f={pin} side={d.side} line={d.line} />}
-          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{d ? `정배 ${d.fav.toFixed(2)}${d.min ? ` · 적중 확률 ${(d.min.p * 100).toFixed(1)}%` : ''}` : fv == null ? '' : fv < 1.1 ? '정배 1.10 미만 — 구간 밖' : `정배 ${fv.toFixed(2)} (1.30~1.44) — 정배 승만 추천`}</span>
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{d ? `정배 ${d.fav.toFixed(2)}${d.min ? ` · 적중 확률 ${(d.min.p * 100).toFixed(1)}%` : ''}` : fv == null ? '' : fv < 1.1 ? '정배 1.10 미만 — 구간 밖' : fv >= 1.8 ? `정배 ${fv.toFixed(2)} (1.80 이상) — 추천 안 함` : `정배 ${fv.toFixed(2)} (1.30~1.44) — 정배 승만 추천`}</span>
         </div>
       )}
     </div>

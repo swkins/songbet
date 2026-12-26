@@ -241,7 +241,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     : <>
       <div style={{ display: 'flex', gap: 4, marginBottom: 6 }}>
         <button type="button" style={{ ...btn(!detect), flex: 1, padding: '5px 0' }} onClick={() => setDetect(false)}>전체</button>
-        <button type="button" style={{ ...btn(detect), flex: 1, padding: '5px 0' }} onClick={() => setDetect(true)} title="축구: 역배 플핸 — 정배 1.80↑ +0.5 · 1.45~1.79 +1.5 · 1.10~1.29 +2.5 (배당 흐름 안 봄) + 정배 승 · 2.5 오버 · 농구 언오버 추천">필터</button>
+        <button type="button" style={{ ...btn(detect), flex: 1, padding: '5px 0' }} onClick={() => setDetect(true)} title="축구: 역배 플핸 — 정배 1.45~1.79 +1.5 · 1.10~1.29 +2.5 (배당 흐름 안 봄) + 정배 승 · 2.5 오버 · 농구 언오버 추천">필터</button>
       </div>
       {!detect && pastBox}
       {(prevDate = '', upcoming.length ? upcoming.map(card) : <div style={{ ...muted, padding: 6 }}>{detect ? '필터에 맞는 경기가 없습니다.' : '남은 경기가 없습니다.'}</div>)}

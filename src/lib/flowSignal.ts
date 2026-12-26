@@ -292,6 +292,8 @@ export function favSteamPick(hist: PlusPoint[], main: MainAh | null): FavSteamPi
 // 근거: 피나클 배당 수익률 흐름 맞음 vs 안 맞음 — 과거 4시즌 +0.5 실제 핸디 −2.2%(1,410) vs −2.1%(2,646) · 11/28~12/21 세 핸디 −0.2%(245) vs +0.8%(580). 구간 전체 = 약 −2%(롤링용).
 // 최소 배당 = 0.98 ÷ 그 경기 피나클 핸디 확률(마진 뺀 비례), 피나클에 그 핸디가 없으면 plusSiteMin(과거 적중률 식) — 식으로 고른 경기가 더 맞지는 않았다(+0.5 넘은 경기 −2.8% · 못 넘은 −1.8%).
 // 흐름 모의베팅(fl_s_plus_*·fl_fade2_* 등)은 그대로 계속, 구간 모의베팅 fl_s_zn_* (supabase/soccer_zone_mock_bets.sql).
+// 2026-12-26 사용자 요청: +0.5(정배 1.80↑)는 추천 안 함 — 축구 추천은 정배 승 · 2.5 오버 · 역배 +1.5 · +2.5만. 다시 켜려면 true
+export const DOG05_REC = false
 export interface DogPick { side: Side; line: number; min: PlusMin | null; pin: number | null; fav: number }
 /** 피나클 핸디 양쪽 배당(me = 고른 쪽) → 사이트 최소 배당, 없으면 과거 적중률 식 */
 export function dogMin(line: number, now: PlusPoint | null | undefined, pair: { me: number; op: number } | null | undefined, ou: { o: number; u: number } | null | undefined): PlusMin | null {
@@ -311,7 +313,7 @@ export function dogPick(hist: PlusPoint[], lines: AhLines | null | undefined, ou
   const now = hist[hist.length - 1]
   if (!now) return null
   const side: Side = now.h <= now.a ? 'away' : 'home', fav = Math.min(now.h, now.a), line = plusLineFor(fav, Math.max(now.h, now.a))
-  if (!line || (FW_REC && fav >= FW_MIN && fav < FW_MAX)) return null
+  if (!line || (line === 0.5 && !DOG05_REC) || (FW_REC && fav >= FW_MIN && fav < FW_MAX)) return null
   const pair = ahPair(lines, side, line)
   return { side, line, min: dogMin(line, now, pair, ou), pin: pair?.me ?? null, fav }
 }
