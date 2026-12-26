@@ -84,7 +84,7 @@ function TotalFlow({ rows, volley }: { rows: TotalRow[] | null | undefined; voll
   return (
     <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
       <div style={{ fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 11, marginBottom: 4, color: 'var(--text-primary)' }}>
-        언오버 기준점 <span style={{ fontWeight: 400, fontSize: 10, color: 'var(--text-muted)' }}>{volley ? 'Bet365 포인트' : '피나클'}{list.length > 1 ? ` · 오픈 대비 ${mv ? `${mv > 0 ? '+' : ''}${mv}점` : '그대로'}` : ''}</span>
+        언오버 기준점 <span style={{ fontWeight: 400, fontSize: 10, color: 'var(--text-muted)' }}>{volley ? 'Bet365 포인트' : now?.src === 'bet365' ? 'Bet365' : '피나클'}{list.length > 1 ? ` · 오픈 대비 ${mv ? `${mv > 0 ? '+' : ''}${mv}점` : '그대로'}` : ''}</span>
       </div>
       {rows === undefined ? <div style={muted}>불러오는 중…</div>
         : rows === null ? <div style={muted}>불러오지 못함</div>

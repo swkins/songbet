@@ -2,7 +2,7 @@
 // NBA = Action Network 9개 북 평균(오픈·홈 티켓% 포함), 국내 = BetExplorer 평균배당, 축구 = ESPN · DraftKings 승무패(오픈 포함), K리그·J2 = BetExplorer 승무패. 홈/원정은 일정 기준.
 import { supabase } from './supabase'
 import { openCut } from './fairOdds'
-import { withB365Open, eqOpen } from './b365Open'
+import { withB365Open, eqOpen, isMain } from './b365Open'
 
 export interface OddsSnap {
   id: number; fetched_at: string; league: string; game_date: string; game_id: string; source: string
@@ -27,11 +27,33 @@ export async function loadOdds(fromDate: string): Promise<Record<string, OddsSna
     ;(out[r.game_id] ??= []).push(s)
   }
   await addPinOpen(out).catch(() => {})
+  await swapB365(out, { from: fromDate }).catch(() => {})
   await addB365Open(out).catch(() => {})
   return out
 }
 
-/** NBA 오픈 = Bet365 오픈배당, 그 뒤 흐름은 피나클 (2026-12-26 사용자 요청) — 피나클 기록 맨 앞에 Bet365 오픈 한 줄을 끼운다 */
+/** 1,000줄씩 끝까지 */
+async function allRows<T>(q: (a: number, b: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = []
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await q(i, i + 999)
+    if (error) throw new Error(error.message)
+    out.push(...((data ?? []) as T[]))
+    if (!data || data.length < 1000) return out
+  }
+}
+/** NBA 승패 = Bet365 (2026-12-26 사용자 요청 — 피나클은 자주 막힘): Bet365 기준점이 있는 경기는 기록을 통째로 Bet365로 (첫 줄 = Bet365 오픈배당, 뷰 main_odds) */
+export async function swapB365(out: Record<string, OddsSnap[]>, by: { from: string } | { id: string }) {
+  const data = await allRows<OddsSnap>((a, b) => {
+    const q = supabase.from('main_odds').select('*').eq('source', 'bet365')
+    return ('id' in by ? q.eq('game_id', by.id) : q.gte('game_date', by.from)).order('fetched_at').order('id').range(a, b)
+  })
+  const m: Record<string, OddsSnap[]> = {}
+  for (const r of data) (m[r.game_id] ??= []).push({ ...r, home_odds: num(r.home_odds), away_odds: num(r.away_odds), open_home: null, open_away: null, home_tickets: null, books: null })
+  Object.assign(out, m)
+}
+
+/** Bet365 기준점이 아직 없는 NBA 경기: 오픈 = Bet365 오픈배당, 그 뒤 흐름은 피나클 (2026-12-26 사용자 요청) — 피나클 기록 맨 앞에 Bet365 오픈 한 줄을 끼운다 */
 export async function addB365Open(out: Record<string, OddsSnap[]>) {
   const ids = Object.keys(out).filter(k => out[k].some(r => r.league === 'NBA' && r.source === 'pinnacle'))
   for (let i = 0; i < ids.length; i += 100) {
@@ -91,7 +113,7 @@ const num = (v: unknown) => (v == null ? null : Number(v))
  *  피나클 기록이 있으면 피나클만, 없으면 마지막 기록의 출처만 */
 export function oneSource<T extends { source: string | null }>(list: T[] | undefined): T[] {
   if (!list?.length) return []
-  const src = list.some(r => r.source === 'pinnacle') ? 'pinnacle' : list[list.length - 1].source
+  const src = (list.find(r => isMain(r.source)) ?? list[list.length - 1]).source
   return list.filter(r => r.source === src)
 }
 /** 승무패 흐름 기록 (역배 플핸 추천 `plusPick`용) — 한 출처, 피나클은 첫 기록이 오픈, 다른 출처는 오픈 칸이 있으면 맨 앞에 */
@@ -108,7 +130,7 @@ export function oddsTrend(list0: OddsSnap[] | undefined) {
   if (!list.length) return null
   const last = list[list.length - 1], first = list[0]
   // 피나클은 오픈 칸이 없고 첫 기록이 시작점
-  const pin = last.source === 'pinnacle'
+  const pin = isMain(last.source)
   const baseH = (pin ? null : last.open_home) ?? first.home_odds, baseA = (pin ? null : last.open_away) ?? first.away_odds
   // 오픈이 Bet365면 마진이 달라서(약 4.4% vs 3.1%) 피나클 마진으로 맞춘 값과 비교 — 안 그러면 양쪽 다 오른 것처럼 보인다
   if (first.b365 && list.length > 1) {
@@ -123,6 +145,7 @@ export function oddsTrend(list0: OddsSnap[] | undefined) {
 export interface OddsLine {
   id: number; fetched_at: string; league: string; game_date: string; game_id: string; market: 'spread' | 'total'
   line: number; home_odds: number | null; away_odds: number | null; open_line: number | null; open_home: number | null; open_away: number | null; books: number | null; source: string | null; max_stake?: number | null
+  b365?: boolean   // Bet365 오픈 기준점 줄 (뷰 main_lines)
 }
 const lineRow = (r: OddsLine): OddsLine => ({ ...r, line: Number(r.line), home_odds: num(r.home_odds), away_odds: num(r.away_odds), open_line: num(r.open_line), open_home: num(r.open_home), open_away: num(r.open_away) })
 /** fromDate(KST) 이후 경기의 기준점 기록 → 경기 id별, 오래된 것부터 */
@@ -130,20 +153,26 @@ export async function loadLines(fromDate: string): Promise<Record<string, OddsLi
   const { data } = await supabase.from('odds_lines').select('*').gte('game_date', fromDate).order('fetched_at')
   const out: Record<string, OddsLine[]> = {}
   for (const r of (data ?? []) as OddsLine[]) (out[r.game_id] ??= []).push(lineRow(r))
-  return out
+  // NBA 기준점 = Bet365 (2026-12-26 사용자 요청)
+  const b = await allRows<OddsLine>((x, y) => supabase.from('main_lines').select('*').eq('source', 'bet365').gte('game_date', fromDate).order('fetched_at').order('id').range(x, y)).catch(() => [])
+  const m: Record<string, OddsLine[]> = {}
+  for (const r of b) (m[r.game_id] ??= []).push(lineRow(r))
+  return { ...out, ...m }
 }
 export async function loadGameLines(gameId: string): Promise<OddsLine[]> {
   const { data } = await supabase.from('odds_lines').select('*').eq('game_id', gameId).order('fetched_at')
-  return ((data ?? []) as OddsLine[]).map(lineRow)
+  if (data?.length && data[0].league !== 'NBA') return (data as OddsLine[]).map(lineRow)
+  const { data: b } = await supabase.from('main_lines').select('*').eq('game_id', gameId).eq('source', 'bet365').order('fetched_at')   // NBA = Bet365
+  return ((b?.length ? b : data ?? []) as OddsLine[]).map(lineRow)
 }
 /** 경기들의 피나클 총점 기준점 기록 (언오버 흐름 — 일정 뱃지용, 1,000줄씩 나눠 받음) */
 export function loadPinTotals(gameIds: string[]) { return loadPinLines(gameIds, 'total') }
-/** 경기들의 피나클 기준점 기록 — market 없으면 핸디·총점 모두 (베팅 모드 농구 추천 뱃지, 2026-12-10) */
+/** 경기들의 기준점 기록 (NBA = Bet365, 그 밖 피나클 — 뷰 main_lines) — market 없으면 핸디·총점 모두 (베팅 모드 농구 추천 뱃지, 2026-12-10) */
 export async function loadPinLines(gameIds: string[], market?: 'spread' | 'total'): Promise<Record<string, OddsLine[]>> {
   const out: Record<string, OddsLine[]> = {}
   for (let i = 0; i < gameIds.length; i += 200) {
     for (let from = 0; ; from += 1000) {
-      let q = supabase.from('odds_lines').select('*').eq('source', 'pinnacle')
+      let q = supabase.from('main_lines').select('*')
       if (market) q = q.eq('market', market)
       const { data } = await q.in('game_id', gameIds.slice(i, i + 200)).order('fetched_at').range(from, from + 999)
       for (const r of (data ?? []) as OddsLine[]) (out[r.game_id] ??= []).push(lineRow(r))
@@ -162,16 +191,18 @@ export async function loadVbPts(gameIds: string[]): Promise<Record<string, VbPts
   for (const r of data ?? []) out[r.game_id] ??= { line: Number(r.line), over: Number(r.home_odds), under: Number(r.away_odds), at: r.fetched_at }
   return out
 }
-/** 한 경기의 언오버 기준점 흐름 (마우스 올림 창, 2026-12-25) — 농구 = 피나클 총점, 배구 = Bet365 경기 전체 포인트. 시작 전 기록만, 오래된 것부터, 같은 값은 한 줄로 */
-export interface TotalRow { t: string; line: number; over: number | null; under: number | null }
+/** 한 경기의 언오버 기준점 흐름 (마우스 올림 창, 2026-12-25) — 농구 = 피나클 총점(NBA는 Bet365), 배구 = Bet365 경기 전체 포인트. 시작 전 기록만, 오래된 것부터, 같은 값은 한 줄로 */
+export interface TotalRow { src: string; t: string; line: number; over: number | null; under: number | null }
 export async function loadTotalFlow(gameId: string, sport: string, start: string): Promise<TotalRow[]> {
-  const [source, market] = sport === 'volleyball' ? ['365-bet365', 'pts_total'] : ['pinnacle', 'total']
-  const { data, error } = await supabase.from('odds_lines').select('fetched_at,line,home_odds,away_odds').eq('game_id', gameId).eq('source', source).eq('market', market).order('fetched_at')
+  const cols = 'fetched_at,line,home_odds,away_odds,source'
+  const { data, error } = await (sport === 'volleyball'
+    ? supabase.from('odds_lines').select(cols).eq('game_id', gameId).eq('source', '365-bet365').eq('market', 'pts_total').order('fetched_at')
+    : supabase.from('main_lines').select(cols).eq('game_id', gameId).eq('market', 'total').order('fetched_at'))
   if (error) throw new Error(error.message)
   const out: TotalRow[] = []
   for (const r of data ?? []) {
     if (Date.parse(r.fetched_at) >= Date.parse(start)) continue
-    const x = { t: r.fetched_at, line: Number(r.line), over: num(r.home_odds), under: num(r.away_odds) }, p = out[out.length - 1]
+    const x = { src: r.source as string, t: r.fetched_at, line: Number(r.line), over: num(r.home_odds), under: num(r.away_odds) }, p = out[out.length - 1]
     if (!p || p.line !== x.line || p.over !== x.over || p.under !== x.under) out.push(x)
   }
   return out

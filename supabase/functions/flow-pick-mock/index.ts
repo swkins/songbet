@@ -5,6 +5,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 
 // src/lib/b365Open.ts
+var isMain = (s) => s === "pinnacle" || s === "bet365";
 function withB365Open(list, b) {
   const h = Number(b?.open_home), a = Number(b?.open_away);
   const i = list.findIndex((r) => r.source === "pinnacle");
@@ -112,7 +113,7 @@ function mlFlow(odds, start) {
   const source = rows0[rows0.length - 1].source;
   const rows = rows0.filter((r) => r.source === source);
   const first = rows[0], last = rows[rows.length - 1];
-  const pin = source === "pinnacle";
+  const pin = isMain(source);
   const openH = Number(pin ? first.home_odds : last.open_home ?? first.open_home ?? first.home_odds), openA = Number(pin ? first.away_odds : last.open_away ?? first.open_away ?? first.away_odds);
   const nowH = Number(last.home_odds), nowA = Number(last.away_odds);
   if (!openH || !openA) return null;
@@ -129,7 +130,7 @@ function nbaFlow(lines, odds, startAt) {
   const ml = mlFlow(odds, startAt);
   if (!sp.length && !ml) return null;
   const first = sp[0], last = sp[sp.length - 1];
-  const pin = first?.source === "pinnacle";
+  const pin = isMain(first?.source);
   const open = sp.length ? pin ? first.line : first.open_line ?? last.open_line ?? first.line : null;
   const start = sp.length ? first.line : null;
   const now = sp.length ? last.line : null;
@@ -609,9 +610,9 @@ Deno.serve(async (req) => {
       if (!data || data.length < 1e3) return out;
     }
   };
-  const L = await all(() => sb.from("odds_lines").select("*").eq("source", "pinnacle").eq("market", "spread").in("game_id", tids).order("fetched_at").order("id"));
-  const T = await all(() => sb.from("odds_lines").select("*").eq("source", "pinnacle").eq("market", "total").in("game_id", tids).order("fetched_at").order("id"));
-  const M = await all(() => sb.from("odds_snapshots").select("*").eq("source", "pinnacle").in("game_id", tids).order("fetched_at").order("id"));
+  const L = await all(() => sb.from("main_lines").select("*").eq("market", "spread").in("game_id", tids).order("fetched_at").order("id"));
+  const T = await all(() => sb.from("main_lines").select("*").eq("market", "total").in("game_id", tids).order("fetched_at").order("id"));
+  const M = await all(() => sb.from("main_odds").select("*").in("game_id", tids).order("fetched_at").order("id"));
   const nbaIds = todo.filter((g) => g.league === "NBA").map((g) => g.id);
   const B = nbaIds.length ? await all(() => sb.from("b365_odds").select("game_id,open_home,open_away,fetched_at").in("game_id", nbaIds).order("id")) : [];
   const rows = [], skipped = [];
@@ -664,7 +665,7 @@ Deno.serve(async (req) => {
       // 홈 기준 (채점: 점수차 + line > 0 = 홈)
       odds: f.side === "home" ? last?.home_odds : last?.away_odds,
       placed_at: body.from ? iso : new Date(now).toISOString(),
-      ctx: { b365_open: f.ml?.b365 ?? false, stars: f.stars, level: f.level, verdict: f.verdict, why: f.why, toward: f.toward, flipped: f.flipped, open: f.open, start: f.start, now: f.now, line_at: last?.fetched_at, notes: f.notes }
+      ctx: { src: last?.source, b365_open: f.ml?.b365 ?? false, stars: f.stars, level: f.level, verdict: f.verdict, why: f.why, toward: f.toward, flipped: f.flipped, open: f.open, start: f.start, now: f.now, line_at: last?.fetched_at, notes: f.notes }
     });
   }
   if (rows.length) {

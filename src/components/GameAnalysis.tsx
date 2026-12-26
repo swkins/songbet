@@ -8,6 +8,7 @@ import { NbaFlowBox, CbaRuleBox, KrRuleBox, SoccerFavBox, SoccerOverBox, SoccerP
 import OddsHistory, { LineHistory } from './OddsHistory'
 import OverallAnalysisView, { type OverallAnalysis } from './OverallAnalysisView'
 import { gameState, koName, loadNbaRecent, loadNbaOv, type ScheduleGame, type ScheduleTeam } from '../lib/gameSchedule'
+import { isMain } from '../lib/b365Open'
 import { lastLine, type OddsSnap, type OddsLine } from '../lib/odds'
 
 // 경기 분석 화면 — 분석 탭 오른쪽 칸과 대시보드 베팅슬립 '분석 보기' 창(GameAnalysisModal)이 같이 쓴다.
@@ -29,8 +30,8 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
   useEffect(() => { setOv(null); if (!isNba) return; let off = false; loadNbaOv().then(x => { if (!off) setOv(x[g.id] ?? null) }).catch(() => {}); return () => { off = true } }, [g.id, isNba])
   useEffect(() => { setFat(null); if (!isNba) return; let off = false; loadNbaRecent().then(x => { if (!off) setFat(nbaFatigue(x, g.id)) }).catch(() => {}); return () => { off = true } }, [g.id, isNba])
   // 배구(V리그): 피나클 기록이 있으면 피나클만, 없으면 예전 출처 기록 (2026-12-02 사용자 요청 — 피나클 = 기준, 샤프머니 추적)
-  // NBA·KBL·WKBL은 늘 피나클만 — 다른 출처로 채우지 않음 (2026-12-03 사용자 요청: 같은 곳 배당이어야 흐름이 진짜)
-  const pinOnly = <T extends { source: string | null }>(xs?: T[]) => (isFlowBasket ? xs?.filter(x => x.source === 'pinnacle')
+  // NBA는 Bet365 (2026-12-26 사용자 요청 — 피나클이 자주 막힘), KBL·WKBL은 늘 피나클만 — 다른 출처로 채우지 않음 (2026-12-03 사용자 요청: 같은 곳 배당이어야 흐름이 진짜)
+  const pinOnly = <T extends { source: string | null }>(xs?: T[]) => (isFlowBasket ? xs?.filter(x => isMain(x.source))   // NBA = Bet365 (없으면 피나클), 국내·CBA = 피나클
     : g.sport !== 'soccer' && xs?.some(x => x.source === 'pinnacle') ? xs.filter(x => x.source === 'pinnacle') : xs)
   const odds = pinOnly(odds0), lines = pinOnly(lines0)
   const showScore = st !== 'pre' && g.home.score != null && g.away.score != null

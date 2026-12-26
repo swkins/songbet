@@ -3,7 +3,7 @@ import { eqOpen } from '../lib/b365Open'
 import { fmtLine, type OddsSnap, type OddsLine } from '../lib/odds'
 
 // 오른쪽 분석 칸 — 승패 배당 시간대별 변동표 (바뀐 기록만 쌓임)
-const SRC: Record<string, string> = { actionnetwork: 'Action Network 9개 북 평균', betexplorer: 'BetExplorer 평균배당', 'espn-draftkings': 'ESPN · DraftKings' }
+const SRC: Record<string, string> = { actionnetwork: 'Action Network 9개 북 평균', betexplorer: 'BetExplorer 평균배당', 'espn-draftkings': 'ESPN · DraftKings', pinnacle: '피나클', bet365: 'Bet365' }
 
 // 배당 변동 색 (사용자 요청 2026-11-24): 떨어지면 빨강 ▼ · 오르면 초록 ▲ — 숫자도 같은 색
 export const trendColor = (d: number | null | undefined) => !d ? undefined : d < 0 ? 'var(--red)' : 'var(--green)'
@@ -71,6 +71,7 @@ export default function OddsHistory({ list, homeName, awayName, compact }: { lis
 function lineSrcLabel(list: OddsLine[]): string {
   const src = list[list.length - 1]?.source ?? ''
   if (src === 'pinnacle') return '피나클 주력 라인 (대안 라인 제외)'
+  if (src === 'bet365') return 'Bet365 주력 라인 (양쪽 배당이 가장 비슷한 라인)'
   if (src.startsWith('365')) return '365Scores Bet365 주력 라인'
   if (src.startsWith('actionnetwork')) return 'Action Network 북 주력 라인'
   return src || '출처 미상'
@@ -99,7 +100,7 @@ export function LineHistory({ list, homeName, awayName }: { list: OddsLine[]; ho
             const moved = prev && prev.line !== r.line
             return (
               <tr key={r.id}>
-                <td style={{ ...td, textAlign: 'left', color: i === 0 ? 'var(--gold)' : 'var(--text-secondary)', fontFamily: 'var(--font-body)', fontWeight: i === 0 ? 700 : 400 }}>{i === 0 ? '현재 · ' : ''}{dayjs(r.fetched_at).format('M/D HH:mm')}{r.source === 'actionnetwork-close' ? ' (마감)' : ''}</td>
+                <td style={{ ...td, textAlign: 'left', color: i === 0 ? 'var(--gold)' : 'var(--text-secondary)', fontFamily: 'var(--font-body)', fontWeight: i === 0 ? 700 : 400 }}>{r.b365 ? '오픈' : `${i === 0 ? '현재 · ' : ''}${dayjs(r.fetched_at).format('M/D HH:mm')}`}{r.source === 'actionnetwork-close' ? ' (마감)' : ''}</td>
                 <td style={{ ...td, fontWeight: 800, color: moved ? 'var(--gold)' : undefined }}>{sp ? fmtLine(r.line) : r.line}{moved && <span style={{ fontSize: 9, color: 'var(--text-muted)', marginLeft: 3 }}>← {sp ? fmtLine(prev.line) : prev.line}</span>}</td>
                 <td style={td}>{r.home_odds?.toFixed(2) ?? '–'}</td><td style={td}>{r.away_odds?.toFixed(2) ?? '–'}</td>
               </tr>

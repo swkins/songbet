@@ -135,8 +135,8 @@ Deno.serve(async (req) => {
       if (!error) changed++
     }
     // KBL 핸디·언오버 기준점 (2026-11-28 사용자 요청 — 기준점 모의베팅용): /web/bets/lines/ = Bet365 메인 + 대안 라인(±0.5·1점).
-    //  기준점 = 양쪽 배당이 가장 비슷한 라인 (NBA와 같은 규칙, 같으면 .5 라인). Spread 'Home' 옵션 lead = 홈 기준 핸디(+1.5 = 홈 플핸) → odds_lines.line 그대로.
-    //  Total: home_odds = 오버, away_odds = 언더. open_line = 우리가 처음 받은 기준점 (365는 라인별 첫 배당만 줌 — 진짜 오픈 라인은 없음). 바뀐 때만 한 줄.
+    //  기준점 = 마진이 가장 작은 라인 (아래 mainOf). Spread 'Home' 옵션 lead = 홈 기준 핸디(+1.5 = 홈 플핸) → odds_lines.line 그대로.
+    //  Total: home_odds = 오버, away_odds = 언더. open_line = 오픈 때 주력 라인 (openOf, 모르면 우리가 처음 받은 기준점). 바뀐 때만 한 줄.
     let lineChanged = 0, lineGames = 0, lineHttp = 0
     if (!L.own && linked.size) {
       const lt = L.sport === 'volleyball' ? 'odds_lines' : 'b365_lines'
@@ -149,29 +149,49 @@ Deno.serve(async (req) => {
           if (r.status === 403 || r.status === 429) { results[`${L.league} lines`] = `blocked ${r.status}`; lineHttp = r.status; break }
           if (r.ok) lines.push(...((await r.json())?.lines ?? []))
         }
-        const pick = (gid: number, type: number) => {
-          const cands = lines.filter(l => l.gameId === gid && l.lineTypeId === type && l.bookmakerId === 14).map(l => {
+        const candsOf = (gid: number, type: number) => {
+          return lines.filter(l => l.gameId === gid && l.lineTypeId === type && l.bookmakerId === 14).map(l => {
             const o = (n: string) => l.options?.find((x: any) => x.name === n)
             if (type === 35) { const h = o('Home'), a = o('Away'); if (!h?.rate?.decimal || !a?.rate?.decimal || h.lead == null) return null
-              return { line: Number(h.lead), h: h.rate.decimal, a: a.rate.decimal, oh: h.originalRate?.decimal ?? null, oa: a.originalRate?.decimal ?? null } }
+              return { line: Number(h.lead), h: h.rate.decimal, a: a.rate.decimal, oh: h.originalRate?.decimal ?? null, oa: a.originalRate?.decimal ?? null, id: Number(l.lineId) } }
             const ov = o('Over'), un = o('Under'), v = Number(l.internalOptionValue)
             if (!ov?.rate?.decimal || !un?.rate?.decimal || !Number.isFinite(v)) return null
             return { line: v, h: ov.rate.decimal, a: un.rate.decimal, oh: ov.originalRate?.decimal ?? null, oa: un.originalRate?.decimal ?? null, id: Number(l.lineId) }
           }).filter(Boolean) as { line: number; h: number; a: number; oh: number | null; oa: number | null; id?: number }[]
+        }
+        const pick = (gid: number, type: number) => {
+          const cands = candsOf(gid, type)
           // 배구 포인트(128): 기준점이 움직이면 예전 라인도 같은 1.83/1.83으로 남는다 → lineId가 가장 큰(나중에 만든) 라인이 지금 기준점
           if (type === 128) return cands.sort((x, y) => (y.id ?? 0) - (x.id ?? 0))[0] ?? null
-          return cands.sort((x, y) => Math.abs(x.h - x.a) - Math.abs(y.h - y.a) || (Math.abs(y.line % 1) - Math.abs(x.line % 1)))[0] ?? null
+          return mainOf(cands, c => c.h, c => c.a)
+        }
+        // 주력 라인 = 마진이 가장 작은 라인 (주력 약 4.8% · 대안 약 9%, 비슷하면 양쪽 배당이 가까운 것) — 2026-12-26: 배당이 비슷한 것만 보면
+        //  애틀랜타 대안 -4.5(1.80/1.86)가 주력 -5.5(1.96/1.86) 대신 잡혔다. 처음 배당(originalRate)으로 같은 계산을 하면 오픈 때 주력 라인을 안다 (먼저 만든 lineId).
+        type Cand = { line: number; h: number; a: number; oh: number | null; oa: number | null; id?: number }
+        function mainOf(cs: Cand[], h: (c: Cand) => number | null, a: (c: Cand) => number | null) {
+          const xs = cs.filter(c => (h(c) ?? 0) > 1 && (a(c) ?? 0) > 1).map(c => ({ c, m: 1 / h(c)! + 1 / a(c)!, d: Math.abs(h(c)! - a(c)!) }))
+          const lo = Math.min(...xs.map(x => x.m))
+          return xs.filter(x => x.m <= lo + 0.012).sort((x, y) => x.d - y.d)[0]?.c ?? null
+        }
+        const openOf = (gid: number, type: number): Cand | null => {
+          if (type === 128) return null
+          const cs = candsOf(gid, type).filter(c => (c.oh ?? 0) > 1 && (c.oa ?? 0) > 1).map(c => ({ c, m: 1 / c.oh! + 1 / c.oa! }))
+          if (cs.length < 2) return null
+          const lo = Math.min(...cs.map(x => x.m)), hi = Math.max(...cs.map(x => x.m))
+          if (hi - lo < 0.02) return null   // 주력·대안이 안 갈리면 모름
+          return cs.filter(x => x.m <= lo + 0.012).sort((x, y) => (x.c.id ?? 0) - (y.c.id ?? 0))[0].c
         }
         for (const [gid, ours] of linked) {
           let any = false
           for (const [type, market] of (L.sport === 'volleyball' ? [[128, 'pts_total']] : [[35, 'spread'], [34, 'total']]) as [number, string][]) {
             const m = pick(gid, type); if (!m) continue
+            const op = openOf(gid, type)   // Bet365 오픈 기준점과 그 배당 (배구 포인트는 모름)
             any = true
             const { data: prev } = await db.from(lt).select('line, home_odds, away_odds, open_line').eq('game_id', ours.id).eq('market', market).eq('source', SRC).order('fetched_at', { ascending: false }).limit(1)
             const p = prev?.[0]
             if (p && Number(p.line) === m.line && Number(p.home_odds) === m.h && Number(p.away_odds) === m.a) continue
             const { error } = await db.from(lt).insert({ league: L.league, game_date: ours.date, game_id: ours.id, market, line: m.line, home_odds: m.h, away_odds: m.a,
-              open_line: p ? Number(p.open_line ?? p.line) : m.line, open_home: m.oh, open_away: m.oa, books: 1, source: SRC })
+              open_line: op?.line ?? (p ? Number(p.open_line ?? p.line) : m.line), open_home: op ? op.oh : m.oh, open_away: op ? op.oa : m.oa, books: 1, source: SRC })
             if (!error) lineChanged++
           }
           if (any) lineGames++

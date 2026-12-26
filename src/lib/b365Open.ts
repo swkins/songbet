@@ -1,7 +1,11 @@
-// NBA 오픈 기준 = Bet365 오픈배당, 그 뒤 흐름 추적 = 피나클 (2026-12-26 사용자 요청).
+// 2026-12-26부터 NBA는 오픈·흐름·기준점 모두 Bet365 (DB 뷰 main_lines·main_odds, source 'bet365') — 아래 withB365Open은 Bet365 기준점이 아직 없어 피나클을 쓰는 경기에만 걸린다.
+// (그 전 방식) NBA 오픈 기준 = Bet365 오픈배당, 그 뒤 흐름 추적 = 피나클 (2026-12-26 사용자 요청).
 // 피나클은 지금 배당만 줘서 첫 기록(시작 24시간 전)이 진짜 오픈이 아니다. Bet365 오픈은 365Scores originalRate → 표 b365_odds.
 // supabase를 안 쓰는 순수 함수만 — 엣지 함수 flow-pick-mock도 같이 묶어 쓴다.
 interface Row { id: number; fetched_at: string; source: string; home_odds: number | null; away_odds: number | null; b365?: boolean }
+
+/** 추천 기준 출처: 피나클 · Bet365(NBA) — 첫 기록이 오픈 */
+export const isMain = (s: string | null | undefined) => s === 'pinnacle' || s === 'bet365'
 
 /** 피나클 기록 맨 앞에 Bet365 오픈 한 줄 (피나클 기록이나 오픈배당이 없으면 그대로 = 예전처럼 피나클 첫 기록이 오픈). 두 번 불러도 한 줄 */
 export function withB365Open<T extends Row>(list: T[], b: { open_home: number | string | null; open_away: number | string | null } | null | undefined): T[] {

@@ -1,5 +1,6 @@
 // 배당 흐름 추천 (2026-11-28 사용자 요청 — NBA·축구는 배당 흐름만으로 추천, 국내 리그는 뉴스·오버롤로 직접 분석)
 // 모델·결장·뉴스는 안 씀. 시장(피나클·미국 북)이 이미 다 반영한다고 보고, 돈이 어디로 움직였는지만 본다.
+import { isMain } from './b365Open'
 import type { OddsLine, OddsSnap } from './odds'
 import { nbaArenaKm } from './fatigue'
 
@@ -85,7 +86,7 @@ export function mlFlow(odds: OddsSnap[] | undefined, start?: string): MlFlow | n
   const rows = rows0.filter(r => r.source === source)
   const first = rows[0], last = rows[rows.length - 1]
   // 피나클은 오픈 칸이 없어 첫 기록이 시작점 — NBA는 맨 앞에 Bet365 오픈배당 줄이 있다 (withB365Open, 2026-12-26 사용자 요청)
-  const pin = source === 'pinnacle'
+  const pin = isMain(source)
   const openH = Number(pin ? first.home_odds : (last.open_home ?? first.open_home ?? first.home_odds)), openA = Number(pin ? first.away_odds : (last.open_away ?? first.open_away ?? first.away_odds))
   const nowH = Number(last.home_odds), nowA = Number(last.away_odds)
   if (!openH || !openA) return null
@@ -123,7 +124,7 @@ export function nbaFlow(lines: OddsLine[] | undefined, odds?: OddsSnap[], startA
   const ml = mlFlow(odds, startAt)
   if (!sp.length && !ml) return null
   const first = sp[0], last = sp[sp.length - 1]
-  const pin = first?.source === 'pinnacle'
+  const pin = isMain(first?.source)
   const open = sp.length ? (pin ? first.line : (first.open_line ?? last.open_line ?? first.line)) : null
   const start = sp.length ? first.line : null
   const now = sp.length ? last.line : null

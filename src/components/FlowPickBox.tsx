@@ -46,16 +46,16 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
   // NBA = 구간 룰 최우선 (정배 7↑ 역배 플핸 · 3.5↓ 정배 마핸), 흐름은 보조 — 2026-12-20 사용자 요청
   const v4 = sizeRule ? nbaV4(nbaFlow(lines, odds, start), fat, ov) : null   // 박빙 3.5 이하 = 일반승 (2026-12-22 사용자 요청)
   const r = sizeRule ? v4 : nbaFlow(lines, odds, start)
-  if (!r) return <div style={box}><Title sub="라인 변경 → 같은 라인 배당 → 일반승 배당 → 라인 미세 → 배당 미세 → 황금 플핸" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div>{ou && <OuFlowLine league="NBA" lines={lines} start={start} />}</div>
+  if (!r) return <div style={box}><Title sub="라인 변경 → 같은 라인 배당 → 일반승 배당 → 라인 미세 → 배당 미세 → 황금 플핸" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div>{ou && <OuFlowLine league="NBA" lines={lines} start={start} />}</div>
   const nm = (s: 'home' | 'away') => (s === 'home' ? hName : aName)
   const sideTxt = v4?.wait ? '박빙 — 오버롤 대기' : v4?.win ? `${nm(r.side)} 승` : `${nm(r.side)}${r.betLine != null ? ` ${fmtLine(r.betLine)}` : ''}`
   const ml = r.ml
   const sub = [
     r.now != null ? `기준점 홈 ${r.open != null && r.open !== r.start ? `오픈 ${fmtLine(r.open)} · ` : ''}시작 ${fmtLine(r.start!)} → ${fmtLine(r.now)} (${r.changes}번 바뀜)` : '기준점 기록 없음',
-    ml ? `일반승 ${ml.b365 ? 'Bet365 오픈 ' : ''}${ml.openH.toFixed(2)}/${ml.openA.toFixed(2)} → ${ml.b365 ? '피나클 지금 ' : ''}${ml.nowH.toFixed(2)}/${ml.nowA.toFixed(2)}` : '일반승 기록 없음',
+    ml ? `일반승 ${ml.b365 ? (ml.source === 'bet365' ? '오픈 ' : 'Bet365 오픈 ') : ''}${ml.openH.toFixed(2)}/${ml.openA.toFixed(2)} → ${ml.b365 ? (ml.source === 'bet365' ? '지금 ' : '피나클 지금 ') : ''}${ml.nowH.toFixed(2)}/${ml.nowA.toFixed(2)}` : '일반승 기록 없음',
     ...(sizeRule && fat ? [`피로 ${(['home', 'away'] as const).map(s => { const x = fat[s]; return `${nm(s)} ${x ? `${x.b2b ? '백투백' : '휴식'}${x.km ? ` ${x.km.toLocaleString()}km` : ''}${x.wp != null ? ` 승률 ${Math.round(x.wp * 100)}%` : ''}` : '–'}` }).join(' / ')}`] : []),
   ].join(' · ')
-  const src = [...(lines ?? []), ...(odds ?? [])].some(l => l.source === 'pinnacle') ? '피나클' : 'Action Network'
+  const src = [...(lines ?? []), ...(odds ?? [])].some(l => l.source === 'bet365') ? 'Bet365' : '피나클'
   const lim = r.stake ? ` · 한도 ${'$'}${r.stake.first.toLocaleString()}${r.stake.now !== r.stake.first ? ` → ${'$'}${r.stake.now.toLocaleString()}` : ''}` : ''
   const sig = (v: number | undefined | null, s?: number) => (v == null ? '–' : `홈 ${v > 0 ? '+' : ''}${v}%p${s ? ` · ${s}번 연속` : ''}`)
   return (

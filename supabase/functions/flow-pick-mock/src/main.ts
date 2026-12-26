@@ -91,10 +91,10 @@ Deno.serve(async req => {
   const tids = todo.map(g => g.id)
   // 1,000줄씩 나눠 받음 (소급 때 경기가 많으면 한 번에 1,000줄까지만 옴)
   const all = async (q: () => any) => { const out: any[] = []; for (let f = 0; ; f += 1000) { const { data } = await q().range(f, f + 999); out.push(...(data ?? [])); if (!data || data.length < 1000) return out } }
-  const L = await all(() => sb.from('odds_lines').select('*').eq('source', 'pinnacle').eq('market', 'spread').in('game_id', tids).order('fetched_at').order('id'))
-  const T = await all(() => sb.from('odds_lines').select('*').eq('source', 'pinnacle').eq('market', 'total').in('game_id', tids).order('fetched_at').order('id'))
-  const M = await all(() => sb.from('odds_snapshots').select('*').eq('source', 'pinnacle').in('game_id', tids).order('fetched_at').order('id'))
-  // NBA 오픈 = Bet365 오픈배당 (화면과 같음, 2026-12-26 사용자 요청) — 거는 시점까지 받은 것만
+  const L = await all(() => sb.from('main_lines').select('*').eq('market', 'spread').in('game_id', tids).order('fetched_at').order('id'))
+  const T = await all(() => sb.from('main_lines').select('*').eq('market', 'total').in('game_id', tids).order('fetched_at').order('id'))
+  const M = await all(() => sb.from('main_odds').select('*').in('game_id', tids).order('fetched_at').order('id'))
+  // NBA = Bet365 (뷰 main_lines·main_odds — 화면과 같음, 2026-12-26 사용자 요청), 그 밖 리그 = 피나클. Bet365 기준점이 없는 NBA 경기는 피나클 + Bet365 오픈배당
   const nbaIds = todo.filter(g => g.league === 'NBA').map(g => g.id)
   const B = nbaIds.length ? await all(() => sb.from('b365_odds').select('game_id,open_home,open_away,fetched_at').in('game_id', nbaIds).order('id')) : []
   const rows: any[] = [], skipped: string[] = []
@@ -125,7 +125,7 @@ Deno.serve(async req => {
       line: f.side === 'home' ? f.betLine : -f.betLine,                     // 홈 기준 (채점: 점수차 + line > 0 = 홈)
       odds: f.side === 'home' ? last?.home_odds : last?.away_odds,
       placed_at: body.from ? iso : new Date(now).toISOString(),
-      ctx: { b365_open: f.ml?.b365 ?? false, stars: f.stars, level: f.level, verdict: f.verdict, why: f.why, toward: f.toward, flipped: f.flipped, open: f.open, start: f.start, now: f.now, line_at: last?.fetched_at, notes: f.notes },
+      ctx: { src: last?.source, b365_open: f.ml?.b365 ?? false, stars: f.stars, level: f.level, verdict: f.verdict, why: f.why, toward: f.toward, flipped: f.flipped, open: f.open, start: f.start, now: f.now, line_at: last?.fetched_at, notes: f.notes },
     })
   }
   if (rows.length) {
