@@ -21,9 +21,10 @@ const SRC = '365-bet365'
 const LEAGUES: { league: string; comp: number; own: boolean; sport: string }[] = [
   { league: 'V리그 남자', comp: 8344, own: false, sport: 'volleyball' }, { league: 'V리그 여자', comp: 8343, own: false, sport: 'volleyball' },
   { league: 'KBL', comp: 401, own: false, sport: 'basketball' },
-  // CBA (2026-12-25 사용자 요청): 승패 처음·지금 배당만 (홈 과열 판정용) — 일정 id가 cba-<365 id>라 바로 맞춤, 핸디·총점 기준점은 피나클만이라 안 받음
+  // CBA (2026-12-25 사용자 요청): 승패 처음·지금 배당만 (홈 과열 판정용) — 일정 id가 cba-<365 id>라 바로 맞춤
   { league: 'CBA', comp: 5911, own: false, sport: 'basketball' },
-  // NBA (2026-12-26 사용자 요청): Bet365 승패 오픈·지금 배당만 → 표 b365_odds (추천·모의베팅이 읽는 odds_snapshots와 안 섞이게 따로)
+  // Bet365를 피나클처럼 계속 받기 (2026-12-26 사용자 요청): NBA·KBL·V리그 승패 → b365_odds, NBA·KBL·CBA 핸디·총점 → b365_lines
+  // (추천·모의베팅이 읽는 odds_snapshots·odds_lines와 안 섞이게 따로. CBA 승패는 cba_rule이 읽어서 예전처럼 odds_snapshots, V리그 포인트는 odds_lines)
   { league: 'NBA', comp: 103, own: false, sport: 'basketball' },
 ]
 // 같은 시각 경기가 여럿일 때(KBL 주말 등) 팀 이름으로 고른다: 365 영어 이름 → 일정 한글 이름에 들어 있는 글자 (collect-odds ALIAS와 같음)
@@ -119,8 +120,8 @@ Deno.serve(async (req) => {
     }
     // 배당: 같은 출처 마지막 값과 다를 때만
     let changed = 0
-    for (const o of L.sport === 'volleyball' && !L.own ? [] : odds) {   // V리그 승패는 피나클만
-      if (L.league === 'NBA') {
+    for (const o of odds) {
+      if (!L.own && L.league !== 'CBA') {
         const { data: pv } = await db.from('b365_odds').select('home_odds, away_odds').eq('game_id', o.id).order('fetched_at', { ascending: false }).limit(1)
         if (pv?.[0] && Number(pv[0].home_odds) === o.h && Number(pv[0].away_odds) === o.a) continue
         const { error } = await db.from('b365_odds').insert({ league: L.league, game_date: o.date, game_id: o.id, home_odds: o.h, away_odds: o.a, open_home: o.oh, open_away: o.oa, match_name: o.name })
@@ -137,7 +138,8 @@ Deno.serve(async (req) => {
     //  기준점 = 양쪽 배당이 가장 비슷한 라인 (NBA와 같은 규칙, 같으면 .5 라인). Spread 'Home' 옵션 lead = 홈 기준 핸디(+1.5 = 홈 플핸) → odds_lines.line 그대로.
     //  Total: home_odds = 오버, away_odds = 언더. open_line = 우리가 처음 받은 기준점 (365는 라인별 첫 배당만 줌 — 진짜 오픈 라인은 없음). 바뀐 때만 한 줄.
     let lineChanged = 0, lineGames = 0
-    if (!L.own && linked.size && L.league !== 'CBA' && L.league !== 'NBA') {
+    if (!L.own && linked.size) {
+      const lt = L.sport === 'volleyball' ? 'odds_lines' : 'b365_lines'
       try {
         await sleep(800 + Math.random() * 1200)
         const r = await fetch(`https://webws.365scores.com/web/bets/lines/?appTypeId=5&langId=1&timezoneName=Asia/Seoul&userCountryId=1&games=${[...linked.keys()].join(',')}`, { headers: UA })
@@ -160,10 +162,10 @@ Deno.serve(async (req) => {
           for (const [type, market] of (L.sport === 'volleyball' ? [[128, 'pts_total']] : [[35, 'spread'], [34, 'total']]) as [number, string][]) {
             const m = pick(gid, type); if (!m) continue
             any = true
-            const { data: prev } = await db.from('odds_lines').select('line, home_odds, away_odds, open_line').eq('game_id', ours.id).eq('market', market).eq('source', SRC).order('fetched_at', { ascending: false }).limit(1)
+            const { data: prev } = await db.from(lt).select('line, home_odds, away_odds, open_line').eq('game_id', ours.id).eq('market', market).eq('source', SRC).order('fetched_at', { ascending: false }).limit(1)
             const p = prev?.[0]
             if (p && Number(p.line) === m.line && Number(p.home_odds) === m.h && Number(p.away_odds) === m.a) continue
-            const { error } = await db.from('odds_lines').insert({ league: L.league, game_date: ours.date, game_id: ours.id, market, line: m.line, home_odds: m.h, away_odds: m.a,
+            const { error } = await db.from(lt).insert({ league: L.league, game_date: ours.date, game_id: ours.id, market, line: m.line, home_odds: m.h, away_odds: m.a,
               open_line: p ? Number(p.open_line ?? p.line) : m.line, open_home: m.oh, open_away: m.oa, books: 1, source: SRC })
             if (!error) lineChanged++
           }
