@@ -30,7 +30,7 @@ export default function PinFairBox({ gameId, home, away }: { gameId: string; hom
   }, [gameId])
   if (f === undefined) return null
   if (!f) return <div style={{ ...box, marginTop: 10 }}>
-    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 — 이 경기는 아직 연결 전</div>
+    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>해외 배당 — 이 경기는 아직 배당 기록 없음</div>
   </div>
   const H = koName(home.name), A = koName(away.name)
   const sg = (x: number) => (x > 0 ? `+${x}` : String(x))
@@ -64,7 +64,7 @@ function LineFlow({ title, f, market, keys, def, chip, aName, bName, first }: {
   const [sel, setSel] = useState<number | undefined>(def)
   const l = sel != null && keys.includes(sel) ? sel : def
   const head = <div style={{ fontSize: 12, fontWeight: 800, marginTop: first ? 0 : 12, marginBottom: 4 }}>{title}</div>
-  if (l == null) return <>{head}<div style={{ fontSize: 11, color: 'var(--text-muted)' }}>피나클 기록 없음</div></>
+  if (l == null) return <>{head}<div style={{ fontSize: 11, color: 'var(--text-muted)' }}>기록 없음</div></>
   const hs = f.lineHist[`${market}|${l}`] ?? []
   const o = hs[0], n = hs[hs.length - 1]
   const pp = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%p`

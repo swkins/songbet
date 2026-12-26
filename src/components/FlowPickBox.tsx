@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { nbaFlow, nbaV5, type NbaFatPair, volleyFlow, halfLine, ouRec, OU_STAKE, ouMove, type Stars } from '../lib/flowPick'
-import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
+import { loadPinFair, devig, mainAhOf, srcName, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, dogPick, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { cbaRule, CBA_STAKE } from '../lib/cbaRule'
 import { krRule, krStake, useKrTiers, KR_TIER_KO, type KrTier } from '../lib/krRule'
@@ -243,7 +243,7 @@ export function SoccerFlowSignal({ gameId, league, odds, H, A }: { gameId: strin
   }, [gameId])
   if (pin === undefined) return null
   // 피나클만 (2026-12-06 사용자 요청 — 축구 배당은 피나클 하나로 통일, DraftKings 오픈 기록은 안 씀)
-  const src = '피나클 (오픈 = 시작 72시간 전)'
+  const src = `${srcName(pin)} (오픈 = 시작 72시간 전)`
   const hist: FlowPoint[] = (pin?.history ?? []).map(r => ({ t: r.t, ph: r.ph, pa: r.pa, h: r.h, a: r.a }))
   const r = soccerSignal(hist)
   const lg = LEAGUE_FLOW[league]
@@ -278,7 +278,7 @@ export function SoccerFlowSignal({ gameId, league, odds, H, A }: { gameId: strin
 // 역배 플핸 추천 (2026-12-22 사용자 요청 — 정배 구간 + 사이트 최소 배당, 흐름 안 봄). 계산 src/lib/flowSignal.ts dogPick
 export function PlusLineOdds({ f, side, line }: { f?: PinFair | null; side: 'home' | 'away'; line: number }) {
   const sp = f?.spread[String(side === 'home' ? line : -line)]?.[side]
-  return sp ? <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'var(--font-num)' }}>피나클 +{line} {sp.open && sp.open !== sp.odds ? `${sp.open.toFixed(2)} → ` : ''}{sp.odds.toFixed(2)}</span> : null
+  return sp ? <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'var(--font-num)' }}>{srcName(f)} +{line} {sp.open && sp.open !== sp.odds ? `${sp.open.toFixed(2)} → ` : ''}{sp.odds.toFixed(2)}</span> : null
 }
 /** 피나클 구간으로 고른 역배 플핸 (일정·베팅 모드와 같은 dogPick) */
 export function dogOfPin(f: PinFair | null | undefined) {
@@ -288,7 +288,7 @@ export function dogOfPin(f: PinFair | null | undefined) {
 }
 export function PlusMinTag({ d }: { d: DogPick }) {
   const m = d.min
-  return m ? <span title={`적중 확률 ${(m.p * 100).toFixed(1)}% (${d.pin ? '피나클 핸디 배당에서 마진 뺀 값' : '과거 적중률'}) · 본전 ${m.even.toFixed(2)} · 최소 = 기대수익 −2%까지`}
+  return m ? <span title={`적중 확률 ${(m.p * 100).toFixed(1)}% (과거 적중률) · 본전 ${m.even.toFixed(2)} · 최소 = 기대수익 −2%까지`}
     style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold)', fontFamily: 'var(--font-num)', whiteSpace: 'nowrap' }}>사이트 {m.min.toFixed(2)}↑</span> : null
 }
 export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: string }) {
@@ -308,7 +308,7 @@ export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: 
         <span style={{ fontSize: 13, fontWeight: 800 }}>역배 플핸 추천</span>
         <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>정배 배당 구간으로만 (배당 흐름 안 봄) · 1.80↑ +0.5 · 1.45~1.79 +1.5 · 1.10~1.29 +2.5 · 사이트 최소 배당 이상일 때만</span>
       </div>
-      {!pin?.history.length ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다.</div> : (
+      {!pin?.history.length ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>해외 배당 기록이 아직 없습니다.</div> : (
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
           {d ? <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--green)' }}>추천 · {nm(d.side)} +{d.line}</span>
             : <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>해당 없음</span>}
@@ -335,9 +335,9 @@ export function SoccerFavBox({ gameId, H, A }: { gameId: string; H: string; A: s
     <div style={{ ...box, marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 800 }}>롤링 정배 승</span>
-        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 정배 1.30~1.44 승 ★ (롤링) · 정배 확률 2~4%p↑ ★★</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{srcName(pin)} 오픈 → 지금 · 정배 1.30~1.44 승 ★ (롤링) · 정배 확률 2~4%p↑ ★★</span>
       </div>
-      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다.</div> : (
+      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>해외 배당 기록이 아직 없습니다.</div> : (
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
           {r.ok ? <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--green)' }}>추천 · {r.fav === 'home' ? H : A} 승 <StarTag s={r.stars as Stars} /></span>
             : <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>해당 없음</span>}
@@ -363,9 +363,9 @@ export function SoccerOverBox({ gameId }: { gameId: string }) {
     <div style={{ ...box, marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 800 }}>2.5 오버 흐름 추천</span>
-        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금 · 오버 1.30~1.64 & 오버 확률 2%p↑ · 4~5%p ★★★ · 그 밖 ★ (롤링)</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{srcName(pin)} 오픈 → 지금 · 오버 1.30~1.57 & 오버 확률 2%p↑ · 4%p↑ ★★ · 2~4%p ★ (롤링)</span>
       </div>
-      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 2.5 언오버 기록이 아직 없습니다.</div> : (
+      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>2.5 언오버 기록이 아직 없습니다.</div> : (
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
           {r.ok ? <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--green)' }}>추천 · 2.5 오버 <StarTag s={r.stars as Stars} /></span>
             : <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>해당 없음</span>}
@@ -400,11 +400,11 @@ export function SoccerRevOuBox({ gameId, H, A }: { gameId: string; H: string; A:
     <div style={{ ...box, marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 13, fontWeight: 800 }}>{[REV_REC && '흐름 반전', OUF_REC && '언오버 과한 흐름'].filter(Boolean).join(' · ')}</span>
-        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>피나클 오픈 → 지금{REV_REC ? ' · 흐름 0.5%p↑인데 최근 움직임 반대 → 최근 쪽 주력 핸디(플러스일 때만)' : ''}{OUF_REC ? ' · 2.5 오버 확률 5%p↑ 움직이면 반대쪽' : ''}</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{srcName(pin)} 오픈 → 지금{REV_REC ? ' · 흐름 0.5%p↑인데 최근 움직임 반대 → 최근 쪽 주력 핸디(플러스일 때만)' : ''}{OUF_REC ? ' · 2.5 오버 확률 5%p↑ 움직이면 반대쪽' : ''}</span>
       </div>
-      {!pin ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 배당 기록이 아직 없습니다.</div> : <>
-        {REV_REC && row('흐름 반전', !!rv?.ok, rv?.ok && rv.side ? `${rv.side === 'home' ? H : A} +${rv.line}${rv.odds ? ` (피나클 ${rv.odds.toFixed(2)})` : ''}` : '', rv?.why ?? '배당 변동 없음')}
-        {OUF_REC && row('2.5 언오버', !!ou?.ok, ou?.ok ? `2.5 ${ou.pick === 'over' ? '오버' : '언더'}${ou.odds ? ` (피나클 ${ou.odds.toFixed(2)})` : ''}` : '', ou?.why ?? '피나클 2.5 언오버 기록 없음')}
+      {!pin ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>해외 배당 기록이 아직 없습니다.</div> : <>
+        {REV_REC && row('흐름 반전', !!rv?.ok, rv?.ok && rv.side ? `${rv.side === 'home' ? H : A} +${rv.line}${rv.odds ? ` (${srcName(pin)} ${rv.odds.toFixed(2)})` : ''}` : '', rv?.why ?? '배당 변동 없음')}
+        {OUF_REC && row('2.5 언오버', !!ou?.ok, ou?.ok ? `2.5 ${ou.pick === 'over' ? '오버' : '언더'}${ou.odds ? ` (${srcName(pin)} ${ou.odds.toFixed(2)})` : ''}` : '', ou?.why ?? '2.5 언오버 기록 없음')}
       </>}
     </div>
   )

@@ -146,7 +146,8 @@ export function plusPick(hist: PlusPoint[]): PlusPick | null {
 // football-data 17개 리그 5시즌 피나클 마감 선형회귀 — +0.5 18,090경기 · +1.5 6,267 · +2.5 2,522. 앞 3시즌으로 맞춰 뒤 2시즌 예측 → 실제: 56.0 → 56.5 · 64.7 → 66.4 · 67.9 → 70.4%.
 // 오버 배당이 낮을수록(골이 많을수록) +1.5·+2.5 적중률이 떨어진다. +0.5는 거의 영향 없음(승무패에 이미 반영) — 오버 배당이 없어도 계산.
 // 맞춘 구간(plusLineFor)과 다른 핸디(예: 정배 1.90에 +1.5)는 값이 없다.
-const PLUS_FIT: Record<string, [number, number, number]> = { '0.5': [0.9920, -0.9782, -0.0105], '1.5': [1.4176, -0.9279, -0.3902], '2.5': [1.4691, -0.7672, -0.3133] }
+// 2026-12-26 Bet365 전환: 같은 자료의 Bet365 마감 배당으로 다시 맞춤 — +0.5 19,945경기 · +1.5 7,561 · +2.5 2,956. 앞 3시즌으로 맞춰 뒤 2시즌 예측 → 실제 56.3 → 56.2 · 65.4 → 67.6 · 68.7 → 70.1%.
+const PLUS_FIT: Record<string, [number, number, number]> = { '0.5': [0.9951, -0.9531, -0.0426], '1.5': [1.4389, -1.0047, -0.3465], '2.5': [1.6138, -1.0107, -0.2702] }
 export const PLUS_LOSS = 0.02, PLUS_SITE_MIN = 1.3
 export interface PlusMin { p: number; min: number; even: number }   // 적중률 · 사이트 최소 배당 · 본전 배당
 export function plusSiteMin(line: number | null | undefined, now: PlusPoint | null | undefined, ou: { o: number; u: number } | null | undefined): PlusMin | null {
@@ -169,6 +170,7 @@ export function plusSiteMin(line: number | null | undefined, now: PlusPoint | nu
 // 모의베팅 fl_s_fw_rule(지금 룰)·fl_s_fw_v2(0~5%p) + 뺀 것·구간 비교 fl_s_fw_* (supabase/fav_win_mock_bets.sql, fav_win_v2_mock_bets.sql, fav_win_v3_mock_bets.sql). 확률 계산은 plusPick과 같은 방식.
 // 2026-12-13 사용자 요청: 추천에서 뺌 (사이트 배당이 피나클보다 평균 0.026 낮아 본전 근처) — 모의베팅 fl_s_fw_*만 계속. 다시 켜려면 true.
 // 2026-12-21 사용자 요청으로 다시 켬 — 사이트 최소 배당(fwSiteMin) 이상일 때만 간다 (기대수익 −2%까지).
+// 2026-12-26 Bet365 전환: 같은 자료 Bet365 마감 1.30~1.44 정배 2,163경기 73.4% +0.4% (시즌 +2.9·+3.0·−3.3·+3.4·−4.2) → 구간·× 0.98 그대로 (약 −1.6%까지)
 export const FW_REC = true
 // 사이트 최소 배당 = 피나클 정배 배당 × 0.96 (최소 1.30) — 과거 5시즌 1.30~1.44 1,696경기 적중 74.4%·피나클 평균 1.374 → 0.98/0.744 = 1.318 = 피나클 × 0.96
 // 2026-12-22 사용자 요청: 0.96 → 0.98 — 다른 리그까지 넓힌 33개 리그 5,157경기 피나클 마감 +0.1%(본전)라 −2%까지 = 피나클 × 0.98
@@ -206,21 +208,23 @@ export const O25_REC = true
 export const O25_SITE_K = 0.97
 // 2026-12-22 사용자 요청 (롤링용으로 넓힘): 4%p → 2%p. 같은 자료 2%p+ 1,901경기 68.1% +1.9% (시즌 +4.4·−0.7·+3.4·+1.0·−1.6), 2~4%p만 1,088경기 +0.3% → 사이트 최소를 더 높게(× 0.98).
 //   안 넓힌 것: 오버 1.65~1.84(2%p+ −2.8%, 24-25 −3.1 · 25-26 −21.5%), 흐름 1%p·없이(뒤 두 시즌 −1.5·−1.3%, 25-26 −3.5·−4.1%).
-export const O25_ROLL_K = 0.98
-export const O25_MIN = 1.30, O25_MAX = 1.64, O25_UP = 0.02, O25_STRONG = 0.04, O25_TOP = 0.05
+export const O25_ROLL_K = 1
+// 2026-12-26 Bet365 전환 (같은 자료 Bet365 1~3일 전 → 마감, 마감 배당): 예전 구간 1.30~1.64 & 2%p↑ −1.6%라 1.58 미만으로 줄임(1.58~1.64는 약 −12%) → 1,979건 69.0% +0.4%
+//   2~4%p 1,016건 −1.2% → 사이트 최소 = Bet365 배당 그대로(× 1.0) ★ · 4%p↑ 963건 70.8% +2.2%(5시즌 중 4 플러스) → × 0.97 ★★. 예전 '4~5%p ★★★'는 Bet365로는 근거 없음(5%p↑가 오히려 +4.0%).
+export const O25_MIN = 1.30, O25_MAX = 1.575, O25_UP = 0.02, O25_STRONG = 0.04
 export function o25SiteMin(pinOdds: number, dp: number): number { return Math.max(1.3, Math.ceil(pinOdds * (dp >= O25_STRONG ? O25_SITE_K : O25_ROLL_K) * 100 - 1e-9) / 100) }
-export interface O25Pick { ok: boolean; stars: 0 | 1 | 3; dp: number; overOpen: number; overNow: number; min: number; why: string }   // min = 사이트 최소 배당
+export interface O25Pick { ok: boolean; stars: 0 | 1 | 2; dp: number; overOpen: number; overNow: number; min: number; why: string }   // min = 사이트 최소 배당
 export function o25Pick(open: { o: number; u: number }, now: { o: number; u: number }): O25Pick {
   const pr = (o: number, u: number) => (1 / o) / (1 / o + 1 / u)
   const dp = pr(now.o, now.u) - pr(open.o, open.u)
   const inBand = now.o >= O25_MIN && now.o <= O25_MAX
   const ok = O25_REC && inBand && dp >= O25_UP
-  const stars = !ok ? 0 : dp >= O25_STRONG && dp < O25_TOP ? 3 : 1
+  const stars = !ok ? 0 : dp >= O25_STRONG ? 2 : 1
   const min = o25SiteMin(now.o, dp)
   const mv = `오버 ${open.o.toFixed(2)} → ${now.o.toFixed(2)} (확률 ${dp >= 0 ? '+' : ''}${(dp * 100).toFixed(1)}%p)`
-  const why = !inBand ? `${mv} · 오버 ${now.o.toFixed(2)} — 구간(1.30~1.64) 밖`
+  const why = !inBand ? `${mv} · 오버 ${now.o.toFixed(2)} — 구간(1.30~1.57) 밖`
     : !ok ? `${mv} · 2%p 미만`
-    : `${mv}${stars === 3 ? '' : dp >= O25_TOP ? ' · 5%p 이상 — 이미 많이 반영(롤링용)' : ' · 2~4%p — 롤링용'} · 사이트 ${min.toFixed(2)}↑`
+    : `${mv}${stars === 2 ? '' : ' · 2~4%p — 롤링용'} · 사이트 ${min.toFixed(2)}↑`
   return { ok, stars, dp, overOpen: open.o, overNow: now.o, min, why }
 }
 
@@ -291,7 +295,9 @@ export function favSteamPick(hist: PlusPoint[], main: MainAh | null): FavSteamPi
 export interface DogPick { side: Side; line: number; min: PlusMin | null; pin: number | null; fav: number }
 /** 피나클 핸디 양쪽 배당(me = 고른 쪽) → 사이트 최소 배당, 없으면 과거 적중률 식 */
 export function dogMin(line: number, now: PlusPoint | null | undefined, pair: { me: number; op: number } | null | undefined, ou: { o: number; u: number } | null | undefined): PlusMin | null {
-  if (!pair || !(pair.me > 1) || !(pair.op > 1)) return plusSiteMin(line, now, ou)
+  // 2026-12-26: Bet365엔 ±1.5·±2.5 핸디가 없어서 구간에 맞는 핸디는 늘 과거 적중률 식, 식이 없는 핸디만 그 핸디 배당으로
+  const fit = plusSiteMin(line, now, ou)
+  if (fit || !pair || !(pair.me > 1) || !(pair.op > 1)) return fit
   const p = (1 / pair.me) / (1 / pair.me + 1 / pair.op), up = (v: number) => Math.ceil(v * 100 - 1e-9) / 100
   return { p, min: Math.max(PLUS_SITE_MIN, up((1 - PLUS_LOSS) / p)), even: up(1 / p) }
 }
@@ -310,7 +316,7 @@ export function dogPick(hist: PlusPoint[], lines: AhLines | null | undefined, ou
   return { side, line, min: dogMin(line, now, pair, ou), pin: pair?.me ?? null, fav }
 }
 export function dogTip(d: DogPick, team: string): string {
-  return `${team} +${d.line} · 정배 ${d.fav.toFixed(2)} 구간${d.pin ? ` · 피나클 ${d.pin.toFixed(2)}` : ''}${d.min ? ` · 적중 확률 ${(d.min.p * 100).toFixed(1)}%${d.pin ? '(피나클)' : '(과거 적중률)'} · 사이트 배당 ${d.min.min.toFixed(2)} 이상이면 감 (본전 ${d.min.even.toFixed(2)})` : ''}`
+  return `${team} +${d.line} · 정배 ${d.fav.toFixed(2)} 구간${d.pin ? ` · 해외 ${d.pin.toFixed(2)}` : ''}${d.min ? ` · 적중 확률 ${(d.min.p * 100).toFixed(1)}%(과거 적중률) · 사이트 배당 ${d.min.min.toFixed(2)} 이상이면 감 (본전 ${d.min.even.toFixed(2)})` : ''}`
 }
 
 // ─── 2.5 언오버 과한 흐름 반대 (2026-12-20 사용자 요청 — 모의베팅 fl_t_excess_fade 추천으로) ───

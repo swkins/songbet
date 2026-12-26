@@ -3,6 +3,7 @@
 // 핸디 배당: 피나클(soccer_lines, collect-soccer) — 없으면 승무패로 맞춘 포아송 골 모형으로 추정(마진 5% 붙여 '추정' 표시).
 // 정배 = 승무패에서 낮은 쪽(홈이든 원정이든), 역배 = 반대쪽.
 import { supabase } from './supabase'
+import { loadPinFair, type PinFair } from './fairOdds'
 
 export type BetKind = 'fav_win' | 'fav_minus15' | 'fav_plus05' | 'dog_plus15' | 'dog_plus25' | 'over25'
 export interface SoccerRule {
@@ -24,8 +25,16 @@ export async function saveRule(r: Partial<SoccerRule> & { id?: number }) {
 export interface Line { game_id: string; side: 'home' | 'away' | 'over' | 'under'; line: number; odds: number; books: number }
 export async function loadLines(gameIds: string[]): Promise<Line[]> {
   if (!gameIds.length) return []
-  const { data } = await supabase.from('soccer_lines').select('game_id, side, line, odds, books').in('game_id', gameIds)
-  return ((data ?? []) as any[]).map(l => ({ ...l, line: Number(l.line), odds: Number(l.odds) }))
+  return linesOf(await loadPinFair(gameIds))
+}
+/** 기준 배당(Bet365, 없으면 피나클 — fairOdds) → 핸디·언오버 줄 (2026-12-26 Bet365 전환, 예전엔 피나클 soccer_lines) */
+export function linesOf(fair: Record<string, PinFair>): Line[] {
+  const out: Line[] = []
+  for (const [game_id, f] of Object.entries(fair)) {
+    for (const [k, v] of Object.entries(f.spread)) out.push({ game_id, side: 'home', line: Number(k), odds: v.home.odds, books: 1 }, { game_id, side: 'away', line: -Number(k), odds: v.away.odds, books: 1 })
+    for (const [k, v] of Object.entries(f.total)) out.push({ game_id, side: 'over', line: Number(k), odds: v.over.odds, books: 1 }, { game_id, side: 'under', line: Number(k), odds: v.under.odds, books: 1 })
+  }
+  return out
 }
 
 // ── 포아송 골 모형: 마진 뺀 홈승·원정승 확률에 맞는 두 팀 기대 골(λ) → 골차 분포 ──

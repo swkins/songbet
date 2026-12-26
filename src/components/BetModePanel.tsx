@@ -17,7 +17,7 @@ import { setCountProb, setCoverProb, set1OverProb, ptsShift, ptsOverProb } from 
 import { Arrow, trendColor } from './OddsHistory'
 import { HoverOddsFlow, snapRows, useSoccerFlow, useTotalFlow } from './HoverOddsFlow'
 import { dogPick, dogTip, dogMin, ahPair, type AhLines, type PlusPoint, o25Pick, favWinPick, fwSiteMin, FW_REC, FW_MIN, FW_MAX, reversalPick, ouFadePick } from '../lib/flowSignal'
-import { loadO25, loadPinAh, loadPinFair, fairFor, evOf, type PinFair } from '../lib/fairOdds'
+import { loadO25, loadPinAh, loadPinFair, fairFor, evOf, srcName, type PinFair } from '../lib/fairOdds'
 import { StakeSettingsButton, useStakeDefaults, stakeOf } from './StakeDefaults'
 
 // ─── 대시보드 '베팅' 모드 (초안) ──────────────────────────────────
@@ -621,8 +621,8 @@ function BetSlip({ game, sites, lastSiteId, options, numeric, registered, onBet,
         if (!(me <= other && me >= FW_MIN && me < FW_MAX)) return null
         const min = fwSiteMin(me), pass = odds > 0 ? odds >= min - 1e-9 : null
         return (
-          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-secondary)' }} title="피나클 정배 배당 × 0.98 (최소 1.30) — 과거 5시즌 1.30~1.44 정배 적중률 기준 기대수익 −2%">
-            롤링 정배 승 · 피나클 {me.toFixed(2)} → 사이트 최소 배당 <b style={{ color: 'var(--gold)' }}>{min.toFixed(2)}</b>
+          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-secondary)' }} title="해외 정배 배당 × 0.98 (최소 1.30) — 과거 5시즌 1.30~1.44 정배 적중률 기준 기대수익 −2%">
+            롤링 정배 승 · {srcName(pin)} {me.toFixed(2)} → 사이트 최소 배당 <b style={{ color: 'var(--gold)' }}>{min.toFixed(2)}</b>
             {pass != null && <b style={{ marginLeft: 6, color: pass ? 'var(--green)' : 'var(--red)' }}>{pass ? '갈 만함' : '미달 — 패스'}</b>}
           </div>
         )
@@ -632,8 +632,8 @@ function BetSlip({ game, sites, lastSiteId, options, numeric, registered, onBet,
         const ev = odds > 0 ? evOf(fairP.p, odds) : null
         const col = ev == null ? 'var(--text-secondary)' : ev >= 0 ? 'var(--green)' : ev >= -0.03 ? 'var(--gold)' : 'var(--red)'
         return (
-          <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text-secondary)' }} title="피나클 배당에서 마진을 뺀 확률 기준">
-            피나클 공정 {(fairP.p * 100).toFixed(1)}% · 공정 배당 <b>{fairP.fair.toFixed(2)}</b>
+          <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text-secondary)' }} title="해외 배당에서 마진을 뺀 확률 기준">
+            {srcName(pin)} 공정 {(fairP.p * 100).toFixed(1)}% · 공정 배당 <b>{fairP.fair.toFixed(2)}</b>
             {ev != null && <> · 이 배당 기대 <b style={{ color: col }}>{ev >= 0 ? '+' : ''}{(ev * 100).toFixed(1)}%</b></>}
           </div>
         )

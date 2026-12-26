@@ -1,7 +1,7 @@
 // ─── 승패 배당 시간대별 기록 (Supabase odds_snapshots) — 분석 탭 일정 옆·오른쪽 변동표 ─────
 // NBA = Action Network 9개 북 평균(오픈·홈 티켓% 포함), 국내 = BetExplorer 평균배당, 축구 = ESPN · DraftKings 승무패(오픈 포함), K리그·J2 = BetExplorer 승무패. 홈/원정은 일정 기준.
 import { supabase } from './supabase'
-import { openCut } from './fairOdds'
+import { openCut, cutRows } from './fairOdds'
 import { withB365Open, eqOpen, isMain } from './b365Open'
 
 export interface OddsSnap {
@@ -29,6 +29,7 @@ export async function loadOdds(fromDate: string): Promise<Record<string, OddsSna
   await addPinOpen(out).catch(() => {})
   await swapB365(out, { from: fromDate }).catch(() => {})
   await addB365Open(out).catch(() => {})
+  await swapSoccer(out, fromDate).catch(() => {})
   return out
 }
 
@@ -51,6 +52,14 @@ export async function swapB365(out: Record<string, OddsSnap[]>, by: { from: stri
   const m: Record<string, OddsSnap[]> = {}
   for (const r of data) (m[r.game_id] ??= []).push({ ...r, home_odds: num(r.home_odds), away_odds: num(r.away_odds), open_home: null, open_away: null, home_tickets: null, books: null })
   Object.assign(out, m)
+}
+
+/** 축구 승무패 = Bet365 (2026-12-26 사용자 요청): Bet365 배당이 있는 경기는 기록을 통째로 Bet365로, 오픈 = 시작 72시간 전 (cutRows, 보기 soc_snaps) */
+async function swapSoccer(out: Record<string, OddsSnap[]>, from: string) {
+  const data = await allRows<OddsSnap & { start_at: string }>((a, b) => supabase.from('soc_snaps').select('*').gte('game_date', from).order('fetched_at').order('id').range(a, b))
+  const m: Record<string, (OddsSnap & { start_at: string })[]> = {}
+  for (const r of data) if (r.fetched_at <= r.start_at) (m[r.game_id] ??= []).push({ ...r, home_odds: num(r.home_odds), away_odds: num(r.away_odds), draw_odds: num(r.draw_odds), open_home: null, open_away: null, open_draw: null, home_tickets: null, books: null })
+  for (const [g, rs] of Object.entries(m)) out[g] = cutRows(rs, () => 'ml', rs[0].start_at)
 }
 
 /** Bet365 기준점이 아직 없는 NBA 경기: 오픈 = Bet365 오픈배당, 그 뒤 흐름은 피나클 (2026-12-26 사용자 요청) — 피나클 기록 맨 앞에 Bet365 오픈 한 줄을 끼운다 */

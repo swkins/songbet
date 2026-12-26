@@ -1,3 +1,4 @@
+// 축구 기준 배당 = Bet365, Bet365 배당이 없는 경기만 피나클 (2026-12-26 사용자 요청 — 보기 soc_matchups·soc_odds, SQL supabase/soccer_b365.sql). 아래 '피나클' 설명은 그 기준 배당을 뜻함.
 // 피나클 공정 배당 (2026-11-28 사용자 요청 — 롤링 위주라 "손실이 가장 적은 베팅"을 고르는 도구)
 // 데이터: collect-soccer가 5대 리그마다 저장하는 pin_matchups(game_id 연결)·pin_odds(바뀐 때만 = 변동 기록, SQL supabase/pin_odds.sql)
 // 공정 확률 = 피나클 배당에서 마진을 뺀 값 (파워 방식 — 마진을 고배당 쪽에 더 많이 얹는 북메이커 습성 반영, 비례 방식보다 정확하다고 알려짐)
@@ -7,6 +8,7 @@ import { supabase } from './supabase'
 export interface PinRow { matchup_id: number; market: 'ml' | 'spread' | 'total'; line: number | null; p1: number; p2: number | null; p3: number; fetched_at: string }
 export interface PinPrice { p: number; fair: number; odds: number; open?: number }   // p 공정 확률 · fair 공정 배당 · odds 피나클 배당 · open 피나클 첫 배당
 export interface PinFair {
+  src?: string                                  // 'bet365' | 'pinnacle' — srcName
   fetched_at: string
   margin: number                                // 승무패 마진 (예 0.025 = 2.5%)
   ml?: { home: PinPrice; draw: PinPrice; away: PinPrice }
@@ -54,6 +56,7 @@ export function devig(odds: number[]): number[] {
   return q.map(x => x ** k)
 }
 
+export const srcName = (f: { src?: string } | null | undefined) => (f?.src === 'pinnacle' ? '피나클' : 'Bet365')
 const key = (l: number | null) => (l == null ? '' : String(Number(l)))
 const price = (p: number, odds: number, open?: number): PinPrice => ({ p, fair: 1 / p, odds, open })
 
@@ -92,13 +95,13 @@ function build(rows: PinRow[]): PinFair | null {
 /** 경기(game_schedules id)별 피나클 공정 배당. 경기 시작 전 마지막 기록까지만 (시작 후 = 마감 배당 그대로). */
 export async function loadPinFair(gameIds: string[]): Promise<Record<string, PinFair>> {
   if (!gameIds.length) return {}
-  const { data: mus } = await supabase.from('pin_matchups').select('matchup_id,game_id,start_at').in('game_id', gameIds)
-  const byMu = new Map<number, { game_id: string; start_at: string }>()
-  for (const m of (mus ?? []) as { matchup_id: number; game_id: string; start_at: string }[]) byMu.set(m.matchup_id, m)
+  const { data: mus } = await supabase.from('soc_matchups').select('matchup_id,game_id,start_at,src').in('game_id', gameIds)
+  const byMu = new Map<number, { game_id: string; start_at: string; src: string }>()
+  for (const m of (mus ?? []) as { matchup_id: number; game_id: string; start_at: string; src: string }[]) byMu.set(m.matchup_id, m)
   if (!byMu.size) return {}
   const rows: PinRow[] = []
   for (let from = 0; ; from += 1000) {
-    const { data } = await supabase.from('pin_odds').select('matchup_id,market,line,p1,p2,p3,fetched_at')
+    const { data } = await supabase.from('soc_odds').select('matchup_id,market,line,p1,p2,p3,fetched_at')
       .in('matchup_id', [...byMu.keys()]).order('fetched_at', { ascending: true }).range(from, from + 999)
     rows.push(...((data ?? []) as PinRow[]))
     if (!data || data.length < 1000) break
@@ -109,12 +112,12 @@ export async function loadPinFair(gameIds: string[]): Promise<Record<string, Pin
     const g = grouped.get(m.game_id) ?? []; g.push(r); grouped.set(m.game_id, g)
   }
   const out: Record<string, PinFair> = {}
-  const startOf = new Map([...byMu.values()].map(m => [m.game_id, m.start_at]))
+  const startOf = new Map([...byMu.values()].map(m => [m.game_id, m.start_at])), srcOf = new Map([...byMu.values()].map(m => [m.game_id, m.src]))
   for (const [g, rs0] of grouped) {
     const st = startOf.get(g)!
     const rs = cutRows(rs0, r => `${r.market}|${key(r.line)}`, st)
     const f = build(rs)
-    if (f) out[g] = { ...f, openAt: openCut(st), beforeOpen: Date.now() < Date.parse(openCut(st)) }
+    if (f) out[g] = { ...f, src: srcOf.get(g), openAt: openCut(st), beforeOpen: Date.now() < Date.parse(openCut(st)) }
   }
   return out
 }
@@ -154,7 +157,7 @@ export async function loadO25(gameIds: string[]): Promise<Record<string, { open:
   if (!gameIds.length) return {}
   const mus: { matchup_id: number; game_id: string; start_at: string }[] = []
   for (let i = 0; i < gameIds.length; i += 200) {
-    const { data } = await supabase.from('pin_matchups').select('matchup_id,game_id,start_at').in('game_id', gameIds.slice(i, i + 200))
+    const { data } = await supabase.from('soc_matchups').select('matchup_id,game_id,start_at').in('game_id', gameIds.slice(i, i + 200))
     mus.push(...((data ?? []) as typeof mus))
   }
   const byMu = new Map(mus.map(m => [m.matchup_id, m]))
@@ -162,7 +165,7 @@ export async function loadO25(gameIds: string[]): Promise<Record<string, { open:
   const ids = [...byMu.keys()], rows: PinRow[] = []
   for (let i = 0; i < ids.length; i += 200) {
     for (let from = 0; ; from += 1000) {
-      const { data } = await supabase.from('pin_odds').select('matchup_id,market,line,p1,p2,p3,fetched_at')
+      const { data } = await supabase.from('soc_odds').select('matchup_id,market,line,p1,p2,p3,fetched_at')
         .in('matchup_id', ids.slice(i, i + 200)).eq('market', 'total').eq('line', 2.5)
         .order('fetched_at', { ascending: true }).range(from, from + 999)
       rows.push(...((data ?? []) as PinRow[]))
@@ -204,7 +207,7 @@ export async function loadPinAh(gameIds: string[]): Promise<Record<string, { lin
   if (!gameIds.length) return {}
   const mus: { matchup_id: number; game_id: string; start_at: string }[] = []
   for (let i = 0; i < gameIds.length; i += 200) {
-    const { data } = await supabase.from('pin_matchups').select('matchup_id,game_id,start_at').in('game_id', gameIds.slice(i, i + 200))
+    const { data } = await supabase.from('soc_matchups').select('matchup_id,game_id,start_at').in('game_id', gameIds.slice(i, i + 200))
     mus.push(...((data ?? []) as typeof mus))
   }
   const byMu = new Map(mus.map(m => [m.matchup_id, m]))
@@ -213,7 +216,7 @@ export async function loadPinAh(gameIds: string[]): Promise<Record<string, { lin
   const ids = [...byMu.keys()], last = new Map<string, PinRow>()   // `${game}|${line}` → 마지막 줄
   for (let i = 0; i < ids.length; i += 200) {
     for (let from = 0; ; from += 1000) {
-      const { data } = await supabase.from('pin_odds').select('matchup_id,market,line,p1,p2,p3,fetched_at')
+      const { data } = await supabase.from('soc_odds').select('matchup_id,market,line,p1,p2,p3,fetched_at')
         .in('matchup_id', ids.slice(i, i + 200)).eq('market', 'spread').gt('fetched_at', since)
         .order('fetched_at', { ascending: true }).range(from, from + 999)
       for (const r of (data ?? []) as PinRow[]) {

@@ -83,7 +83,7 @@ export default function SoccerPlusList({ onGoBet }: { onGoBet?: (t: RulebookBet)
                     <tr key={x.id}>
                       <td style={{ ...cell, whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>{when(x.start)}<div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{leagueLabel(x.league)}</div></td>
                       <td style={cell}>{x.home} vs {x.away}</td>
-                      <td style={{ ...cell, fontSize: 11, color: 'var(--text-muted)' }}>{!x.f ? '피나클 배당 없음' : `승무패 ${now(x)} — 정배 승 구간(1.30~1.44) 또는 1.10 미만`}</td>
+                      <td style={{ ...cell, fontSize: 11, color: 'var(--text-muted)' }}>{!x.f ? '해외 배당 없음' : `승무패 ${now(x)} — 정배 승 구간(1.30~1.44) 또는 1.10 미만`}</td>
                     </tr>
                   ))}
                 </tbody>

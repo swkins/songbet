@@ -41,3 +41,30 @@ begin
     headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || k), body := '{}'::jsonb, timeout_milliseconds := 90000);
 end $f$;
 select cron.schedule('collect-soc365', '4-59/10 * * * *', 'select public.run_collect_soc365()');
+
+-- 모의베팅(시작 5시간 전 fl_*)도 같은 기준 배당으로 (2026-12-26): 함수들이 읽는 피나클 표 → 보기 soc_matchups·soc_odds.
+do $do$
+declare f record; d text; z text;
+begin
+  for f in select oid, proname from pg_proc where pronamespace = 'public'::regnamespace and proname in ('fl_place_soccer','fl_place_soccer_fav','fl_place_soccer_o25','fl_place_soccer_sg','fl_place_soccer_fw','fl_place_soccer_zone','fl_plus_shape') loop
+    d := replace(replace(pg_get_functiondef(f.oid), 'public.pin_matchups', 'public.soc_matchups'), 'public.pin_odds', 'public.soc_odds');
+    if f.proname = 'fl_place_soccer_o25' then      -- 추천 구간: 오버 1.30~1.57, 4%p↑ ★★ · 2~4%p ★ (src/lib/flowSignal.ts o25Pick)
+      d := replace(replace(d, 't1.p1 >= 1.65', 't1.p1 >= 1.575'), 'case when dt >= 0.04 and dt < 0.05 then 3 else 1 end', 'case when dt >= 0.04 then 2 else 1 end');
+    end if;
+    if f.proname = 'fl_place_soccer_zone' and position('odds_est' in d) = 0 then   -- Bet365엔 ±1.5·±2.5 핸디가 없어서 과거 적중률 식(PLUS_FIT)으로 배당 추정 0.96/p
+      d := replace(d, 'po numeric;', 'po numeric; pf numeric;');
+      z := 'po := case dog when ''home'' then s.p1 else s.p3 end;';
+      d := replace(d, z, z || $x$
+    if po is null and (l = 0.5 or t.p1 is not null) then
+      pf := case l when 0.5 then 0.9951 when 1.5 then 1.4389 else 1.6138 end
+        - case l when 0.5 then 0.9531 when 1.5 then 1.0047 else 1.0107 end * (1 / f) / (1 / m.p1 + 1 / m.p2 + 1 / m.p3)
+        - case l when 0.5 then 0.0426 when 1.5 then 0.3465 else 0.2702 end * coalesce((1 / t.p1) / (1 / t.p1 + 1 / t.p3), 0.5);
+      po := round(0.96 / pf, 2);
+    end if;$x$);
+      d := replace(d, 'round((1 / po) / (1 / s.p1 + 1 / s.p3), 4)', 'coalesce(round(pf, 4), round((1 / po) / (1 / s.p1 + 1 / s.p3), 4))');
+      d := replace(d, 'jsonb_build_object(''fair'', coalesce(', 'jsonb_build_object(''odds_est'', pf is not null, ''fair'', coalesce(');
+    end if;
+    execute d;
+  end loop;
+end $do$;
+update public.mock_strategies set label = replace(replace(label, '1.30~1.64', '1.30~1.57'), '4~5%p', '4~5%p'), note = coalesce(note, '') || ' · 2026-12-26부터 Bet365 배당, 오버 1.57까지 (그 전 피나클 1.64까지)' where key like 'fl_s_o25%' and label like '%1.30~1.64%';
