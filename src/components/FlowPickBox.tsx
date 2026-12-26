@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { nbaFlow, nbaV4, type NbaFatPair, volleyFlow, halfLine, ouRec, OU_STAKE, ouMove, type Stars } from '../lib/flowPick'
+import { nbaFlow, nbaV5, type NbaFatPair, volleyFlow, halfLine, ouRec, OU_STAKE, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, dogPick, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { cbaRule, CBA_STAKE } from '../lib/cbaRule'
@@ -42,13 +42,13 @@ export function OuFlowLine({ lines, start, league }: { lines?: OddsLine[]; start
   )
 }
 
-export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat, ov }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean; sizeRule?: boolean; fat?: NbaFatPair | null; ov?: number | null }) {
+export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean; sizeRule?: boolean; fat?: NbaFatPair | null }) {
   // NBA = 구간 룰 최우선 (정배 7↑ 역배 플핸 · 3.5↓ 정배 마핸), 흐름은 보조 — 2026-12-20 사용자 요청
-  const v4 = sizeRule ? nbaV4(nbaFlow(lines, odds, start), fat, ov) : null   // 박빙 3.5 이하 = 일반승 (2026-12-22 사용자 요청)
-  const r = sizeRule ? v4 : nbaFlow(lines, odds, start)
+  const v5 = sizeRule ? nbaV5(nbaFlow(lines, odds, start), fat) : null   // 박빙 3.5 이하 = 일반승, 배당 흐름 → 원정 (2026-12-26 사용자 요청)
+  const r = sizeRule ? v5 : nbaFlow(lines, odds, start)
   if (!r) return <div style={box}><Title sub="라인 변경 → 같은 라인 배당 → 일반승 배당 → 라인 미세 → 배당 미세 → 황금 플핸" /><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>배당 기록이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div>{ou && <OuFlowLine league="NBA" lines={lines} start={start} />}</div>
   const nm = (s: 'home' | 'away') => (s === 'home' ? hName : aName)
-  const sideTxt = v4?.wait ? '박빙 — 오버롤 대기' : v4?.win ? `${nm(r.side)} 승` : `${nm(r.side)}${r.betLine != null ? ` ${fmtLine(r.betLine)}` : ''}`
+  const sideTxt = v5?.win ? `${nm(r.side)} 승` : `${nm(r.side)}${r.betLine != null ? ` ${fmtLine(r.betLine)}` : ''}`
   const ml = r.ml
   const sub = [
     r.now != null ? `기준점 홈 ${r.open != null && r.open !== r.start ? `오픈 ${fmtLine(r.open)} · ` : ''}시작 ${fmtLine(r.start!)} → ${fmtLine(r.now)} (${r.changes}번 바뀜)` : '기준점 기록 없음',
@@ -60,9 +60,9 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
   const sig = (v: number | undefined | null, s?: number) => (v == null ? '–' : `홈 ${v > 0 ? '+' : ''}${v}%p${s ? ` · ${s}번 연속` : ''}`)
   return (
     <div style={box}>
-      <Title sub={`${src} · ${sizeRule ? 'v4 · 구간 최우선(정배 7↑ 역배 플핸 — 9↑ 역배 약팀(승률 30%↓) 백투백 원정 · 9↑ 역배 백투백+800km↑ & 라인 안 커지면 · 7~8.5 정배 쪽 3점↑ 커지면 정배 마핸 · 3.5↓ 일반승: 역배 쪽 1점↑ 역배 승, 그 밖 오버롤 높은 팀 승 · 4~6.5 흐름) · ' : ''}${sub}${lim}`} />
+      <Title sub={`${src} · ${sizeRule ? 'v5 · 구간 최우선(정배 7↑ 역배 플핸 — 9↑ 역배 약팀(승률 30%↓) 백투백 원정 · 9↑ 역배 백투백+800km↑ & 라인 안 커지면 · 7~8.5 정배 쪽 3점↑ 커지면 정배 마핸 · 3.5↓ 일반승: 오픈 대비 배당 떨어진 쪽 승, 안 움직였으면 원정 승 · 4~6.5 흐름) · ' : ''}${sub}${lim}`} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        {!v4?.wait && <StarTag s={r.stars} />}
+        <StarTag s={r.stars} />
         <span style={{ fontSize: 16, fontWeight: 800 }}>
           {sideTxt} <span style={{ fontSize: 12, fontWeight: 600, color: r.clash || r.watch ? 'var(--red)' : 'var(--text-secondary)' }}>{r.verdict}</span>
         </span>
@@ -89,7 +89,7 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
         <span style={{ color: r.level === 6 ? 'var(--gold)' : 'var(--text-muted)' }}>6 황금 플핸</span>
         <span>{r.gold ? `${r.gold.tier}구간 +${r.gold.line}` : '구간 밖 / 변동 있음'}</span>
       </div>
-      {r.level === 1 && !v4?.win && !r.flipped && r.sideLineOpen != null && r.betLine != null && halfLine(r.sideLineOpen) > r.betLine && (
+      {r.level === 1 && !v5?.win && !r.flipped && r.sideLineOpen != null && r.betLine != null && halfLine(r.sideLineOpen) > r.betLine && (
         <div style={{ fontSize: 11, marginTop: 4 }}>
           사이트가 아직 시작 근처(<b>{nm(r.side)} {fmtLine(halfLine(r.sideLineOpen))}</b>)를 주면 더 유리. 지금 기준점({fmtLine(r.betLine)})보다 나쁜 기준점이면 패스.
         </div>

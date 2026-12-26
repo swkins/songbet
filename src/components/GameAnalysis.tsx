@@ -7,7 +7,7 @@ import { FW_REC, O25_REC, REV_REC, OUF_REC } from '../lib/flowSignal'
 import { NbaFlowBox, CbaRuleBox, KrRuleBox, SoccerFavBox, SoccerOverBox, SoccerPlusBox, SoccerRevOuBox, VolleyFlowBox, VbRuleBox } from './FlowPickBox'
 import OddsHistory, { LineHistory } from './OddsHistory'
 import OverallAnalysisView, { type OverallAnalysis } from './OverallAnalysisView'
-import { gameState, koName, loadNbaRecent, loadNbaOv, type ScheduleGame, type ScheduleTeam } from '../lib/gameSchedule'
+import { gameState, koName, loadNbaRecent, type ScheduleGame, type ScheduleTeam } from '../lib/gameSchedule'
 import { isMain } from '../lib/b365Open'
 import { lastLine, type OddsSnap, type OddsLine } from '../lib/odds'
 
@@ -26,8 +26,6 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
   // CBA도 같음 (2026-12-07 사용자 요청 — 일정·결과 365Scores, 배당 피나클)
   const isFlowBasket = isNba || g.league === 'KBL' || g.league === 'WKBL' || g.league === 'CBA'
   const [fat, setFat] = useState<NbaFatPair | null>(null)   // NBA 백투백·이동 (크기 룰 피로 예외, 2026-12-21)
-  const [ov, setOv] = useState<number | null>(null)   // v4 박빙 일반승용 오버롤 차
-  useEffect(() => { setOv(null); if (!isNba) return; let off = false; loadNbaOv().then(x => { if (!off) setOv(x[g.id] ?? null) }).catch(() => {}); return () => { off = true } }, [g.id, isNba])
   useEffect(() => { setFat(null); if (!isNba) return; let off = false; loadNbaRecent().then(x => { if (!off) setFat(nbaFatigue(x, g.id)) }).catch(() => {}); return () => { off = true } }, [g.id, isNba])
   // 배구(V리그): 피나클 기록이 있으면 피나클만, 없으면 예전 출처 기록 (2026-12-02 사용자 요청 — 피나클 = 기준, 샤프머니 추적)
   // NBA는 Bet365 (2026-12-26 사용자 요청 — 피나클이 자주 막힘), KBL·WKBL은 늘 피나클만 — 다른 출처로 채우지 않음 (2026-12-03 사용자 요청: 같은 곳 배당이어야 흐름이 진짜)
@@ -68,7 +66,7 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
       {(g.league === 'KBL' || g.league === 'WKBL') && <KrRuleBox league={g.league} ou={OU_REC && OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {/* CBA 움직임은 Bet365 기록이라 출처를 거르지 않은 원본을 넘긴다 (2026-12-25 사용자 요청) */}
       {g.league === 'CBA' && <CbaRuleBox lines={lines0} odds={odds0} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
-      {isFlowBasket && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA' && <NbaFlowBox sizeRule={g.league === 'NBA'} fat={fat} ov={ov} ou={OU_REC && OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
+      {isFlowBasket && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA' && <NbaFlowBox sizeRule={g.league === 'NBA'} fat={fat} ou={OU_REC && OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {/* V리그 배당 흐름 추천은 2026-12-22 사용자 요청으로 끔 (VB_FLOW_REC) */}
       {g.sport === 'volleyball' && <VbRuleBox gameId={g.id} league={g.league} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {VB_FLOW_REC && g.sport === 'volleyball' && <VolleyFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}

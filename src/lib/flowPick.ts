@@ -607,7 +607,7 @@ export function nbaFatigue(games: FatGame[], id: string): NbaFatPair | null {
 //  ③ 역배 백투백 아님 · 정배 7~8.5 · 처음 받은 피나클 대비 정배 쪽으로 3점↑ 커짐 → 정배 마핸 (58경기 약 62%, 사용자 요청으로 추천에 넣음)
 //  ④ 약팀 백투백 (2026-12-22 사용자 요청 — 새크라멘토, `scripts/nba_b2b_spot_backtest.py`): 역배 승률 30% 미만(10경기↑) · 역배 백투백 원정 · 정배 백투백 아님 · 정배 9점↑ → 정배 마핸
 //     (이동 거리·기준점 이동은 안 봄. 2011-21 마감 168경기 60.1%, 오픈 62.5% · 2025-26 15/17 · 같은 약팀 백투백 아님은 46.4%. 승률 30~35%는 37%라 넓히지 말 것)
-// 버전 (2026-12-22 사용자 요청): v1 = nbaFlow만 · v2 = 구간 + 쏠림 예외 ③ + 흐름 · v3 = v2 + 백투백 ①②④ — 실제 추천은 v4(`nbaV4`, 박빙 3.5 이하만 일반승), v1~v3는 모의베팅으로 같이 (`supabase/nba_versions.sql`)
+// 버전 (2026-12-22 사용자 요청): v1 = nbaFlow만 · v2 = 구간 + 쏠림 예외 ③ + 흐름 · v3 = v2 + 백투백 ①②④ — 실제 추천은 v5(`nbaV5`, 박빙 3.5 이하만 일반승), v1~v3는 모의베팅으로 같이 (`supabase/nba_versions.sql`)
 export const NBA_WEAK_WP = 0.3
 export const NBA_WEAK_GP = 10
 export const NBA_PLUS_FROM = 7
@@ -648,38 +648,33 @@ export function nbaSizeRule(f: NbaFlow | null, fat?: NbaFatPair | null, ver: 2 |
   }
 }
 
-// NBA v4 (2026-12-22 사용자 요청 — 박빙은 핸디 말고 일반승으로, 소액 테스트): 지금 피나클 기준점 3.5 이하만 바꾸고 그 밖은 v3 그대로.
-//  ① 처음 받은 기준점 대비 역배 쪽으로 1점↑ 움직임 → 역배 승 (역배 배당 2.20↑ ★2, 아니면 ★1)
-//  ② 그 밖 → 오버롤 높은 팀 승 ★1 (ov = predictions.raw ovDiff + injDiff, 홈 − 원정, 결장 반영 · 저장 전이면 wait)
-//  근거: ① 2011-21 마감 승 배당 737건 47.4% +4.1% (배당 2.20↑ 368건 +11.9%), 2025-26 114건 57.9%
-//        ② 이번 시즌 52건 32적중 +18.8% — 표본 작음·과거 검증 불가 · 비교: 정배 마핸 2011-21 −3.9%
-//  배당만 떨어진 쪽(라인 그대로)은 33건 36% −32%라 안 쓴다 (모의베팅 nba_cl_drop으로 비교). DB 같은 계산 `supabase/nba_v4.sql`
+// NBA v5 (2026-12-26 사용자 요청 — 오버롤은 배당에 이미 반영돼 있으니 박빙도 배당 흐름으로): 지금 기준점 3.5 이하만 일반승, 그 밖은 v3(`nbaSizeRule`) 그대로.
+//  오픈 대비 지금의 큰 흐름만 본다 (막판 움직임은 안 봄): 기준점 1점↑ 움직인 쪽 → 없으면 일반승 배당이 떨어진 쪽(마진 뺀 확률 0.1%p↑) → 없으면 기준점 0.5점 쪽 → 전혀 안 움직였으면 원정 승.
+//  별: 역배 쪽 ★2 (기준점 1점↑ 또는 확률 2%p↑이면 ★3) · 정배 쪽 ★1 · 원정 승 ★1 — 사용자: 역배가 떨어진 걸 더 중요하게, 정배가 떨어져도 본다.
+//  근거 (2011-21 박빙 3,007경기 마감 승 배당, `scripts/nba_close_flow_backtest.py`, 기준점 움직임으로): 0.5점↑ 양쪽 따라 + 나머지 원정 −1.4% · 1점↑만 +0.6%
+//        · 역배 쪽 1점↑만 + 나머지 원정 +2.0% · 늘 원정 −0.4% · 늘 정배 −4.9%. 작은 일반승 배당 움직임은 과거 자료가 없어 검증 전.
+//  예전 v4(오버롤 높은 팀 승)는 모의베팅 nba_v4로 계속 비교. DB 같은 계산 `supabase/nba_v5.sql`
 export const NBA_CLOSE_MOVE = 1
-export const NBA_CLOSE_DOG_ODDS = 2.2
-export type NbaPick = NbaFlow & { zone: string; win: boolean; wait: boolean; ovGap?: number }   // ovGap = 오버롤 차 (박빙 오버롤 추천만)
-export const NBA_OV_GAP = 2   // 오버롤 차 2점↑/미만 — 표시·모의베팅(nba_cl_ov2·nba_cl_ov0)만, 추천은 그대로
-export function nbaV4(f: NbaFlow | null, fat?: NbaFatPair | null, ov?: number | null): NbaPick | null {
+export type NbaPick = NbaFlow & { zone: string; win: boolean }
+export function nbaV5(f: NbaFlow | null, fat?: NbaFatPair | null): NbaPick | null {
   const r = nbaSizeRule(f, fat)
   if (!f || !r) return null
   const raw = f.now
-  if (raw == null || Math.abs(raw) > NBA_MINUS_TO) return { ...r, win: false, wait: false }
-  const o = f.open ?? f.start ?? raw
-  const favSide: 'home' | 'away' = raw < 0 ? 'home' : 'away', dogSide: 'home' | 'away' = raw < 0 ? 'away' : 'home'
-  const toDog = raw === 0 ? 0 : r1(raw < 0 ? raw - o : o - raw)      // 역배 쪽으로 움직인 점수 (정배 쪽이면 마이너스)
-  const mlOf = (s: 'home' | 'away') => (f.ml ? (s === 'home' ? f.ml.nowH : f.ml.nowA) : null)
-  const base = { ...f, betLine: null, win: true, wait: false, notes: [] as string[], flipped: false, clash: false, watch: false }
-  const at = (s: 'home' | 'away') => { const m = mlOf(s); return m ? ` @${m.toFixed(2)}` : '' }
-  const head = `박빙 (기준점 ${Math.abs(raw)} · 3.5 이하)`
-  if (toDog >= NBA_CLOSE_MOVE) {
-    const hi = (mlOf(dogSide) ?? 0) >= NBA_CLOSE_DOG_ODDS
-    return { ...base, zone: 'close_flow', side: dogSide, stars: hi ? 2 : 1, verdict: `역배 승${at(dogSide)} (박빙 · 소액)`,
-      why: `${head} · 기준점이 역배 쪽으로 ${toDog}점 움직임 (홈 ${fmtL(o)} → ${fmtL(raw)}) → 생역배${hi ? ' · 배당 2.20 이상 ★+1' : ''}` }
+  if (raw == null || Math.abs(raw) > NBA_MINUS_TO) return { ...r, win: false }
+  const mv = r1((f.open ?? f.start ?? raw) - raw)                    // + = 홈 쪽으로 움직임 (홈 기준점이 내려감)
+  const dp = f.ml?.dHome ?? 0                                         // + = 홈 승률 %p ↑ (홈 배당 떨어짐)
+  const d = Math.abs(mv) >= NBA_CLOSE_MOVE ? mv : dp || mv
+  const side: 'home' | 'away' = d > 0 ? 'home' : 'away'
+  const dog = raw !== 0 ? (side === 'home') === (raw > 0) : f.ml ? (side === 'home') === (f.ml.nowH > f.ml.nowA) : false
+  const big = Math.abs(mv) >= NBA_CLOSE_MOVE || Math.abs(dp) >= ML_MIN
+  const m = f.ml ? (side === 'home' ? f.ml.nowH : f.ml.nowA) : null
+  const at = m ? ` @${m.toFixed(2)}` : ''
+  const nm = (h: boolean) => (h ? '홈' : '원정')
+  const moves = [mv ? `기준점 ${nm(mv > 0)} 쪽 ${Math.abs(mv)}점` : '기준점 그대로', dp ? `일반승 ${nm(dp > 0)} 쪽 +${Math.abs(dp)}%p` : '일반승 그대로'].join(' · ')
+  return {
+    ...f, betLine: null, win: true, notes: [], flipped: false, clash: false, watch: false, side, zone: d ? 'close_flow' : 'close_away', stars: d && dog ? (big ? 3 : 2) : 1,
+    verdict: d ? `${dog ? '역배' : '정배'} 쪽 흐름 → 승${at} (박빙)` : `움직임 없음 → 원정 승${at} (박빙)`,
+    why: `박빙 (기준점 ${Math.abs(raw)} · 3.5 이하) · 오픈 대비 ${moves} → ${nm(side === 'home')} 승`,
   }
-  const mvTxt = toDog < 0 ? `기준점 정배 쪽 ${-toDog}점` : toDog > 0 ? `기준점 역배 쪽 ${toDog}점(1점 미만)` : '기준점 그대로'
-  if (ov == null) return { ...base, zone: 'close_wait', side: favSide, stars: 1, wait: true, verdict: '오버롤 저장 전 — 매일 20:50쯤 나옴', why: `${head} · ${mvTxt} → 오버롤 높은 팀 승` }
-  const side = ov === 0 ? favSide : ov > 0 ? 'home' : 'away'
-  const ovGap = Math.abs(r1(ov))
-  return { ...base, zone: 'close_ov', side, stars: 1, ovGap, verdict: `오버롤 높은 팀 승${at(side)} (박빙 · 소액) · 오버롤 차 ${ovGap}${ovGap < NBA_OV_GAP ? ' (2점 미만)' : ''}`,
-    why: `${head} · ${mvTxt} → 오버롤 차 ${ovGap} (결장 반영)${raw === 0 ? '' : side === favSide ? ' · 정배' : ' · 역배'}` }
 }
 const fmtL = (x: number) => `${x > 0 ? '+' : ''}${x}`
