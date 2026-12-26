@@ -157,7 +157,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
     const live = gameState(g) === 'live'
     // 축구 추천 표시 (2026-12-06 사용자 요청 — 검토용): 일정 '필터'와 같은 기준 — 오픈 대비 정배 그대로·오름 & 역배 그대로·떨어짐 + 역배 플핸 룰 구간
     // 역배 플핸 — 구간 + 사이트 최소 배당, 흐름 안 봄 (2026-12-22 사용자 요청)
-    const rec = !live && g.sport === 'soccer' && odds[g.id] ? dogPick(odds[g.id].hist, ah[g.id]?.lines, o25[g.id]?.now) : null
+    const rec = !live && g.sport === 'soccer' && odds[g.id] ? dogPick(odds[g.id].hist, ah[g.id]?.lines, o25[g.id]?.now, g.league) : null
     const favW = (() => {
       const o = odds[g.id]
       if (live || g.sport !== 'soccer' || !o) return null

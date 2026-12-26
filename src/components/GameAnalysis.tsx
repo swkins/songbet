@@ -71,7 +71,7 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
       {g.sport === 'volleyball' && <VbRuleBox gameId={g.id} league={g.league} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {VB_FLOW_REC && g.sport === 'volleyball' && <VolleyFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {flowOnly ? <>
-        {g.sport === 'soccer' && <SoccerPlusBox gameId={g.id} H={koName(g.home.name)} A={koName(g.away.name)} />}
+        {g.sport === 'soccer' && <SoccerPlusBox league={g.league} gameId={g.id} H={koName(g.home.name)} A={koName(g.away.name)} />}
         {(REV_REC || OUF_REC) && g.sport === 'soccer' && <SoccerRevOuBox gameId={g.id} H={koName(g.home.name)} A={koName(g.away.name)} />}
         {O25_REC && g.sport === 'soccer' && <SoccerOverBox gameId={g.id} />}
         {FW_REC && g.sport === 'soccer' && <SoccerFavBox gameId={g.id} H={koName(g.home.name)} A={koName(g.away.name)} />}

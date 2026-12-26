@@ -131,7 +131,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
 
   // 경기 전만 목록에, 시작했거나 끝난 경기는 '지난 경기'로 (사용자 요청) — 지난 하루치만
   // 역배 플핸 — 구간 + 사이트 최소 배당, 흐름 안 봄 (2026-12-22 사용자 요청)
-  const dogOf = (g: Item) => (g.sport === 'soccer' ? dogPick(plusHist(odds[g.id]), ah[g.id]?.lines, o25[g.id]?.now) : null)
+  const dogOf = (g: Item) => (g.sport === 'soccer' ? dogPick(plusHist(odds[g.id]), ah[g.id]?.lines, o25[g.id]?.now, g.league) : null)
   const favOf = (g: Item) => {
     if (g.sport !== 'soccer') return null
     const r = favWinPick(plusHist(odds[g.id]))

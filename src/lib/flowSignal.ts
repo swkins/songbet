@@ -309,11 +309,30 @@ export function ahPair(lines: AhLines | null | undefined, side: Side, line: numb
   const r = lines?.[String(side === 'home' ? line : -line)]
   return r ? (side === 'home' ? { me: r.h, op: r.a } : { me: r.a, op: r.h }) : null
 }
-export function dogPick(hist: PlusPoint[], lines: AhLines | null | undefined, ou: { o: number; u: number } | null | undefined): DogPick | null {
+// 위험구간 필터 (2026-12-26 사용자 요청 — 경기가 많으니 조금 타이트하게): Bet365 마감 5시즌, 최소 배당에 걸었을 때. 앞 3시즌·뒤 2시즌 모두 나빴던 것만 뺌.
+//   +1.5: 정배 1.65~1.79 & 2.5 오버 1.70~1.89 → 783건 −8.8% (시즌 −8·−12·−9·0·−14, 앞 −9.6 · 뒤 −7.8)
+//   +2.5: 분데스리가 138건 −13.5%(앞 −12 · 뒤 −17) · 프리메이라리가 244건 −9.5%(앞 −6 · 뒤 −14)
+//   골 많이 나는 경기: 2.5 오버 1.40 미만(언오버 기준점 3.25~4쯤, 평균 3.7~3.9골)은 +1.5·+2.5 모두 뺌 — 사용자 결정(12/26 서시드니–뉴캐슬 4:2, 오버 1.32). 과거 성적으로는 +1.5 126건 +5.9% · +2.5 580건 −0.1%로 더 나쁘지 않았음.
+//   세 가지 다 빼면: +1.5 6,671 → 5,762건 −1.1 → −0.2% · +2.5 1,683 → 861건 −1.9 → −0.8%
+//   안 뺀 것: +1.5 리그별(앞에서 나빴던 스코틀랜드·그리스 등은 뒤 시즌 괜찮음), +2.5 그리스(뒤 +0.8%), 정배 1.55~1.59.
+// 2.5 오버 배당이 아직 없으면 걸러 볼 수 없어 추천 보류. 뺀 경기는 모의베팅 fl_s_min_out으로 비교 (supabase/soccer_min_mock.sql — 고치면 같이).
+export const DOG_OVER_MIN = 1.395
+export const DOG25_SKIP = ['분데스리가', '프리메이라리가']
+/** 플핸 위험구간이면 이유, 아니면 null */
+export function dogSkip(line: number, fav: number, over: number | null | undefined, league: string | null | undefined): string | null {
+  if (line !== 1.5 && line !== 2.5) return null
+  if (!over || !(over > 1)) return '2.5 오버 배당 기다림'
+  if (over < DOG_OVER_MIN) return `골 많이 나는 경기 — 2.5 오버 ${over.toFixed(2)} (1.40 미만)`
+  if (line === 1.5 && fav >= 1.65 && over >= 1.695 && over < 1.895) return `위험구간 — 정배 ${fav.toFixed(2)}(1.65~1.79) & 2.5 오버 ${over.toFixed(2)}(1.70~1.89)`
+  if (line === 2.5 && league && DOG25_SKIP.includes(league)) return `위험구간 — ${league} +2.5`
+  return null
+}
+export function dogPick(hist: PlusPoint[], lines: AhLines | null | undefined, ou: { o: number; u: number } | null | undefined, league: string | null | undefined): DogPick | null {
   const now = hist[hist.length - 1]
   if (!now) return null
   const side: Side = now.h <= now.a ? 'away' : 'home', fav = Math.min(now.h, now.a), line = plusLineFor(fav, Math.max(now.h, now.a))
   if (!line || (line === 0.5 && !DOG05_REC) || (FW_REC && fav >= FW_MIN && fav < FW_MAX)) return null
+  if (dogSkip(line, fav, ou?.o, league)) return null
   const pair = ahPair(lines, side, line)
   return { side, line, min: dogMin(line, now, pair, ou), pin: pair?.me ?? null, fav }
 }

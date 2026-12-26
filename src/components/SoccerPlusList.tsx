@@ -27,7 +27,7 @@ export default function SoccerPlusList({ onGoBet }: { onGoBet?: (t: RulebookBet)
       if (off) return
       setRows(games.map(g => {
         const f = pin[g.id] ?? null
-        return { id: g.id, league: g.league, start: g.start, home: koName(g.home.name), away: koName(g.away.name), f, d: dogOfPin(f) }
+        return { id: g.id, league: g.league, start: g.start, home: koName(g.home.name), away: koName(g.away.name), f, d: dogOfPin(f, g.league) }
       }))
     })()
     return () => { off = true }
@@ -83,7 +83,7 @@ export default function SoccerPlusList({ onGoBet }: { onGoBet?: (t: RulebookBet)
                     <tr key={x.id}>
                       <td style={{ ...cell, whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>{when(x.start)}<div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{leagueLabel(x.league)}</div></td>
                       <td style={cell}>{x.home} vs {x.away}</td>
-                      <td style={{ ...cell, fontSize: 11, color: 'var(--text-muted)' }}>{!x.f ? '해외 배당 없음' : `승무패 ${now(x)} — 정배 1.80 이상 · 정배 승 구간(1.30~1.44) · 1.10 미만`}</td>
+                      <td style={{ ...cell, fontSize: 11, color: 'var(--text-muted)' }}>{!x.f ? '해외 배당 없음' : `승무패 ${now(x)} — 정배 1.80 이상 · 정배 승 구간(1.30~1.44) · 1.10 미만 · 위험구간 · 2.5 오버 배당 없음 중 하나`}</td>
                     </tr>
                   ))}
                 </tbody>

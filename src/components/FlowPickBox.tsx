@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { nbaFlow, nbaV5, type NbaFatPair, volleyFlow, halfLine, ouRec, OU_STAKE, ouMove, type Stars } from '../lib/flowPick'
 import { loadPinFair, devig, mainAhOf, srcName, type PinFair } from '../lib/fairOdds'
-import { soccerSignal, dogPick, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
+import { soccerSignal, dogPick, dogSkip, plusLineFor, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { cbaRule, CBA_STAKE } from '../lib/cbaRule'
 import { krRule, krStake, useKrTiers, KR_TIER_KO, type KrTier } from '../lib/krRule'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
@@ -281,17 +281,17 @@ export function PlusLineOdds({ f, side, line }: { f?: PinFair | null; side: 'hom
   return sp ? <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'var(--font-num)' }}>{srcName(f)} +{line} {sp.open && sp.open !== sp.odds ? `${sp.open.toFixed(2)} → ` : ''}{sp.odds.toFixed(2)}</span> : null
 }
 /** 피나클 구간으로 고른 역배 플핸 (일정·베팅 모드와 같은 dogPick) */
-export function dogOfPin(f: PinFair | null | undefined) {
+export function dogOfPin(f: PinFair | null | undefined, league: string | null | undefined) {
   if (!f) return null
   const t = f.total['2.5']
-  return dogPick(f.history, Object.fromEntries(Object.entries(f.spread).map(([k, v]) => [k, { h: v.home.odds, a: v.away.odds }])), t ? { o: t.over.odds, u: t.under.odds } : null)
+  return dogPick(f.history, Object.fromEntries(Object.entries(f.spread).map(([k, v]) => [k, { h: v.home.odds, a: v.away.odds }])), t ? { o: t.over.odds, u: t.under.odds } : null, league)
 }
 export function PlusMinTag({ d }: { d: DogPick }) {
   const m = d.min
   return m ? <span title={`적중 확률 ${(m.p * 100).toFixed(1)}% (과거 적중률) · 본전 ${m.even.toFixed(2)} · 최소 = 기대수익 −2%까지`}
     style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold)', fontFamily: 'var(--font-num)', whiteSpace: 'nowrap' }}>사이트 {m.min.toFixed(2)}↑</span> : null
 }
-export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: string }) {
+export function SoccerPlusBox({ gameId, H, A, league }: { gameId: string; H: string; A: string; league: string }) {
   const [pin, setPin] = useState<PinFair | null | undefined>(undefined)
   useEffect(() => {
     let off = false; setPin(undefined)
@@ -299,9 +299,10 @@ export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: 
     return () => { off = true }
   }, [gameId])
   if (pin === undefined) return null
-  const d = dogOfPin(pin)
+  const d = dogOfPin(pin, league)
   const nw = pin?.history[pin.history.length - 1], fv = nw ? Math.min(nw.h, nw.a) : null
   const nm = (s: 'home' | 'away') => (s === 'home' ? H : A)
+  const skip = fv == null || (fv >= 1.3 && fv < 1.45) ? null : dogSkip(plusLineFor(fv, 0) ?? 0, fv, pin?.total['2.5']?.over.odds, league)
   return (
     <div style={{ ...box, marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
@@ -314,7 +315,7 @@ export function SoccerPlusBox({ gameId, H, A }: { gameId: string; H: string; A: 
             : <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>해당 없음</span>}
           {d && <PlusMinTag d={d} />}
           {d && <PlusLineOdds f={pin} side={d.side} line={d.line} />}
-          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{d ? `정배 ${d.fav.toFixed(2)}${d.min ? ` · 적중 확률 ${(d.min.p * 100).toFixed(1)}%` : ''}` : fv == null ? '' : fv < 1.1 ? '정배 1.10 미만 — 구간 밖' : fv >= 1.8 ? `정배 ${fv.toFixed(2)} (1.80 이상) — 추천 안 함` : `정배 ${fv.toFixed(2)} (1.30~1.44) — 정배 승만 추천`}</span>
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{d ? `정배 ${d.fav.toFixed(2)}${d.min ? ` · 적중 확률 ${(d.min.p * 100).toFixed(1)}%` : ''}` : fv == null ? '' : fv < 1.1 ? '정배 1.10 미만 — 구간 밖' : fv >= 1.8 ? `정배 ${fv.toFixed(2)} (1.80 이상) — 추천 안 함` : skip ?? `정배 ${fv.toFixed(2)} (1.30~1.44) — 정배 승만 추천`}</span>
         </div>
       )}
     </div>

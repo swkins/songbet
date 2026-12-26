@@ -4,13 +4,14 @@ insert into public.mock_strategies (key, label, market, source, note, sort, acti
  ('fl_s_min_w',   '정배 승 (1.30~1.44)',            'spread', 'bet365', '배당 = 사이트 최소 배당 (기준 × 0.98, 최소 1.30)', 480, true),
  ('fl_s_min_o25', '2.5 오버 (1.30~1.57 · 확률 2%p↑)', 'total',  'bet365', '배당 = 사이트 최소 배당 (4%p↑ × 0.97 · 2~4%p 그대로, 최소 1.30)', 481, true),
  ('fl_s_min_p15', '역배 +1.5 (정배 1.45~1.79)',      'spread', 'bet365', '배당 = 사이트 최소 배당 (0.98 ÷ 과거 적중률 식, 최소 1.30)', 482, true),
- ('fl_s_min_p25', '역배 +2.5 (정배 1.10~1.29)',      'spread', 'bet365', '배당 = 사이트 최소 배당 (0.98 ÷ 과거 적중률 식, 최소 1.30)', 483, true)
+ ('fl_s_min_p25', '역배 +2.5 (정배 1.10~1.29)',      'spread', 'bet365', '배당 = 사이트 최소 배당 (0.98 ÷ 과거 적중률 식, 최소 1.30)', 483, true),
+ ('fl_s_min_out', '필터로 뺀 플핸 (비교용)', 'spread', 'bet365', '2.5 오버 1.40 미만 · +1.5 정배 1.65~1.79 & 2.5 오버 1.70~1.89 · +2.5 분데스리가·프리메이라리가 — 추천 안 함, 필터가 맞았는지 확인', 484, true)
 on conflict (key) do update set label = excluded.label, source = excluded.source, note = excluded.note, sort = excluded.sort, active = true;
 update public.mock_strategies set label = '역배 플핸 전체 (+0.5 포함, 2026-12-26까지 추천)' where key = 'fl_s_zn_all';
 update public.mock_strategies set label = replace(label, ' (지금 추천)', '') where key like 'fl_s_o25_up2%';
 
 create or replace function public.fl_place_soccer_min(p_league text, p_gid text, p_start timestamptz, p_home text, p_away text, p_asof timestamptz) returns integer language plpgsql security definer set search_path to 'public' as $$
-declare mid bigint; m record; t record; t0 record; f numeric; fav text; dog text; l numeric; p numeric; dt numeric; o numeric; n int := 0; ctx jsonb;
+declare mid bigint; m record; t record; t0 record; f numeric; fav text; dog text; l numeric; p numeric; dt numeric; o numeric; sk text; n int := 0; ctx jsonb;
   bt timestamptz := least(p_start - interval '72 hours', p_asof); ot timestamptz;
 begin
   select matchup_id into mid from public.soc_matchups where game_id = p_gid order by last_seen desc limit 1;
@@ -27,8 +28,9 @@ begin
       if l is not null and t.p1 is not null then
         p := case l when 1.5 then 1.4389 else 1.6138 end - case l when 1.5 then 1.0047 else 1.0107 end * (1 / f) / (1 / m.p1 + 1 / m.p2 + 1 / m.p3)
            - case l when 1.5 then 0.3465 else 0.2702 end * (1 / t.p1) / (1 / t.p1 + 1 / t.p3);
-        perform public.fl_add('soccer', p_league, p_gid, p_start, p_home, p_away, case l when 1.5 then 'fl_s_min_p15' else 'fl_s_min_p25' end, 'spread', dog, case dog when 'home' then l else -l end,
-          greatest(1.30, ceil(98 / p) / 100), ctx || jsonb_build_object('fair', round(p, 4))); n := n + 1;
+        sk := case when t.p1 < 1.395 then 'goals' when l = 1.5 and f >= 1.65 and t.p1 >= 1.695 and t.p1 < 1.895 then 'mid' when l = 2.5 and p_league in ('분데스리가', '프리메이라리가') then 'league' end; -- 화면 dogSkip과 같음
+        perform public.fl_add('soccer', p_league, p_gid, p_start, p_home, p_away, case when sk is not null then 'fl_s_min_out' when l = 1.5 then 'fl_s_min_p15' else 'fl_s_min_p25' end, 'spread', dog, case dog when 'home' then l else -l end,
+          greatest(1.30, ceil(98 / p) / 100), ctx || jsonb_build_object('fair', round(p, 4), 'skip', sk)); n := n + 1;
       end if;
     end if;
   end if;

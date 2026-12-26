@@ -65,7 +65,7 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'gen', title: '흐름 공통 방법', desc: '시작 5시간 전 피나클 흐름으로' },
   ],
 }
-const SOCCER_REC = ['fl_s_min_w', 'fl_s_min_o25', 'fl_s_min_p15', 'fl_s_min_p25']
+const SOCCER_REC = ['fl_s_min_w', 'fl_s_min_o25', 'fl_s_min_p15', 'fl_s_min_p25', 'fl_s_min_out']
 function groupOf(sport: Sport, key: string, timing: string): string {
   if (OLD.includes(timing)) {
     if (key.startsWith('kbl_')) return 'kbl'
