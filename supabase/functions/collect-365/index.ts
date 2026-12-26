@@ -137,13 +137,18 @@ Deno.serve(async (req) => {
     // KBL 핸디·언오버 기준점 (2026-11-28 사용자 요청 — 기준점 모의베팅용): /web/bets/lines/ = Bet365 메인 + 대안 라인(±0.5·1점).
     //  기준점 = 양쪽 배당이 가장 비슷한 라인 (NBA와 같은 규칙, 같으면 .5 라인). Spread 'Home' 옵션 lead = 홈 기준 핸디(+1.5 = 홈 플핸) → odds_lines.line 그대로.
     //  Total: home_odds = 오버, away_odds = 언더. open_line = 우리가 처음 받은 기준점 (365는 라인별 첫 배당만 줌 — 진짜 오픈 라인은 없음). 바뀐 때만 한 줄.
-    let lineChanged = 0, lineGames = 0
+    let lineChanged = 0, lineGames = 0, lineHttp = 0
     if (!L.own && linked.size) {
       const lt = L.sport === 'volleyball' ? 'odds_lines' : 'b365_lines'
       try {
-        await sleep(800 + Math.random() * 1200)
-        const r = await fetch(`https://webws.365scores.com/web/bets/lines/?appTypeId=5&langId=1&timezoneName=Asia/Seoul&userCountryId=1&games=${[...linked.keys()].join(',')}`, { headers: UA })
-        const lines: any[] = r.ok ? ((await r.json())?.lines ?? []) : []
+        // games=에 여러 경기를 넣어도 첫 경기만 돌아온다 (2026-12-26 확인) → 경기마다 하나씩, 막히면 멈춤
+        const lines: any[] = []
+        for (const gid of linked.keys()) {
+          await sleep(500 + Math.random() * 700)
+          const r = await fetch(`https://webws.365scores.com/web/bets/lines/?appTypeId=5&langId=1&timezoneName=Asia/Seoul&userCountryId=1&games=${gid}`, { headers: UA })
+          if (r.status === 403 || r.status === 429) { results[`${L.league} lines`] = `blocked ${r.status}`; lineHttp = r.status; break }
+          if (r.ok) lines.push(...((await r.json())?.lines ?? []))
+        }
         const pick = (gid: number, type: number) => {
           const cands = lines.filter(l => l.gameId === gid && l.lineTypeId === type && l.bookmakerId === 14).map(l => {
             const o = (n: string) => l.options?.find((x: any) => x.name === n)
@@ -173,7 +178,7 @@ Deno.serve(async (req) => {
         }
       } catch (e) { results[`${L.league} lines`] = String(e).slice(0, 120) }
     }
-    await log('ok', { games: games.length, odds: odds.length, changed, ...(L.own ? {} : { matched, linked: linked.size }), ...(L.own ? {} : { lineGames, lineChanged }) })
+    await log('ok', { games: games.length, odds: odds.length, changed, ...(L.own ? {} : { matched, linked: linked.size }), ...(L.own ? {} : { lineGames, lineChanged, ...(lineHttp ? { lineHttp } : {}) }) })
   }
   return new Response(JSON.stringify(results), { headers: { 'Content-Type': 'application/json' } })
 })
