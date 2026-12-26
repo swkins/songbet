@@ -45,7 +45,7 @@ export default function OddsHistory({ list, homeName, awayName, compact }: { lis
             const prev = e ? { ...prev0, home_odds: e.h, away_odds: e.a } : prev0
             return (
               <tr key={r.id}>
-                <td style={{ ...td, textAlign: 'left', color: r.b365 ? 'var(--gold)' : 'var(--text-secondary)', fontFamily: 'var(--font-body)' }}>{r.b365 ? 'Bet365 오픈' : dayjs(r.fetched_at).format('M/D HH:mm')}</td>
+                <td style={{ ...td, textAlign: 'left', color: r.b365 ? 'var(--gold)' : 'var(--text-secondary)', fontFamily: 'var(--font-body)' }}>{r.b365 ? '오픈' : dayjs(r.fetched_at).format('M/D HH:mm')}</td>
                 {cell(r.home_odds, prev?.home_odds)}{hasDraw && cell(r.draw_odds ?? null, prev?.draw_odds)}{cell(r.away_odds, prev?.away_odds)}
                 {last.home_tickets != null && <td style={td}>{r.home_tickets != null ? `${r.home_tickets}%` : '–'}</td>}
               </tr>

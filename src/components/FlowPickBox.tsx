@@ -52,7 +52,7 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
   const ml = r.ml
   const sub = [
     r.now != null ? `기준점 홈 ${r.open != null && r.open !== r.start ? `오픈 ${fmtLine(r.open)} · ` : ''}시작 ${fmtLine(r.start!)} → ${fmtLine(r.now)} (${r.changes}번 바뀜)` : '기준점 기록 없음',
-    ml ? `일반승 ${ml.b365 ? (ml.source === 'bet365' ? '오픈 ' : 'Bet365 오픈 ') : ''}${ml.openH.toFixed(2)}/${ml.openA.toFixed(2)} → ${ml.b365 ? (ml.source === 'bet365' ? '지금 ' : '피나클 지금 ') : ''}${ml.nowH.toFixed(2)}/${ml.nowA.toFixed(2)}` : '일반승 기록 없음',
+    ml ? `일반승 ${ml.b365 ? '오픈 ' : ''}${ml.openH.toFixed(2)}/${ml.openA.toFixed(2)} → ${ml.b365 ? (ml.source === 'bet365' ? '지금 ' : '피나클 지금 ') : ''}${ml.nowH.toFixed(2)}/${ml.nowA.toFixed(2)}` : '일반승 기록 없음',
     ...(sizeRule && fat ? [`피로 ${(['home', 'away'] as const).map(s => { const x = fat[s]; return `${nm(s)} ${x ? `${x.b2b ? '백투백' : '휴식'}${x.km ? ` ${x.km.toLocaleString()}km` : ''}${x.wp != null ? ` 승률 ${Math.round(x.wp * 100)}%` : ''}` : '–'}` }).join(' / ')}`] : []),
   ].join(' · ')
   const src = [...(lines ?? []), ...(odds ?? [])].some(l => l.source === 'bet365') ? 'Bet365' : '피나클'

@@ -167,7 +167,7 @@ export function HoverOddsFlow({ rows, soccer, home, away, rect, loading, total }
                 {isOpen && skipped > 0 && <div style={{ textAlign: 'center', color: 'var(--text-muted)', fontFamily: 'var(--font-body)' }}>… 중간 {skipped}줄 생략</div>}
                 <div style={{ display: 'grid', gridTemplateColumns: cols, columnGap: 4, lineHeight: '16px' }}>
                   <span style={{ color: isOpen ? 'var(--gold)' : 'var(--text-muted)', fontFamily: isOpen ? 'var(--font-body)' : undefined, fontWeight: isOpen ? 700 : 400 }}>
-                    {r.b365 ? 'Bet365 오픈' : isOpen ? `오픈 ${dayjs(r.t).format('HH:mm')}` : dayjs(r.t).format('M/D HH:mm')}
+                    {r.b365 ? '오픈' : isOpen ? `오픈 ${dayjs(r.t).format('HH:mm')}` : dayjs(r.t).format('M/D HH:mm')}
                   </span>
                   {cell(r.h, prev?.h)}
                   {soccer && cell(r.d, prev?.d)}
