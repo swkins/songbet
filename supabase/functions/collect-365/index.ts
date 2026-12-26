@@ -191,7 +191,7 @@ Deno.serve(async (req) => {
             const p = prev?.[0]
             if (p && Number(p.line) === m.line && Number(p.home_odds) === m.h && Number(p.away_odds) === m.a) continue
             const { error } = await db.from(lt).insert({ league: L.league, game_date: ours.date, game_id: ours.id, market, line: m.line, home_odds: m.h, away_odds: m.a,
-              open_line: op?.line ?? (p ? Number(p.open_line ?? p.line) : m.line), open_home: op ? op.oh : m.oh, open_away: op ? op.oa : m.oa, books: 1, source: SRC })
+              open_line: op?.line ?? (p ? Number(p.open_line ?? p.line) : m.line), open_home: op?.oh ?? null, open_away: op?.oa ?? null, books: 1, source: SRC })
             if (!error) lineChanged++
           }
           if (any) lineGames++
