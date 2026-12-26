@@ -6,9 +6,10 @@ import { useEffect, useState } from 'react'
 import dayjs from 'dayjs'
 import { loadPinFair } from '../lib/fairOdds'
 import { oneSource, loadTotalFlow, type OddsSnap, type TotalRow } from '../lib/odds'
+import { eqOpen } from '../lib/b365Open'
 import { trendColor } from './OddsHistory'
 
-export interface FlowRow { t: string; h: number; d: number | null; a: number }
+export interface FlowRow { t: string; h: number; d: number | null; a: number; b365?: boolean }   // b365 = Bet365 오픈배당 줄 (NBA)
 
 const cache = new Map<string, FlowRow[] | null>()   // 축구 피나클 기록 (경기 id → 흐름), 5분 동안 다시 안 받음
 const cacheAt = new Map<string, number>()
@@ -61,7 +62,7 @@ export function snapRows(list: OddsSnap[] | undefined, start: string): FlowRow[]
     if (r.home_odds == null || r.away_odds == null || r.fetched_at > start) continue
     const p = out[out.length - 1]
     if (p && p.h === r.home_odds && p.a === r.away_odds && p.d === (r.draw_odds ?? null)) continue
-    out.push({ t: r.fetched_at, h: r.home_odds, d: r.draw_odds ?? null, a: r.away_odds })
+    out.push({ t: r.fetched_at, h: r.home_odds, d: r.draw_odds ?? null, a: r.away_odds, b365: r.b365 })
   }
   return out
 }
@@ -159,13 +160,14 @@ export function HoverOddsFlow({ rows, soccer, home, away, rect, loading, total }
           )}
           {desc.map((r, i) => {
             const isOpen = r === open && list.length > 1
-            const prev = list[list.indexOf(r) - 1]
+            const prev0 = list[list.indexOf(r) - 1]
+            const prev = prev0?.b365 ? { ...prev0, ...eqOpen(prev0.h, prev0.a, r.h, r.a) } : prev0   // Bet365 오픈과는 마진을 맞춰 비교
             return (
               <div key={i}>
                 {isOpen && skipped > 0 && <div style={{ textAlign: 'center', color: 'var(--text-muted)', fontFamily: 'var(--font-body)' }}>… 중간 {skipped}줄 생략</div>}
                 <div style={{ display: 'grid', gridTemplateColumns: cols, columnGap: 4, lineHeight: '16px' }}>
                   <span style={{ color: isOpen ? 'var(--gold)' : 'var(--text-muted)', fontFamily: isOpen ? 'var(--font-body)' : undefined, fontWeight: isOpen ? 700 : 400 }}>
-                    {isOpen ? `오픈 ${dayjs(r.t).format('HH:mm')}` : dayjs(r.t).format('M/D HH:mm')}
+                    {r.b365 ? 'Bet365 오픈' : isOpen ? `오픈 ${dayjs(r.t).format('HH:mm')}` : dayjs(r.t).format('M/D HH:mm')}
                   </span>
                   {cell(r.h, prev?.h)}
                   {soccer && cell(r.d, prev?.d)}

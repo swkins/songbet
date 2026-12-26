@@ -1,5 +1,5 @@
 -- NBA Bet365 승패 오픈·지금 배당 (2026-12-26 사용자 요청 — 진짜 오픈배당). 365Scores가 originalRate로 오픈을 같이 줘서 늦게 받아도 안다.
--- 추천·모의베팅이 읽는 odds_snapshots와 안 섞이게 따로 둔다. 바뀐 때만 한 줄. 수집 collect-365(NBA), cron collect-365-nba(경기 당일 15~30분), 화면 B365OpenBox.
+-- 추천·모의베팅이 읽는 odds_snapshots와 안 섞이게 따로 둔다. 바뀐 때만 한 줄. 수집 collect-365(NBA), cron collect-365-nba(경기 당일 15~30분), 흐름의 출발점 src/lib/b365Open.ts.
 create table if not exists public.b365_odds (
   id bigint generated always as identity primary key, league text not null, game_id text not null, game_date date,
   open_home numeric, open_away numeric, home_odds numeric not null, away_odds numeric not null, match_name text, fetched_at timestamptz not null default now());

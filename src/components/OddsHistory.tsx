@@ -1,4 +1,5 @@
 import dayjs from 'dayjs'
+import { eqOpen } from '../lib/b365Open'
 import { fmtLine, type OddsSnap, type OddsLine } from '../lib/odds'
 
 // 오른쪽 분석 칸 — 승패 배당 시간대별 변동표 (바뀐 기록만 쌓임)
@@ -38,10 +39,13 @@ export default function OddsHistory({ list, homeName, awayName, compact }: { lis
         </tr></thead>
         <tbody>
           {rows.map((r, i) => {
-            const prev = rows[i + 1]
+            const prev0 = rows[i + 1]
+            // 바로 전이 Bet365 오픈이면 마진을 맞춰 비교 (NBA)
+            const e = prev0?.b365 ? eqOpen(prev0.home_odds!, prev0.away_odds!, r.home_odds, r.away_odds) : null
+            const prev = e ? { ...prev0, home_odds: e.h, away_odds: e.a } : prev0
             return (
               <tr key={r.id}>
-                <td style={{ ...td, textAlign: 'left', color: 'var(--text-secondary)', fontFamily: 'var(--font-body)' }}>{dayjs(r.fetched_at).format('M/D HH:mm')}</td>
+                <td style={{ ...td, textAlign: 'left', color: r.b365 ? 'var(--gold)' : 'var(--text-secondary)', fontFamily: 'var(--font-body)' }}>{r.b365 ? 'Bet365 오픈' : dayjs(r.fetched_at).format('M/D HH:mm')}</td>
                 {cell(r.home_odds, prev?.home_odds)}{hasDraw && cell(r.draw_odds ?? null, prev?.draw_odds)}{cell(r.away_odds, prev?.away_odds)}
                 {last.home_tickets != null && <td style={td}>{r.home_tickets != null ? `${r.home_tickets}%` : '–'}</td>}
               </tr>

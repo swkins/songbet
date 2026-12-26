@@ -75,6 +75,7 @@ export interface MlFlow {
   side: 'home' | 'away' | null; pp: number
   streak: number; choppy: boolean
   run: Run                          // 최근 연속 흐름
+  b365: boolean                     // 오픈이 Bet365 오픈배당인가 (NBA, 2026-12-26)
 }
 export function mlFlow(odds: OddsSnap[] | undefined, start?: string): MlFlow | null {
   const cut = start ? Date.parse(start) : Infinity   // 시작 뒤(라이브) 기록은 뺌
@@ -83,7 +84,7 @@ export function mlFlow(odds: OddsSnap[] | undefined, start?: string): MlFlow | n
   const source = rows0[rows0.length - 1].source
   const rows = rows0.filter(r => r.source === source)
   const first = rows[0], last = rows[rows.length - 1]
-  // 피나클은 오픈 값을 따로 안 씀 (2026-12-02 사용자 요청) — 첫 기록이 시작점
+  // 피나클은 오픈 칸이 없어 첫 기록이 시작점 — NBA는 맨 앞에 Bet365 오픈배당 줄이 있다 (withB365Open, 2026-12-26 사용자 요청)
   const pin = source === 'pinnacle'
   const openH = Number(pin ? first.home_odds : (last.open_home ?? first.open_home ?? first.home_odds)), openA = Number(pin ? first.away_odds : (last.open_away ?? first.open_away ?? first.away_odds))
   const nowH = Number(last.home_odds), nowA = Number(last.away_odds)
@@ -93,7 +94,7 @@ export function mlFlow(odds: OddsSnap[] | undefined, start?: string): MlFlow | n
   const side = dHome > 0 ? 'home' : dHome < 0 ? 'away' : null
   const steps = ps.slice(1).map((p, i) => (Math.abs(p - ps[i]) < 0.002 ? 0 : p - ps[i]))
   const pa = side ? pathOf(steps, side === 'home' ? 1 : -1) : { streak: 0, choppy: false }
-  return { source, openH, openA, nowH, nowA, dHome, side, pp: Math.abs(dHome), streak: pa.streak, choppy: pa.choppy, run: lastRun(steps, 100) }
+  return { source, openH, openA, nowH, nowA, dHome, side, pp: Math.abs(dHome), streak: pa.streak, choppy: pa.choppy, run: lastRun(steps, 100), b365: !!first.b365 }
 }
 
 export interface NbaFlow {

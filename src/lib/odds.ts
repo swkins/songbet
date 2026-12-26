@@ -2,12 +2,14 @@
 // NBA = Action Network 9개 북 평균(오픈·홈 티켓% 포함), 국내 = BetExplorer 평균배당, 축구 = ESPN · DraftKings 승무패(오픈 포함), K리그·J2 = BetExplorer 승무패. 홈/원정은 일정 기준.
 import { supabase } from './supabase'
 import { openCut } from './fairOdds'
+import { withB365Open, eqOpen } from './b365Open'
 
 export interface OddsSnap {
   id: number; fetched_at: string; league: string; game_date: string; game_id: string; source: string
   home_odds: number | null; away_odds: number | null; open_home: number | null; open_away: number | null
   draw_odds?: number | null; open_draw?: number | null   // 축구만 (ESPN · DraftKings 승무패)
   home_tickets: number | null; books: number | null; match_name: string | null
+  b365?: boolean   // Bet365 오픈배당 줄 (withB365Open)
 }
 
 /** fromDate(KST) 이후 경기의 배당 기록 → 경기 id별, 오래된 것부터 */
@@ -25,7 +27,21 @@ export async function loadOdds(fromDate: string): Promise<Record<string, OddsSna
     ;(out[r.game_id] ??= []).push(s)
   }
   await addPinOpen(out).catch(() => {})
+  await addB365Open(out).catch(() => {})
   return out
+}
+
+/** NBA 오픈 = Bet365 오픈배당, 그 뒤 흐름은 피나클 (2026-12-26 사용자 요청) — 피나클 기록 맨 앞에 Bet365 오픈 한 줄을 끼운다 */
+export async function addB365Open(out: Record<string, OddsSnap[]>) {
+  const ids = Object.keys(out).filter(k => out[k].some(r => r.league === 'NBA' && r.source === 'pinnacle'))
+  for (let i = 0; i < ids.length; i += 100) {
+    // 경기마다 한 줄이면 되지만 바뀔 때마다 쌓여서, 1,000줄 안에 다 들도록 나눠 받는다
+    for (let from = 0; ; from += 1000) {
+      const { data } = await supabase.from('b365_odds').select('game_id,open_home,open_away').in('game_id', ids.slice(i, i + 100)).order('id').range(from, from + 999)
+      for (const b of (data ?? []) as { game_id: string; open_home: number | null; open_away: number | null }[]) out[b.game_id] = withB365Open(out[b.game_id], b)
+      if (!data || data.length < 1000) break
+    }
+  }
 }
 
 /** 축구 오픈 = 경기 시작 72시간 전 피나클 배당 (OPEN_BEFORE_H) (2026-12-06 사용자 결정 — 그 전 배당은 안 보고 그때부터 돈 흐름 추적; 예전엔 pin_odds 첫 줄).
@@ -94,6 +110,11 @@ export function oddsTrend(list0: OddsSnap[] | undefined) {
   // 피나클은 오픈 칸이 없고 첫 기록이 시작점
   const pin = last.source === 'pinnacle'
   const baseH = (pin ? null : last.open_home) ?? first.home_odds, baseA = (pin ? null : last.open_away) ?? first.away_odds
+  // 오픈이 Bet365면 마진이 달라서(약 4.4% vs 3.1%) 피나클 마진으로 맞춘 값과 비교 — 안 그러면 양쪽 다 오른 것처럼 보인다
+  if (first.b365 && list.length > 1) {
+    const e = eqOpen(first.home_odds!, first.away_odds!, last.home_odds, last.away_odds)
+    return { last, baseH, baseA, dH: +((last.home_odds ?? e.h) - e.h).toFixed(2), dA: +((last.away_odds ?? e.a) - e.a).toFixed(2) }
+  }
   return { last, baseH, baseA, dH: last.home_odds != null && baseH != null ? +(last.home_odds - baseH).toFixed(2) : 0, dA: last.away_odds != null && baseA != null ? +(last.away_odds - baseA).toFixed(2) : 0 }
 }
 

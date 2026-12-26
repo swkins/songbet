@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { nbaFlow, nbaV4, type NbaFatPair, volleyFlow, halfLine, ouRec, OU_STAKE, ouMove, type Stars } from '../lib/flowPick'
-import { supabase } from '../lib/supabase'
 import { loadPinFair, devig, mainAhOf, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, dogPick, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { cbaRule, CBA_STAKE } from '../lib/cbaRule'
@@ -53,7 +52,7 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
   const ml = r.ml
   const sub = [
     r.now != null ? `기준점 홈 ${r.open != null && r.open !== r.start ? `오픈 ${fmtLine(r.open)} · ` : ''}시작 ${fmtLine(r.start!)} → ${fmtLine(r.now)} (${r.changes}번 바뀜)` : '기준점 기록 없음',
-    ml ? `일반승 ${ml.openH.toFixed(2)}/${ml.openA.toFixed(2)} → ${ml.nowH.toFixed(2)}/${ml.nowA.toFixed(2)}` : '일반승 기록 없음',
+    ml ? `일반승 ${ml.b365 ? 'Bet365 오픈 ' : ''}${ml.openH.toFixed(2)}/${ml.openA.toFixed(2)} → ${ml.b365 ? '피나클 지금 ' : ''}${ml.nowH.toFixed(2)}/${ml.nowA.toFixed(2)}` : '일반승 기록 없음',
     ...(sizeRule && fat ? [`피로 ${(['home', 'away'] as const).map(s => { const x = fat[s]; return `${nm(s)} ${x ? `${x.b2b ? '백투백' : '휴식'}${x.km ? ` ${x.km.toLocaleString()}km` : ''}${x.wp != null ? ` 승률 ${Math.round(x.wp * 100)}%` : ''}` : '–'}` }).join(' / ')}`] : []),
   ].join(' · ')
   const src = [...(lines ?? []), ...(odds ?? [])].some(l => l.source === 'pinnacle') ? '피나클' : 'Action Network'
@@ -128,48 +127,6 @@ export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { le
 }
 
 // CBA 룰 (2026-12-25 사용자 요청): 배당이 홈으로 심하게 움직이면(+8%p) 원정 핸디, 아니면 홈 핸디. 계산 src/lib/cbaRule.ts
-// NBA Bet365 오픈배당 → 지금 (2026-12-26 사용자 요청 — 피나클은 우리가 처음 받은 값(24시간 전)이라 진짜 오픈이 아님). 참고 표시만, 추천은 안 바꿈
-interface B365Row { open_home: number | null; open_away: number | null; home_odds: number; away_odds: number; fetched_at: string }
-export function B365OpenBox({ gameId, odds, hName, aName, start }: { gameId: string; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
-  const [b, setB] = useState<B365Row | null | undefined>(undefined)
-  useEffect(() => {
-    let off = false; setB(undefined)
-    let q = supabase.from('b365_odds').select('open_home,open_away,home_odds,away_odds,fetched_at').eq('game_id', gameId)
-    if (start) q = q.lt('fetched_at', start)
-    q.order('fetched_at', { ascending: false }).limit(1).then(({ data }) => { if (!off) setB((data?.[0] as B365Row) ?? null) })
-    return () => { off = true }
-  }, [gameId, start])
-  if (b === undefined) return null
-  const p = (h: number, a: number) => (1 / h) / (1 / h + 1 / a)
-  const cut = start ? Date.parse(start) : Infinity
-  const ps = (odds ?? []).filter(o => o.source === 'pinnacle' && Number(o.home_odds) > 1 && Number(o.away_odds) > 1 && Date.parse(o.fetched_at) < cut)
-  const p0 = ps[0], p1 = ps[ps.length - 1]
-  const row = (name: string, o: [number, number], n: [number, number]) => {
-    const d = Math.round((p(...n) - p(...o)) * 1000) / 10   // 홈 승률 변화 %p
-    return { name, o, n, d }
-  }
-  const rows = [
-    b && Number(b.open_home) > 1 && Number(b.open_away) > 1 ? row('Bet365 오픈', [Number(b.open_home), Number(b.open_away)], [Number(b.home_odds), Number(b.away_odds)]) : null,
-    p0 ? row('피나클 첫 기록', [Number(p0.home_odds), Number(p0.away_odds)], [Number(p1.home_odds), Number(p1.away_odds)]) : null,
-  ].filter(Boolean) as { name: string; o: [number, number]; n: [number, number]; d: number }[]
-  const cell: React.CSSProperties = { padding: '3px 6px', textAlign: 'center', whiteSpace: 'nowrap' }
-  return (
-    <div style={box}>
-      <Title name="오픈배당 → 지금" sub="승패 배당 · 참고용 (추천에는 안 씀)" />
-      {b === null && <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Bet365 배당이 아직 없습니다 (보통 경기 하루 전).</div>}
-      {rows.length > 0 && <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
-        <thead><tr style={{ color: 'var(--text-muted)', fontSize: 11 }}><th style={{ ...cell, textAlign: 'left' }}></th><th style={cell}>{hName}</th><th style={cell}>{aName}</th><th style={cell}>움직인 쪽</th></tr></thead>
-        <tbody>{rows.map(r => (
-          <tr key={r.name} style={{ borderTop: '1px solid var(--border)' }}>
-            <td style={{ ...cell, textAlign: 'left', color: 'var(--text-secondary)' }}>{r.name}</td>
-            {[0, 1].map(i => <td key={i} style={{ ...cell, fontFamily: 'var(--font-num)' }}>{r.o[i].toFixed(2)} → <b style={{ color: r.n[i] < r.o[i] ? 'var(--red)' : r.n[i] > r.o[i] ? 'var(--green)' : undefined }}>{r.n[i].toFixed(2)}</b></td>)}
-            <td style={{ ...cell, fontWeight: 700 }}>{Math.abs(r.d) < 0.05 ? '그대로' : `${r.d > 0 ? hName : aName} +${Math.abs(r.d).toFixed(1)}%p`}</td>
-          </tr>))}</tbody>
-      </table></div>}
-    </div>
-  )
-}
-
 export function CbaRuleBox({ lines, odds, hName, aName, start }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
   const r = cbaRule(lines, odds, start)
   return (

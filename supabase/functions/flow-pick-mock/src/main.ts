@@ -6,6 +6,7 @@
 // 2026-12-25 사용자 요청: 총점 2.5점 미만 이동은 오픈 대비 지금 방향(ouMicro) → 'kr_ou'(KBL·WKBL)·'nba_ou', 2.5~4.5점 이동(★★★)은 예전 'flow_pick_ou'. 언오버 시점 KBL·WKBL 6시간 전·NBA 12시간 전.
 // 묶기: node supabase/functions/flow-pick-mock/build.mjs → index.ts
 import { createClient } from 'npm:@supabase/supabase-js@2.45.0'
+import { withB365Open } from '../../../../src/lib/b365Open'
 import { nbaFlow, nbaSizeRule, nbaFatigue, ouRec, OU_FLOW_LEAGUES } from '../../../../src/lib/flowPick'
 
 const LEAD_H: Record<string, number> = { NBA: 12, KBL: 4, WKBL: 4, CBA: 4 }
@@ -93,6 +94,9 @@ Deno.serve(async req => {
   const L = await all(() => sb.from('odds_lines').select('*').eq('source', 'pinnacle').eq('market', 'spread').in('game_id', tids).order('fetched_at').order('id'))
   const T = await all(() => sb.from('odds_lines').select('*').eq('source', 'pinnacle').eq('market', 'total').in('game_id', tids).order('fetched_at').order('id'))
   const M = await all(() => sb.from('odds_snapshots').select('*').eq('source', 'pinnacle').in('game_id', tids).order('fetched_at').order('id'))
+  // NBA 오픈 = Bet365 오픈배당 (화면과 같음, 2026-12-26 사용자 요청) — 거는 시점까지 받은 것만
+  const nbaIds = todo.filter(g => g.league === 'NBA').map(g => g.id)
+  const B = nbaIds.length ? await all(() => sb.from('b365_odds').select('game_id,open_home,open_away,fetched_at').in('game_id', nbaIds).order('id')) : []
   const rows: any[] = [], skipped: string[] = []
   for (const g of todo) {
     const iso = new Date(g.betT).toISOString()
@@ -112,7 +116,7 @@ Deno.serve(async req => {
       })
     }
     if (g.betT > now || have.has(g.id)) continue
-    const f = nbaFlow(lines, odds, g.start)
+    const f = nbaFlow(lines, withB365Open(odds, B.find((b: any) => b.game_id === g.id && b.fetched_at <= iso)), g.start)
     if (!f || f.betLine == null) { skipped.push(g.id); continue }          // 그 시점 피나클 기준점 없음 — 다음 실행에 다시 (소급이면 건너뜀)
     const last = lines[lines.length - 1]
     rows.push({
@@ -121,7 +125,7 @@ Deno.serve(async req => {
       line: f.side === 'home' ? f.betLine : -f.betLine,                     // 홈 기준 (채점: 점수차 + line > 0 = 홈)
       odds: f.side === 'home' ? last?.home_odds : last?.away_odds,
       placed_at: body.from ? iso : new Date(now).toISOString(),
-      ctx: { stars: f.stars, level: f.level, verdict: f.verdict, why: f.why, toward: f.toward, flipped: f.flipped, open: f.open, start: f.start, now: f.now, line_at: last?.fetched_at, notes: f.notes },
+      ctx: { b365_open: f.ml?.b365 ?? false, stars: f.stars, level: f.level, verdict: f.verdict, why: f.why, toward: f.toward, flipped: f.flipped, open: f.open, start: f.start, now: f.now, line_at: last?.fetched_at, notes: f.notes },
     })
   }
   if (rows.length) {
