@@ -8,7 +8,7 @@ import GameAnalysisModal from './GameAnalysisModal'
 import { isMain } from '../lib/b365Open'
 import { loadOdds, loadPinLines, lastLine, loadVbPts, type VbPtsLine, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
 import { type VbHcap, vbV2, vbHomeProb, loadVbShift, vbPtsFlip } from '../lib/vbRule'
-import { nbaFlow, nbaV5, nbaFatigue, ouRec, OU_STAKE, volleyFlow, VB_FLOW_REC, OU_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
+import { nbaFlow, nbaPick, nbaFatigue, ouRec, OU_STAKE, volleyFlow, VB_FLOW_REC, OU_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { cbaRule, CBA_STAKE, type CbaRule } from '../lib/cbaRule'
 import { krRule, krStake, useKrTiers, KR_TIER_KO, krAt, krRow, krWinOver, KR_WIN_STAKE, type KrRule } from '../lib/krRule'
 import B2bTag from './B2bTag'
@@ -165,14 +165,14 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
       return r?.ok ? r : null
     })()
     const bFlow = !live && g.sport === 'basketball' && FLOW_BASKET.includes(g.league)
-    // KBL·WKBL = 고정 룰 (2026-12-25 사용자 요청 — 기준점 × 홈정배/원정정배, 패스 없음, 흐름 안 봄), NBA = v5
+    // KBL·WKBL = 고정 룰 (2026-12-25 사용자 요청 — 기준점 × 홈정배/원정정배, 패스 없음, 흐름 안 봄), NBA = v7
     const pinOdds = (oddsRaw[g.id] ?? []).filter(x => isMain(x.source))   // NBA = Bet365 (2026-12-26 사용자 요청), 그 밖 피나클
     const kr = bFlow && (g.league === 'KBL' || g.league === 'WKBL') ? krRule(g.league, bLines[g.id], pinOdds, g.start, krTiers) : null
     // CBA = 홈으로 과하게 움직이면 원정, 아니면 홈 (2026-12-25 사용자 요청)
     const cba = bFlow && g.league === 'CBA' ? cbaRule(bLines[g.id], oddsRaw[g.id], g.start) : null
     const bHcap: { side: 'home' | 'away'; betLine: number | null; stars: number; verdict: string; why: string; win?: boolean } | null =
       kr ?? cba ?? (bFlow && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA'
-        ? (g.league === 'NBA' ? nbaV5(nbaFlow(bLines[g.id], pinOdds, g.start), nbaFatigue(nbaRec, g.id)) : nbaFlow(bLines[g.id], pinOdds, g.start))  // NBA = v5 (구간 룰 + 박빙 일반승)
+        ? (g.league === 'NBA' ? nbaPick(nbaFlow(bLines[g.id], pinOdds, g.start), nbaFatigue(nbaRec, g.id)) : nbaFlow(bLines[g.id], pinOdds, g.start))  // NBA = v7 (구간 룰 + 박빙 일반승)
         : null)
     const bOu = OU_REC && bFlow && OU_FLOW_LEAGUES.includes(g.league) ? ouRec(g.league, bLines[g.id], g.start) : null
     // 배구 V2 = 일반승(홈 기본, 홈 배당 오르면 원정) + 포인트 전환 기준점 (2026-12-25 사용자 요청)

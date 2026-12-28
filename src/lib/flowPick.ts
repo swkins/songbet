@@ -607,14 +607,15 @@ export function nbaFatigue(games: FatGame[], id: string): NbaFatPair | null {
 //  ③ 역배 백투백 아님 · 정배 7~8.5 · 처음 받은 피나클 대비 정배 쪽으로 3점↑ 커짐 → 정배 마핸 (58경기 약 62%, 사용자 요청으로 추천에 넣음)
 //  ④ 약팀 백투백 (2026-12-22 사용자 요청 — 새크라멘토, `scripts/nba_b2b_spot_backtest.py`): 역배 승률 30% 미만(10경기↑) · 역배 백투백 원정 · 정배 백투백 아님 · 정배 9점↑ → 정배 마핸
 //     (이동 거리·기준점 이동은 안 봄. 2011-21 마감 168경기 60.1%, 오픈 62.5% · 2025-26 15/17 · 같은 약팀 백투백 아님은 46.4%. 승률 30~35%는 37%라 넓히지 말 것)
-// 버전 (2026-12-22 사용자 요청): v1 = nbaFlow만 · v2 = 구간 + 쏠림 예외 ③ + 흐름 · v3 = v2 + 백투백 ①②④ — 실제 추천은 v5(`nbaV5`, 박빙 3.5 이하만 일반승), v1~v3는 모의베팅으로 같이 (`supabase/nba_versions.sql`)
+// 버전 (2026-12-22 사용자 요청): v1 = nbaFlow만 · v2 = 구간 + 쏠림 예외 ③ + 흐름 · v3 = v2 + 백투백 ①②④ — v1~v3는 모의베팅으로 같이 (`supabase/nba_versions.sql`)
+// v7 (2026-12-29 사용자 요청, 지금 추천) = 예외는 피로 ①만 — 약팀 백투백 ④·쏠림 ③은 추천에서 뺌(모의베팅 nba_v5·nba_weak_b2b·nba_steam_minus로 비교), ② ★+1은 그대로 (`supabase/nba_v7.sql`)
 export const NBA_WEAK_WP = 0.3
 export const NBA_WEAK_GP = 10
 export const NBA_PLUS_FROM = 7
 export const NBA_MINUS_TO = 3.5
 export const NBA_TIRED_FROM = 9
 export const NBA_TIRED_KM = 800
-export function nbaSizeRule(f: NbaFlow | null, fat?: NbaFatPair | null, ver: 2 | 3 = 3): (NbaFlow & { zone: 'big_plus' | 'small_minus' | 'weak_minus' | 'tired_minus' | 'steam_minus' | 'flow' }) | null {
+export function nbaSizeRule(f: NbaFlow | null, fat?: NbaFatPair | null, ver: 2 | 3 | 7 = 7): (NbaFlow & { zone: 'big_plus' | 'small_minus' | 'weak_minus' | 'tired_minus' | 'steam_minus' | 'flow' }) | null {
   if (!f) return null
   const raw = f.now
   if (raw == null || raw === 0) return { ...f, zone: 'flow' }
@@ -627,9 +628,9 @@ export function nbaSizeRule(f: NbaFlow | null, fat?: NbaFatPair | null, ver: 2 |
   const favOpen = o == null ? null : (homeFav ? -o : o)          // 오픈 때 지금 정배 쪽 핸디 크기 (반대쪽 정배였으면 음수)
   const dF = fat?.[dogSide] ?? null, fF = fat?.[favSide] ?? null
   const b2bOn = ver >= 3
-  const weak = b2bOn && big && sz >= NBA_TIRED_FROM && dogSide === 'away' && !!dF?.b2b && !!fF && !fF.b2b && dF.gp >= NBA_WEAK_GP && dF.wp != null && dF.wp < NBA_WEAK_WP
+  const weak = ver === 3 && big && sz >= NBA_TIRED_FROM && dogSide === 'away' && !!dF?.b2b && !!fF && !fF.b2b && dF.gp >= NBA_WEAK_GP && dF.wp != null && dF.wp < NBA_WEAK_WP
   const tired = b2bOn && big && !weak && sz >= NBA_TIRED_FROM && !!dF?.b2b && (dF.km ?? 0) >= NBA_TIRED_KM && !!fF && !fF.b2b && favOpen != null && favOpen >= sz
-  const steam = big && !tired && sz < NBA_TIRED_FROM && !!dF && !dF.b2b && favOpen != null && favOpen <= sz - 3
+  const steam = ver !== 7 && big && !tired && sz < NBA_TIRED_FROM && !!dF && !dF.b2b && favOpen != null && favOpen <= sz - 3
   const favB2b = b2bOn && big && !weak && sz >= 11 && !!fF?.b2b && !!dF && !dF.b2b
   const minus = weak || tired || steam
   const side: 'home' | 'away' = big && !minus ? dogSide : favSide
@@ -648,6 +649,7 @@ export function nbaSizeRule(f: NbaFlow | null, fat?: NbaFatPair | null, ver: 2 |
   }
 }
 
+// 실제 추천(v7) = 아래 v5의 박빙 룰 + nbaSizeRule v7(예외는 피로만)
 // NBA v5 (2026-12-26 사용자 요청 — 오버롤은 배당에 이미 반영돼 있으니 박빙도 배당 흐름으로): 지금 기준점 3.5 이하만 일반승, 그 밖은 v3(`nbaSizeRule`) 그대로.
 //  오픈 대비 지금의 큰 흐름만 본다 (막판 움직임은 안 봄): 기준점 1점↑ 움직인 쪽 → 없으면 일반승 배당이 떨어진 쪽(마진 뺀 확률 0.1%p↑) → 없으면 기준점 0.5점 쪽 → 전혀 안 움직였으면 원정 승.
 //  별: 역배 쪽 ★2 (기준점 1점↑ 또는 확률 2%p↑이면 ★3) · 정배 쪽 ★1 · 원정 승 ★1 — 사용자: 역배가 떨어진 걸 더 중요하게, 정배가 떨어져도 본다.
@@ -656,8 +658,8 @@ export function nbaSizeRule(f: NbaFlow | null, fat?: NbaFatPair | null, ver: 2 |
 //  예전 v4(오버롤 높은 팀 승)는 모의베팅 nba_v4로 계속 비교. DB 같은 계산 `supabase/nba_v5.sql`
 export const NBA_CLOSE_MOVE = 1
 export type NbaPick = NbaFlow & { zone: string; win: boolean }
-export function nbaV5(f: NbaFlow | null, fat?: NbaFatPair | null): NbaPick | null {
-  const r = nbaSizeRule(f, fat)
+export function nbaPick(f: NbaFlow | null, fat?: NbaFatPair | null): NbaPick | null {
+  const r = nbaSizeRule(f, fat, 7)
   if (!f || !r) return null
   const raw = f.now
   if (raw == null || Math.abs(raw) > NBA_MINUS_TO) return { ...r, win: false }
