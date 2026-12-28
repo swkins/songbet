@@ -71,6 +71,7 @@ Deno.serve(async (req) => {
     const nameOf = (n: string) => names.get(`${L.league}|${n}`) ?? n.replace(/\s*\(W\)\s*$/, '')
     const odds: { id: string; date: string; h: number; a: number; oh: number | null; oa: number | null; name: string }[] = []
     let matched = 0
+    const mlHome = new Map<number, number>()   // 365 경기 id → 홈 승률(마진 뺀) — KBL 주력 라인 고르기용
     const linked = new Map<number, { id: string; date: string }>()   // 365 경기 id → 우리 경기 (KBL 핸디·언오버용)
     if (L.own) {
       // 리그 관리 팀 목록에 새 팀 추가 (베팅추가 팀 이름 추천·자동 판정 이름 맞추기용)
@@ -115,6 +116,7 @@ Deno.serve(async (req) => {
         const o1 = g.odds.options.find((o: any) => o.num === 1), o2 = g.odds.options.find((o: any) => o.num === 2)
         if (!o1?.rate?.decimal || !o2?.rate?.decimal) continue
         matched++
+        mlHome.set(g.id, (1 / o1.rate.decimal) / (1 / o1.rate.decimal + 1 / o2.rate.decimal))
         odds.push({ id: cand[0].id, date: cand[0].date, h: o1.rate.decimal, a: o2.rate.decimal, oh: o1.originalRate?.decimal ?? null, oa: o2.originalRate?.decimal ?? null, name: `${g.homeCompetitor?.name} - ${g.awayCompetitor?.name}` })
       }
     }
@@ -163,6 +165,7 @@ Deno.serve(async (req) => {
           const cands = candsOf(gid, type)
           // 배구 포인트(128): 기준점이 움직이면 예전 라인도 같은 1.83/1.83으로 남는다 → lineId가 가장 큰(나중에 만든) 라인이 지금 기준점
           if (type === 128) return cands.sort((x, y) => (y.id ?? 0) - (x.id ?? 0))[0] ?? null
+          if (L.league === 'KBL' && type === 35 && mlHome.has(gid)) return kblMain(cands, mlHome.get(gid)!)
           return mainOf(cands, c => c.h, c => c.a)
         }
         // 주력 라인 = 마진이 가장 작은 라인 (주력 약 4.8% · 대안 약 9%, 비슷하면 양쪽 배당이 가까운 것) — 2026-12-26: 배당이 비슷한 것만 보면
@@ -172,6 +175,13 @@ Deno.serve(async (req) => {
           const xs = cs.filter(c => (h(c) ?? 0) > 1 && (a(c) ?? 0) > 1).map(c => ({ c, m: 1 / h(c)! + 1 / a(c)!, d: Math.abs(h(c)! - a(c)!) }))
           const lo = Math.min(...xs.map(x => x.m))
           return xs.filter(x => x.m <= lo + 0.012).sort((x, y) => x.d - y.d)[0]?.c ?? null
+        }
+        // KBL 핸디 (2026-12-29): 주력도 마진이 약 9%라 위 방법으로 못 가르고, 지난 기준점이 1.83/1.83으로 남아 -2.5 ↔ -3.5를 오갔다
+        //  → 지금 승패 배당의 예상 점수차(σ 12.2)와 어긋난 정도 + 양쪽 배당이 치우친 정도(둘 다 점수로)가 가장 작은 라인
+        function kblMain(cs: Cand[], pHome: number) {
+          const mg = (p: number) => 12.2 / 1.702 * Math.log(p / (1 - p)), mu = mg(pHome)
+          return cs.filter(c => c.h > 1 && c.a > 1).map(c => { const t = mg((1 / c.h) / (1 / c.h + 1 / c.a)); return { c, s: Math.abs(t - c.line - mu) + Math.abs(t) } })
+            .sort((x, y) => x.s - y.s || (y.c.id ?? 0) - (x.c.id ?? 0))[0]?.c ?? null
         }
         const openOf = (gid: number, type: number): Cand | null => {
           if (type === 128) return null

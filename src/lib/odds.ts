@@ -43,7 +43,7 @@ async function allRows<T>(q: (a: number, b: number) => PromiseLike<{ data: unkno
     if (!data || data.length < 1000) return out
   }
 }
-/** NBA 승패 = Bet365 (2026-12-26 사용자 요청 — 피나클은 자주 막힘): Bet365 기준점이 있는 경기는 기록을 통째로 Bet365로 (첫 줄 = Bet365 오픈배당, 뷰 main_odds) */
+/** NBA·KBL 승패 = Bet365 (2026-12-26 사용자 요청 — 피나클은 자주 막힘): Bet365 기준점이 있는 경기는 기록을 통째로 Bet365로 (첫 줄 = Bet365 오픈배당, 뷰 main_odds) */
 export async function swapB365(out: Record<string, OddsSnap[]>, by: { from: string } | { id: string }) {
   const data = await allRows<OddsSnap>((a, b) => {
     const q = supabase.from('main_odds').select('*').eq('source', 'bet365')
@@ -162,21 +162,23 @@ export async function loadLines(fromDate: string): Promise<Record<string, OddsLi
   const { data } = await supabase.from('odds_lines').select('*').gte('game_date', fromDate).order('fetched_at')
   const out: Record<string, OddsLine[]> = {}
   for (const r of (data ?? []) as OddsLine[]) (out[r.game_id] ??= []).push(lineRow(r))
-  // NBA 기준점 = Bet365 (2026-12-26 사용자 요청)
+  // NBA·KBL 기준점 = Bet365 (2026-12-26·12-29 사용자 요청)
   const b = await allRows<OddsLine>((x, y) => supabase.from('main_lines').select('*').eq('source', 'bet365').gte('game_date', fromDate).order('fetched_at').order('id').range(x, y)).catch(() => [])
   const m: Record<string, OddsLine[]> = {}
   for (const r of b) (m[r.game_id] ??= []).push(lineRow(r))
   return { ...out, ...m }
 }
+/** 기준 배당이 Bet365인 농구 리그 (뷰 main_lines·main_odds와 같이) — KBL은 2026-12-29 사용자 요청 */
+export const B365_MAIN = new Set(['NBA', 'KBL'])
 export async function loadGameLines(gameId: string): Promise<OddsLine[]> {
   const { data } = await supabase.from('odds_lines').select('*').eq('game_id', gameId).order('fetched_at')
-  if (data?.length && data[0].league !== 'NBA') return (data as OddsLine[]).map(lineRow)
-  const { data: b } = await supabase.from('main_lines').select('*').eq('game_id', gameId).eq('source', 'bet365').order('fetched_at')   // NBA = Bet365
+  if (data?.length && !B365_MAIN.has(data[0].league)) return (data as OddsLine[]).map(lineRow)
+  const { data: b } = await supabase.from('main_lines').select('*').eq('game_id', gameId).eq('source', 'bet365').order('fetched_at')   // NBA·KBL = Bet365
   return ((b?.length ? b : data ?? []) as OddsLine[]).map(lineRow)
 }
 /** 경기들의 피나클 총점 기준점 기록 (언오버 흐름 — 일정 뱃지용, 1,000줄씩 나눠 받음) */
 export function loadPinTotals(gameIds: string[]) { return loadPinLines(gameIds, 'total') }
-/** 경기들의 기준점 기록 (NBA = Bet365, 그 밖 피나클 — 뷰 main_lines) — market 없으면 핸디·총점 모두 (베팅 모드 농구 추천 뱃지, 2026-12-10) */
+/** 경기들의 기준점 기록 (NBA·KBL = Bet365, 그 밖 피나클 — 뷰 main_lines) — market 없으면 핸디·총점 모두 (베팅 모드 농구 추천 뱃지, 2026-12-10) */
 export async function loadPinLines(gameIds: string[], market?: 'spread' | 'total'): Promise<Record<string, OddsLine[]>> {
   const out: Record<string, OddsLine[]> = {}
   for (let i = 0; i < gameIds.length; i += 200) {
@@ -200,7 +202,7 @@ export async function loadVbPts(gameIds: string[]): Promise<Record<string, VbPts
   for (const r of data ?? []) out[r.game_id] ??= { line: Number(r.line), over: Number(r.home_odds), under: Number(r.away_odds), at: r.fetched_at }
   return out
 }
-/** 한 경기의 언오버 기준점 흐름 (마우스 올림 창, 2026-12-25) — 농구 = 피나클 총점(NBA는 Bet365), 배구 = Bet365 경기 전체 포인트. 시작 전 기록만, 오래된 것부터, 같은 값은 한 줄로 */
+/** 한 경기의 언오버 기준점 흐름 (마우스 올림 창, 2026-12-25) — 농구 = 피나클 총점(NBA·KBL은 Bet365), 배구 = Bet365 경기 전체 포인트. 시작 전 기록만, 오래된 것부터, 같은 값은 한 줄로 */
 export interface TotalRow { src: string; t: string; line: number; over: number | null; under: number | null }
 export async function loadTotalFlow(gameId: string, sport: string, start: string): Promise<TotalRow[]> {
   const cols = 'fetched_at,line,home_odds,away_odds,source'

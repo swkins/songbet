@@ -28,8 +28,8 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
   const [fat, setFat] = useState<NbaFatPair | null>(null)   // NBA 백투백·이동 (크기 룰 피로 예외, 2026-12-21)
   useEffect(() => { setFat(null); if (!isNba) return; let off = false; loadNbaRecent().then(x => { if (!off) setFat(nbaFatigue(x, g.id)) }).catch(() => {}); return () => { off = true } }, [g.id, isNba])
   // 배구(V리그): 피나클 기록이 있으면 피나클만, 없으면 예전 출처 기록 (2026-12-02 사용자 요청 — 피나클 = 기준, 샤프머니 추적)
-  // NBA는 Bet365 (2026-12-26 사용자 요청 — 피나클이 자주 막힘), KBL·WKBL은 늘 피나클만 — 다른 출처로 채우지 않음 (2026-12-03 사용자 요청: 같은 곳 배당이어야 흐름이 진짜)
-  const pinOnly = <T extends { source: string | null }>(xs?: T[]) => (isFlowBasket ? xs?.filter(x => isMain(x.source))   // NBA = Bet365 (없으면 피나클), 국내·CBA = 피나클
+  // NBA는 Bet365 (2026-12-26 사용자 요청 — 피나클이 자주 막힘), KBL도 Bet365 (2026-12-29 사용자 요청), WKBL은 늘 피나클만 — 다른 출처로 채우지 않음 (2026-12-03 사용자 요청: 같은 곳 배당이어야 흐름이 진짜)
+  const pinOnly = <T extends { source: string | null }>(xs?: T[]) => (isFlowBasket ? xs?.filter(x => isMain(x.source))   // NBA·KBL = Bet365 (없으면 피나클), WKBL·CBA = 피나클
     : g.sport !== 'soccer' && xs?.some(x => x.source === 'pinnacle') ? xs.filter(x => x.source === 'pinnacle') : xs)
   const odds = pinOnly(odds0), lines = pinOnly(lines0)
   const showScore = st !== 'pre' && g.home.score != null && g.away.score != null

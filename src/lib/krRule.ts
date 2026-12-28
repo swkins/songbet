@@ -3,7 +3,7 @@ import { supabase } from './supabase'
 import type { OddsLine, OddsSnap } from './odds'
 
 // KBL·WKBL 고정 룰 (2026-12-25 사용자 요청 — 배당 흐름은 참고만, 패스 없이 기준점 × 홈정배/원정정배마다 한 가지)
-//  기준점 = 피나클 시작 전 마지막 핸디. 정수는 0.5 올린 칸으로 본다 (3 → 3.5, 거는 기준점도 3.5).
+//  기준점 = 시작 전 마지막 핸디 — KBL은 Bet365(없는 경기만 피나클, 2026-12-29 사용자 요청), WKBL은 피나클. 정수는 0.5 올린 칸으로 본다 (3 → 3.5, 거는 기준점도 3.5).
 //  핸디가 기본, 피나클 정배 승 배당이 기준(krWinOver, 최소 1.30) 이상이면 정배 일반승 추천 (2026-12-25 사용자 요청 — 마핸이면 같은 팀 승, 플핸이면 반대편 정배 승과 비교)
 //  전환점 하나 (2026-12-25 사용자 요청): 그 기준점까지 정배 마핸, 넘으면 역배 플핸 — 아래 KR_SWITCH (`scripts/kr_switch_backtest.py`, 비슷하면 플핸 쪽으로)
 //  근거: 과거 KBL 5시즌 1,350경기 · WKBL 5시즌 479경기 (승패 배당으로 추정한 기준점, 핸디 1.90 가정). `scripts/kr_rule_backtest.py`, 숫자는 CLAUDE.md
@@ -73,7 +73,11 @@ export interface KrRule {
   bucket: number; fav: 'home' | 'away'; lineNow: number
   mk: KrMarket; winOver: number | null; favOdds: number | null   // 정배 승 배당이 winOver 이상이면 승 · 피나클 지금 정배 승 배당
   stars: 1 | 2; verdict: string; why: string
+  src: 'Bet365' | '피나클'   // 기준점 출처
 }
+
+/** Bet365 KBL 승 배당은 마진이 7.7%라 그대로 견주면 승 추천이 줄어든다 → 피나클 KBL 평균 마진(4.2%)으로 맞춘 값 (DB kr_win_place와 같이) */
+export const KR_ML_MARGIN = 1.0423
 
 /** 룰 표 — bucket(.5) · 정배 쪽 → 거는 쪽·종류 */
 export const KR_SWITCH = { KBL: { home: 4.5, away: 2.5 }, WKBL: { home: 4.5, away: 0 } }   // 정배 쪽별 마핸 상한 (0 = 늘 플핸)
@@ -99,10 +103,11 @@ export function krRule(league: 'KBL' | 'WKBL', lines: OddsLine[] | undefined, od
   const ho = Number(sp.home_odds), ao = Number(sp.away_odds), sd = KR_SD[league]
   const mu = -line + sd * inv(ho > 1 && ao > 1 ? (1 / ho) / (1 / ho + 1 / ao) : 0.5)
   const mk = { mu, pHome: h != null && a != null ? (1 / h) / (1 / h + 1 / a) : cdf(mu / sd) }
-  const winOver = row ? krWinOver(league, mk, fav, p.side, betLine, row).win : null, favOdds = fav === 'home' ? h : a
+  const winOver = row ? krWinOver(league, mk, fav, p.side, betLine, row).win : null, rawFav = fav === 'home' ? h : a
+  const favOdds = rawFav != null && ml?.source === 'bet365' ? 1 / ((fav === 'home' ? mk.pHome : 1 - mk.pHome) * KR_ML_MARGIN) : rawFav
   const win = winOver != null && favOdds != null && favOdds >= winOver - 1e-9
   return {
-    league, side: win ? fav : p.side, win, hSide: p.side, betLine, bucket, fav, lineNow: line, mk, winOver, favOdds, stars: p.strong ? 2 : 1, tier: row?.tier ?? null, row,
+    league, side: win ? fav : p.side, win, hSide: p.side, betLine, bucket, fav, lineNow: line, mk, winOver, favOdds, stars: p.strong ? 2 : 1, tier: row?.tier ?? null, row, src: sp.source === 'bet365' ? 'Bet365' : '피나클',
     verdict: win ? '정배 일반승' : p.side === fav ? '정배 마핸' : '역배 플핸',
     why: `${fav === 'home' ? '홈' : '원정'} 정배 ${bucket} 칸${bucket !== abs ? ` (지금 ${abs})` : ''} · ${past}`,
   }

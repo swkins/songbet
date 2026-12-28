@@ -6,7 +6,7 @@ import type { Site, Bet } from '../types'
 import { supabase } from '../lib/supabase'
 import GameAnalysisModal from './GameAnalysisModal'
 import { isMain } from '../lib/b365Open'
-import { loadOdds, loadPinLines, lastLine, loadVbPts, type VbPtsLine, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
+import { loadOdds, loadPinLines, lastLine, loadVbPts, type VbPtsLine, oddsTrend, oneSource, plusHist, type OddsSnap, type OddsLine, B365_MAIN } from '../lib/odds'
 import { type VbHcap, vbV2, vbHomeProb, loadVbShift, vbPtsFlip } from '../lib/vbRule'
 import { nbaFlow, nbaPick, nbaFatigue, ouRec, OU_STAKE, volleyFlow, VB_FLOW_REC, OU_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { cbaRule, CBA_STAKE, type CbaRule } from '../lib/cbaRule'
@@ -166,7 +166,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
     })()
     const bFlow = !live && g.sport === 'basketball' && FLOW_BASKET.includes(g.league)
     // KBL·WKBL = 고정 룰 (2026-12-25 사용자 요청 — 기준점 × 홈정배/원정정배, 패스 없음, 흐름 안 봄), NBA = v7
-    const pinOdds = (oddsRaw[g.id] ?? []).filter(x => isMain(x.source))   // NBA = Bet365 (2026-12-26 사용자 요청), 그 밖 피나클
+    const pinOdds = (oddsRaw[g.id] ?? []).filter(x => isMain(x.source))   // NBA·KBL = Bet365 (2026-12-26·12-29 사용자 요청), 그 밖 피나클
     const kr = bFlow && (g.league === 'KBL' || g.league === 'WKBL') ? krRule(g.league, bLines[g.id], pinOdds, g.start, krTiers) : null
     // CBA = 홈으로 과하게 움직이면 원정, 아니면 홈 (2026-12-25 사용자 요청)
     const cba = bFlow && g.league === 'CBA' ? cbaRule(bLines[g.id], oddsRaw[g.id], g.start) : null
@@ -755,8 +755,8 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
   const [spread, setSpread] = useState<number | null>(null)   // NBA 실제 핸디 기준점 (odds_lines, 홈 기준)
   useEffect(() => {
     if (soccer) return   // 축구는 기준점 유추 없이 고정 라인
-    // NBA = Bet365 (뷰 main_lines·main_odds, 2026-12-26 사용자 요청)
-    const [LT, OT] = game.league === 'NBA' ? ['main_lines', 'main_odds'] : ['odds_lines', 'odds_snapshots']
+    // NBA·KBL = Bet365 (뷰 main_lines·main_odds, 2026-12-26 사용자 요청)
+    const [LT, OT] = B365_MAIN.has(game.league) ? ['main_lines', 'main_odds'] : ['odds_lines', 'odds_snapshots']
     supabase.from(LT).select('line').eq('game_id', game.id).eq('market', 'spread').order('fetched_at', { ascending: false }).limit(1)
       .then(({ data }) => { const l = data?.[0]?.line; if (l != null) setSpread(Number(l)) })
     // 피나클만 (CBA는 움직임용 Bet365도 쌓임)
@@ -986,7 +986,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
         return <div style={{ fontSize: 11, marginTop: 6, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
           {krHit && pick?.kind === 'win' ? <b style={{ color: 'var(--green)' }}>정배 일반승 · {KR_WIN_STAKE.toLocaleString()}원</b> : krHit ? <b style={{ color: 'var(--green)' }}>기준점 {krNow.bucket} · {KR_TIER_KO[krNow.tier]}{krNow.tier === 'X' ? '' : ' 티어'} · {krStake(krNow)!.toLocaleString()}원</b>
             : <b style={{ color: 'var(--red)' }}>룰과 다른 선택 — 기준점 {krNow.bucket}이면 {txt(krNow)} ({KR_TIER_KO[krNow.tier]} · {krStake(krNow)!.toLocaleString()}원)</b>}
-          <div>피나클 지금 홈 {kr.lineNow > 0 ? '+' : ''}{kr.lineNow} → {kr.win ? `${shortOf(kr.side)} 승 (${kr.winOver!.toFixed(2)}↑, 아니면 ${txt({ side: kr.hSide, betLine: kr.betLine })})` : `${txt({ side: kr.hSide, betLine: kr.betLine })} · ${KR_TIER_KO[kr.tier]}`}{moved ? ' (고른 기준점과 다름)' : ''}</div>
+          <div>{kr.src} 지금 홈 {kr.lineNow > 0 ? '+' : ''}{kr.lineNow} → {kr.win ? `${shortOf(kr.side)} 승 (${kr.winOver!.toFixed(2)}↑, 아니면 ${txt({ side: kr.hSide, betLine: kr.betLine })})` : `${txt({ side: kr.hSide, betLine: kr.betLine })} · ${KR_TIER_KO[kr.tier]}`}{moved ? ' (고른 기준점과 다름)' : ''}</div>
         </div>
       })()}
 
@@ -1002,7 +1002,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
       {!soccer && !volley && <>
         <div style={label}>언오버 <span style={{ fontWeight: 400 }}>{totalLn ? `(${totalLn.src} 총점 기준점 ${totalLn.line} 근처)` : '(총점 기준점 없음)'}</span></div>
         {pinTot && <div style={{ marginBottom: 6, fontSize: 11, color: 'var(--text-secondary)' }}>
-          <div>피나클 지금 <b style={{ fontSize: 15, color: 'var(--gold)', fontFamily: 'var(--font-num)' }}>{pinTot.line}</b> · 오버 {pinTot.home_odds?.toFixed(2) ?? '–'} / 언더 {pinTot.away_odds?.toFixed(2) ?? '–'} <span style={{ color: 'var(--text-muted)' }}>({dayjs(pinTot.fetched_at).format('HH:mm')} 변동)</span></div>
+          <div>{pinTot.source === 'bet365' ? 'Bet365' : '피나클'} 지금 <b style={{ fontSize: 15, color: 'var(--gold)', fontFamily: 'var(--font-num)' }}>{pinTot.line}</b> · 오버 {pinTot.home_odds?.toFixed(2) ?? '–'} / 언더 {pinTot.away_odds?.toFixed(2) ?? '–'} <span style={{ color: 'var(--text-muted)' }}>({dayjs(pinTot.fetched_at).format('HH:mm')} 변동)</span></div>
           {OU_REC && <div style={{ color: 'var(--text-muted)' }}>사이트가 더 작으면 오버 · 더 크면 언더 · 같으면 오픈 대비 움직인 쪽</div>}
         </div>}
         {OU_REC && (pinTot || ouRc) && <div style={{ marginBottom: 6, fontSize: 11, color: ouRc ? 'var(--green)' : 'var(--text-muted)', fontWeight: ouRc ? 700 : 400 }}>{ouRc ? `${ouRc.side === 'over' ? '오버' : '언더'} ${'★'.repeat(ouRc.stars)}${OU_STAKE[ouRc.stars] ? ` ${OU_STAKE[ouRc.stars].toLocaleString()}원` : ''} — ${ouRc.why}` : '추천 없음 (오픈 대비 0.2점 미만이거나 4.5점 넘게 움직임)'}</div>}
