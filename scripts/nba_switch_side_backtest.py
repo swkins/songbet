@@ -41,3 +41,7 @@ for f, nm in ((1, '홈정배'), (-1, '원정정배')):
         L = i + .5; q = [r for r in F if math.floor(r['z']) == i or (i == 17 and r['z'] >= 17)]; w = [r for r in F if abs(math.floor(r['z']) - i) <= 1]
         n = sum(r['mi'] != 0 for r in q); m = sum(r['mi'] > 0 for r in q); es = [a([r for r in q if r['s'] == s], 'mi') > a([r for r in q if r['s'] == s], 'pl') for s in S if any(r['s'] == s for r in q)]
         print(f"{L:>5} n{n:>4} 마핸 {m} {100*m/n:.1f}% {a(q,'mi'):+.1f} | 플핸 {n-m} {100-100*m/n:.1f}% {a(q,'pl'):+.1f} | 옆칸 마 {a(w,'mi'):+.1f} 플 {a(w,'pl'):+.1f} | 마핸이 나은 시즌 {sum(es)}/{len(es)}")
+print('== 양쪽 같은 전환점'); print(' '.join(f"{t}:{comb(t,t):+.2f}" for t in (1.5,2.5,3.5,4.5,5.5,6.5,7.5,8.5,9.5,10.5,12.5)))
+pk = {s: max((2.5,3.5,4.5,5.5,6.5,7.5,8.5,9.5,10.5,12.5), key=lambda t: comb(t,t,[r for r in R if r['s'] != s])) for s in S}; print(pk)
+for lo, hi in ((1,3.5),(4,6.5),(7,8.5),(9,10.5),(11,99)):
+    q=[r for r in R if lo<=r['z']<=hi]; print(lo,hi,len(q),f"마핸 {a(q,'mi'):+.1f} 플핸 {a(q,'pl'):+.1f}")
