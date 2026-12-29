@@ -23,3 +23,8 @@ print('== 5.5~6.5 흐름 따라가기 (마감 기준점, 움직인 경기만)')
 for lo, hi in ((5.5, 6.5), (4, 5)):
     q = [(dog(r), mv(r) > 0) for r in R if lo <= abs(r[1]) <= hi and mv(r) and dog(r) is not None]
     w = sum(a == b for a, b in q); print(lo, hi, f'{w}/{len(q)} {100*w/len(q):.1f}% {191*w/len(q)-100:+.1f}%')
+print('== 전환점 하나: T까지 정배 마핸, 그 위 역배 플핸 (마감)')
+for T in (0, 1.5, 2.5, 3.5, 4.5, 5, 6.5):
+    q = [(r[0], dog(r) == (abs(r[1]) > T)) for r in R if dog(r) is not None]; p = lambda z: 191 * sum(x[1] for x in z) / len(z) - 100
+    S = sorted({x[0] for x in q}); print(T, f"{sum(x[1] for x in q)}/{len(q)} {p(q):+.1f}% | 앞 {p([x for x in q if x[0]<=2015]):+.1f} 뒤 {p([x for x in q if x[0]>2015]):+.1f} | 시즌 {min(p([x for x in q if x[0]==s]) for s in S):+.1f}~{max(p([x for x in q if x[0]==s]) for s in S):+.1f}")
+h = [r for r in R if r[1] != r[2]]; print('움직인 경기', len(h), '홈 쪽', round(100*sum(r[1] < r[2] for r in h)/len(h), 1), '정배 쪽', round(100*sum(mv(r) < 0 for r in h)/len(h), 1))
