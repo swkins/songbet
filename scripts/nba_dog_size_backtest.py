@@ -28,3 +28,18 @@ for T in (0, 1.5, 2.5, 3.5, 4.5, 5, 6.5):
     q = [(r[0], dog(r) == (abs(r[1]) > T)) for r in R if dog(r) is not None]; p = lambda z: 191 * sum(x[1] for x in z) / len(z) - 100
     S = sorted({x[0] for x in q}); print(T, f"{sum(x[1] for x in q)}/{len(q)} {p(q):+.1f}% | 앞 {p([x for x in q if x[0]<=2015]):+.1f} 뒤 {p([x for x in q if x[0]>2015]):+.1f} | 시즌 {min(p([x for x in q if x[0]==s]) for s in S):+.1f}~{max(p([x for x in q if x[0]==s]) for s in S):+.1f}")
 h = [r for r in R if r[1] != r[2]]; print('움직인 경기', len(h), '홈 쪽', round(100*sum(r[1] < r[2] for r in h)/len(h), 1), '정배 쪽', round(100*sum(mv(r) < 0 for r in h)/len(h), 1))
+print('== 황금 구간이 이어지나: 홈정배/원정정배 × 크기 칸, 3.5까지 마핸·위 플핸')
+BD = ((1, 1.5), (2, 2.5), (3, 3.5), (4, 4.5), (5, 5.5), (6, 6.5), (7, 8.5), (9, 10.5), (11, 12.5), (13, 24.5))
+def cell(r): return (r[1] < 0, next(i for i, (a, b) in enumerate(BD) if a <= abs(r[1]) <= b))
+Q = [(r[0], cell(r), dog(r) == (abs(r[1]) > 3.5)) for r in R if dog(r) is not None and abs(r[1]) >= 1]
+roi = lambda z: 191 * sum(x[2] for x in z) / len(z) - 100
+for hf in (True, False):
+    for i, b in enumerate(BD):
+        z = [x for x in Q if x[1] == (hf, i)]; e = [x for x in z if x[0] <= 2015]; l = [x for x in z if x[0] > 2015]
+        print('홈정배' if hf else '원정정배', b, '마핸' if b[1] <= 3.5 else '플핸', f"{sum(x[2] for x in z)}/{len(z)} {roi(z):+.1f}% 앞 {roi(e):+.1f} 뒤 {roi(l):+.1f}")
+top = []; rest = []
+for s in sorted({x[0] for x in Q})[3:]:
+    pre = {c: roi([x for x in Q if x[0] < s and x[1] == c]) for c in {x[1] for x in Q}}; best = sorted(pre, key=pre.get)[-5:]
+    for x in Q:
+        if x[0] == s: (top if x[1] in best else rest).append(x)
+print('이전 시즌들 상위 5칸 → 그 시즌', len(top), f'{roi(top):+.1f}%', '| 나머지', len(rest), f'{roi(rest):+.1f}%')
