@@ -33,3 +33,11 @@ def comb(th, ta, q=R): return 100 * sum((r['mi'] if r['z'] <= (th if r['f'] > 0 
 print('== 합친 룰 (홈정배 전환점, 원정정배 전환점)')
 for th, ta in ((3.5, 3.5), (6.5, 6.5), (6.5, 10.5), (6.5, 12.5), (6.5, 99), (5.5, 10.5), (99, 99), (0, 0), (0, 99), (99, 0)):
     print(th, ta, f"{comb(th,ta):+.2f}% 앞 {comb(th,ta,[r for r in R if r['s']<=2015]):+.1f} 뒤 {comb(th,ta,[r for r in R if r['s']>2015]):+.1f} 시즌 {' '.join(f'{comb(th,ta,[r for r in R if r[chr(115)]==s]):+.0f}' for s in S)}")
+print('== 기준점 하나씩 (정수는 .5 올린 칸), 옆 칸 = 앞뒤 한 칸 포함')
+import math
+for f, nm in ((1, '홈정배'), (-1, '원정정배')):
+    F = [r for r in R if r['f'] == f]; print(nm)
+    for i in range(1, 18):
+        L = i + .5; q = [r for r in F if math.floor(r['z']) == i or (i == 17 and r['z'] >= 17)]; w = [r for r in F if abs(math.floor(r['z']) - i) <= 1]
+        n = sum(r['mi'] != 0 for r in q); m = sum(r['mi'] > 0 for r in q); es = [a([r for r in q if r['s'] == s], 'mi') > a([r for r in q if r['s'] == s], 'pl') for s in S if any(r['s'] == s for r in q)]
+        print(f"{L:>5} n{n:>4} 마핸 {m} {100*m/n:.1f}% {a(q,'mi'):+.1f} | 플핸 {n-m} {100-100*m/n:.1f}% {a(q,'pl'):+.1f} | 옆칸 마 {a(w,'mi'):+.1f} 플 {a(w,'pl'):+.1f} | 마핸이 나은 시즌 {sum(es)}/{len(es)}")
