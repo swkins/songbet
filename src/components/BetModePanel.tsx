@@ -126,7 +126,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   const [bLines, setBLines] = useState<Record<string, OddsLine[]>>({})
   // NBA 백투백·이동 (크기 룰 피로 예외용, 2026-12-21) — 최근 4일 일정
   const [nbaRec, setNbaRec] = useState<ScheduleGame[]>([])
-  const [notes, setNotes] = useState<NbaNoteData | null>(null)   // NBA 연승·연패·결장 배지 (참고용)
+  const [notes, setNotes] = useState<NbaNoteData | null>(null)   // NBA 연승·연패 배지 (참고용)
   useEffect(() => { let off = false; const f = () => loadNbaNotes().then(x => { if (!off) setNotes(x) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [])
   useEffect(() => { let off = false; const f = () => loadNbaRecent().then(x => { if (!off) setNbaRec(x) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [])
   // 배구 이번 시즌 득점 차이 — V2 포인트 추천용 (2026-12-25)

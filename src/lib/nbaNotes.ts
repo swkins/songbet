@@ -1,21 +1,14 @@
-// NBA 참고용 배지 (2026-12-30 사용자 요청 — 추천에는 안 씀, 베팅할 때 보려고): 3연승·3연패↑, 핵심선수 결장, 직전 신승, 부진
-// 근거 `scripts/nba_situation_backtest.py` — 연승·연패는 유불리 신호 아님. 결장은 과거 기록이 없어 검증 못 함.
+// NBA 참고용 배지 (2026-12-30 사용자 요청 — 추천에는 안 씀, 베팅할 때 보려고): 3연승·3연패↑, 직전 신승, 부진 (핵심선수 결장은 같은 날 사용자 요청으로 뺌)
+// 근거 `scripts/nba_situation_backtest.py` — 연승·연패는 유불리 신호 아님
 import { supabase, fetchAllRows } from './supabase'
-import { NBA_NAMES_KO } from '../data/nbaNamesKo'
-import { score } from './playerOverall'
-import { loadNbaRecent, gameState, type ScheduleGame } from './gameSchedule'
+import { loadNbaRecent, type ScheduleGame } from './gameSchedule'
 
 interface Res { id: string; date: string; m: number }
-interface Out { name: string; ov: number; top: boolean; status: string; ret: string | null }
-export interface NbaNoteData { res: Map<string, Res[]>; outs: Map<string, Out[]> }
-export interface NbaNote { key: string; text: string; title: string; tone: 'win' | 'lose' | 'out' | 'maybe' | 'mute' }
+export interface NbaNoteData { res: Map<string, Res[]> }
+export interface NbaNote { key: string; text: string; title: string; tone: 'win' | 'lose' | 'mute' }
 
 export const STREAK_FROM = 3      // 2연승은 안 보임 (사용자 요청)
-export const CORE_OV = 80         // 핵심선수 = 앱 오버롤 80점↑ + 팀에서 오버롤 1위 (사용자 요청)
-const ROT_MIN = 15                // 로테이션 선수 (오버롤 눈금과 같은 기준, 48분당 15분↑)
 const kstDay = (iso: string) => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(0, 10)
-const etDay = (iso: string) => new Date(Date.parse(iso) - 5 * 3600e3).toISOString().slice(0, 10)
-const key = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, '').replace(/[^a-z]/g, '')
 
 let cache: { at: number; p: Promise<NbaNoteData> } | null = null
 export function loadNbaNotes(): Promise<NbaNoteData> {
@@ -27,13 +20,10 @@ export function loadNbaNotes(): Promise<NbaNoteData> {
 }
 async function load(): Promise<NbaNoteData> {
   const now = new Date(), y = now.getUTCFullYear() - (now.getUTCMonth() < 8 ? 1 : 0)
-  const [tg, recent, inj, last, nm] = await Promise.all([
+  const [tg, recent] = await Promise.all([
     fetchAllRows<{ team: string; game_id: string; game_date: string; team_score: number; opp_score: number }>((a, b) =>
       supabase.from('v_team_games').select('team,game_id,game_date,team_score,opp_score').eq('league', 'NBA').gte('game_date', `${y}-10-01`).order('game_id').order('team').range(a, b)),
     loadNbaRecent(),
-    supabase.from('nba_injuries').select('player_name,team,status,return_date'),
-    supabase.from('nba_epm').select('as_of').order('as_of', { ascending: false }).limit(1),
-    supabase.from('player_names').select('name_en,name_ko').eq('league', 'NBA'),
   ])
   const res = new Map<string, Res[]>()
   const add = (t: string | undefined, r: Res) => { if (!t || !r.m) return; const v = res.get(t) ?? []; if (!v.some(x => x.id === r.id)) v.push(r); res.set(t, v) }
@@ -44,44 +34,14 @@ async function load(): Promise<NbaNoteData> {
     if (Number.isFinite(m)) { add(g.home.name, { id: g.id, date: kstDay(g.start), m }); add(g.away.name, { id: g.id, date: kstDay(g.start), m: -m }) }
   }
   for (const v of res.values()) v.sort((a, b) => a.date.localeCompare(b.date))
-
-  const outs = new Map<string, Out[]>()
-  const asOf = (last.data?.[0] as { as_of: string } | undefined)?.as_of
-  if (asOf) {
-    const { data } = await supabase.from('nba_epm').select('player_name,team,tot,mp48').eq('as_of', asOf).limit(1000)
-    const rot = ((data ?? []) as { player_name: string; team: string | null; tot: number; mp48: number | null }[]).filter(r => Number(r.mp48 ?? 0) >= ROT_MIN)
-    const pool = rot.map(r => Number(r.tot)).sort((a, b) => b - a)
-    const best = new Map<string, number>()
-    for (const r of rot) if (r.team) best.set(r.team, Math.max(best.get(r.team) ?? -99, Number(r.tot)))
-    const core = new Map<string, { ov: number; top: boolean }>()
-    for (const r of rot) {
-      const ov = Math.round(score(Number(r.tot), pool)), top = !!r.team && best.get(r.team) === Number(r.tot)
-      if (ov >= CORE_OV || top) core.set(key(r.player_name), { ov, top })
-    }
-    const ko = new Map<string, string>()
-    for (const [en, k] of Object.entries(NBA_NAMES_KO)) ko.set(key(en), k)
-    for (const r of (nm.data ?? []) as { name_en: string; name_ko: string }[]) ko.set(key(r.name_en), r.name_ko)
-    for (const r of (inj.data ?? []) as { player_name: string; team: string; status: string; return_date: string | null }[]) {
-      const k = key(r.player_name), c = core.get(k)
-      if (!c) continue
-      const v = outs.get(r.team) ?? []; v.push({ name: ko.get(k) ?? r.player_name, ...c, status: r.status, ret: r.return_date }); outs.set(r.team, v)
-    }
-    for (const v of outs.values()) v.sort((a, b) => b.ov - a.ov)
-  }
-  return { res, outs }
+  return { res }
 }
 
-/** 한 팀의 배지. 결장은 지금 명단이라 시작 전 경기만 */
+/** 한 팀의 배지 */
 export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 'away'): NbaNote[] {
   const team = g[side].name
   if (!d || !team) return []
   const out: NbaNote[] = []
-  if (gameState(g) === 'pre') for (const o of d.outs.get(team) ?? []) {
-    const back = o.ret ? o.ret.slice(5).replace('-', '/') : null
-    // Out이어도 복귀 예상일이 경기 날(미국)까지면 아직 모름
-    const maybe = !/^out/i.test(o.status) || (!!o.ret && o.ret <= etDay(g.start))
-    out.push({ key: o.name, tone: maybe ? 'maybe' : 'out', text: `${maybe ? '미정' : '결장'} ${o.name}`, title: `오버롤 ${o.ov}${o.top ? ' · 팀 1위' : ''}${back ? ` · 복귀 예상 ${back}` : ''} · ESPN 부상 명단` })
-  }
   const day = kstDay(g.start)
   const v = (d.res.get(team) ?? []).filter(r => r.id !== g.id && r.date < day)
   if (!v.length) return out
