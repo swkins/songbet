@@ -104,7 +104,7 @@ function zScale(v: number, pool: number[]): number {
   return Math.max(30, x <= 85 ? x : 85 + 14 * (1 - Math.exp(-(x - 85) / 14)))
 }
 /** pool = 내림차순 값. v보다 큰 값의 비율로 점수 */
-function score(v: number, pool: number[]): number {
+export function score(v: number, pool: number[]): number {
   if (!pool.length) return 60
   let lo = 0, hi = pool.length
   while (lo < hi) { const m = (lo + hi) >> 1; if (pool[m] > v) lo = m + 1; else hi = m }

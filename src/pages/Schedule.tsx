@@ -7,6 +7,8 @@ import SoccerPlusList from '../components/SoccerPlusList'
 import { dogPick, dogTip, o25Pick, favWinPick, reversalPick, ouFadePick } from '../lib/flowSignal'
 import { loadO25, loadPinAh } from '../lib/fairOdds'
 import B2bTag from '../components/B2bTag'
+import NbaNotes from '../components/NbaNotes'
+import { loadNbaNotes, nbaNotes, type NbaNoteData } from '../lib/nbaNotes'
 import { ouRec, OU_REC, OU_FLOW_LEAGUES, nbaFatigue } from '../lib/flowPick'
 import type { BetPreset } from '../components/BetModePanel'
 import GameAnalysis from '../components/GameAnalysis'
@@ -76,6 +78,8 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
   const [ouLines, setOuLines] = useState<Record<string, OddsLine[]>>({})   // 농구 언오버 흐름 (2026-12-09 사용자 요청 — NBA·KBL·WKBL·CBA)
   const [nbaRec, setNbaRec] = useState<ScheduleGame[]>([])   // NBA 백투백 표시용 최근 일정 (2026-12-22 사용자 요청)
   useEffect(() => { loadNbaRecent().then(setNbaRec).catch(() => {}) }, [sport])
+  const [notes, setNotes] = useState<NbaNoteData | null>(null)   // NBA 연승·연패·결장 배지
+  useEffect(() => { loadNbaNotes().then(setNotes).catch(() => {}) }, [sport])
   const [detect, setDetect] = useState(false)   // 일정 전체/필터 (2026-12-06 사용자 요청 — 필터 = 축구, 정배 안 떨어짐 & 역배 안 오름, 역배 플핸 룰 구간)
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t) }, [])   // 시작한 경기가 1분 안에 지난 경기로 넘어가게
 
@@ -206,7 +210,9 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
               {st === 'live' && <span style={{ marginLeft: 'auto', padding: '0 6px', borderRadius: 8, background: 'var(--gold-bg)', color: 'var(--gold)', fontWeight: 700 }}>● {g.status}</span>}
             </div>
             {teamLine(g.home, hs, st === 'ended' && hs > as, true)}
+            {g.league === 'NBA' && <NbaNotes notes={nbaNotes(notes, g, 'home')} />}
             {teamLine(g.away, as, st === 'ended' && as > hs, false)}
+            {g.league === 'NBA' && <NbaNotes notes={nbaNotes(notes, g, 'away')} />}
             {/* 경기 전 예측 (snapshot-predictions) + 끝나면 적중/미적중 */}
             {preds[g.id] && (
               <div style={{ marginTop: 5, paddingTop: 4, borderTop: '1px dashed var(--border)', fontSize: 10 }}><PredBadge p={preds[g.id]} /></div>
