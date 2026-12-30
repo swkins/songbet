@@ -9,6 +9,6 @@ export default function B2bTag({ fat }: { fat?: NbaFat | null }) {
   const tag = (txt: string, title: string, c: string) => <span title={title} style={{ flexShrink: 0, padding: '0 4px', borderRadius: 4, border: `1px solid var(--${c})`, background: c === 'red' ? 'transparent' : 'var(--purple-bg)', color: `var(--${c})`, fontFamily: 'var(--font-body)', fontSize: 9, fontWeight: 700, lineHeight: '14px', whiteSpace: 'nowrap' }}>{txt}</span>
   return <>
     {tag('백투백', tip, 'purple')}
-    {tired && tag('피로', `백투백 + ${fat.km!.toLocaleString()}km 이동 · 상대가 백투백 아니고 9점↑ 정배, 기준점이 오픈보다 안 커졌으면 상대 마핸 추천`, 'red')}
+    {tired && tag('피로', `백투백 + ${fat.km!.toLocaleString()}km 이동`, 'red')}
   </>
 }

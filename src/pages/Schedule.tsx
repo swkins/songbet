@@ -5,6 +5,8 @@ import LolRanking from '../components/LolRanking'
 import SoccerRulebook from '../components/SoccerRulebook'
 import SoccerPlusList from '../components/SoccerPlusList'
 import { dogPick, dogTip, o25Pick, favWinPick, reversalPick, ouFadePick } from '../lib/flowSignal'
+import OddsDirTag from '../components/OddsDirTag'
+import { oddsDir } from '../lib/oddsDir'
 import { loadO25, loadPinAh } from '../lib/fairOdds'
 import B2bTag from '../components/B2bTag'
 import NbaNotes from '../components/NbaNotes'
@@ -200,6 +202,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
               <span style={{ fontWeight: 700, color: st === 'ended' ? 'var(--text-muted)' : 'var(--gold)' }}>{dayjs(g.start).format('HH:mm')}</span>
               <span style={{ color: 'var(--text-muted)' }}>{g.league}</span>
               {tr?.last.draw_odds != null && <span style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-num)' }}>무 {tr.last.draw_odds.toFixed(2)}</span>}
+              {st === 'pre' && g.league === 'NBA' && <OddsDirTag d={oddsDir(lines[g.id], odds[g.id], g.start)} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
               {st === 'pre' && (() => { const r = dogOf(g); return r && <span title={dogTip(r, koName(r.side === 'home' ? g.home.name : g.away.name))} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700, whiteSpace: 'nowrap' }}>역배 +{r.line}{r.min ? ` · ${r.min.min.toFixed(2)}↑` : ''}</span> })()}
               {st === 'pre' && (() => { const o = ouOf(g); return o && <span title={`언오버 · ${o.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>추천 {o.side === 'over' ? '오버' : '언더'} {o.betLine} {'★'.repeat(o.stars)}</span> })()}
               {st === 'pre' && (() => { const f = favOf(g); return f && <span title={`롤링 정배 승 · ${f.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--cyan, #38bdf8)', color: 'var(--cyan, #38bdf8)', fontWeight: 700, whiteSpace: 'nowrap' }}>정배 승 {'★'.repeat(f.stars)}</span> })()}

@@ -2,8 +2,10 @@ import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
 import PlayerOverall from './PlayerOverall'
 import PinFairBox from './PinFairBox'
-import { VB_FLOW_REC, OU_REC, OU_FLOW_LEAGUES, nbaFatigue, type NbaFatPair } from '../lib/flowPick'
+import { VB_FLOW_REC, OU_REC, NBA_REC, OU_FLOW_LEAGUES, nbaFatigue, type NbaFatPair } from '../lib/flowPick'
 import { FW_REC, O25_REC, REV_REC, OUF_REC } from '../lib/flowSignal'
+import { OddsDirBox } from './OddsDirTag'
+import { oddsDir } from '../lib/oddsDir'
 import { NbaFlowBox, CbaRuleBox, KrRuleBox, SoccerFavBox, SoccerOverBox, SoccerPlusBox, SoccerRevOuBox, VolleyFlowBox, VbRuleBox } from './FlowPickBox'
 import OddsHistory, { LineHistory } from './OddsHistory'
 import OverallAnalysisView, { type OverallAnalysis } from './OverallAnalysisView'
@@ -66,7 +68,8 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
       {(g.league === 'KBL' || g.league === 'WKBL') && <KrRuleBox league={g.league} ou={OU_REC && OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {/* Bet365 핸디가 없는 경기도 움직임은 Bet365로 봐서 출처를 거르지 않은 원본을 넘긴다 */}
       {g.league === 'CBA' && <CbaRuleBox lines={lines0} odds={odds0} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
-      {isFlowBasket && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA' && <NbaFlowBox sizeRule={g.league === 'NBA'} fat={fat} ou={OU_REC && OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
+      {!NBA_REC && isNba && <OddsDirBox d={oddsDir(lines, odds, g.start)} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
+      {isFlowBasket && (NBA_REC || !isNba) && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA' && <NbaFlowBox sizeRule={g.league === 'NBA'} fat={fat} ou={OU_REC && OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {/* V리그 배당 흐름 추천은 2026-12-22 사용자 요청으로 끔 (VB_FLOW_REC) */}
       {g.sport === 'volleyball' && <VbRuleBox gameId={g.id} league={g.league} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {VB_FLOW_REC && g.sport === 'volleyball' && <VolleyFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}

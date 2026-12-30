@@ -485,6 +485,8 @@ export const OU_MOVE = [2.5, 4.5]   // 추천 구간 (점, 양 끝 포함) — �
 export const OU_FLOW_LEAGUES = ['NBA', 'KBL', 'WKBL']   // CBA는 2026-12-11 사용자 요청으로 뺌
 // 농구 언오버 추천은 화면에서 끔 (2026-12-26 사용자 요청 — 모의베팅 kr_ou·nba_ou·flow_pick_ou만 계속). 다시 켜려면 true. 모의베팅은 이 값을 안 본다
 export const OU_REC = false
+// NBA 핸디·승 추천(v7)도 화면에서 끔 (2026-12-31 사용자 요청 — 직접 판단, 대신 오픈 대비 배당 방향 배지 oddsDir.ts). 모의베팅 nba_v7은 계속. 다시 켜려면 true
+export const NBA_REC = false
 export interface OuFlow {
   side: 'over' | 'under'; stars: Stars; betLine: number; now: number; start: number; move: number; dSame: number; dt: number
   changes: number; overOdds: number | null; underOdds: number | null; why: string; oddsEst?: boolean
