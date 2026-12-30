@@ -140,7 +140,7 @@ export function CbaRuleBox({ lines, odds, hName, aName, start }: { lines?: OddsL
           </span>
           <span style={{ fontSize: 14, fontWeight: 800, fontFamily: 'var(--font-num)' }}>{CBA_STAKE.toLocaleString()}원</span>
         </div>
-        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · {r.lineNow != null ? `피나클 지금 홈 ${fmtLine(r.lineNow)}` : '피나클 기준점 아직 없음'}</div>
+        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · {r.lineNow != null ? `${r.lineSrc} 지금 홈 ${fmtLine(r.lineNow)}` : '기준점 아직 없음'}</div>
         <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>과거 791경기(추정 기준점): 과열 → 원정 56% (163경기) · 그 밖 → 홈 55% (628경기), 배당 1.90이면 본전 53%</div>
       </>}
     </div>

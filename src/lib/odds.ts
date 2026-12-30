@@ -168,8 +168,8 @@ export async function loadLines(fromDate: string): Promise<Record<string, OddsLi
   for (const r of b) (m[r.game_id] ??= []).push(lineRow(r))
   return { ...out, ...m }
 }
-/** 기준 배당이 Bet365인 농구 리그 (뷰 main_lines·main_odds와 같이) — KBL은 2026-12-29 사용자 요청 */
-export const B365_MAIN = new Set(['NBA', 'KBL'])
+/** 기준 배당이 Bet365인 농구 리그 (뷰 main_lines·main_odds와 같이) — KBL은 2026-12-29, CBA는 2026-12-30 사용자 요청 */
+export const B365_MAIN = new Set(['NBA', 'KBL', 'CBA'])
 export async function loadGameLines(gameId: string): Promise<OddsLine[]> {
   const { data } = await supabase.from('odds_lines').select('*').eq('game_id', gameId).order('fetched_at')
   if (data?.length && !B365_MAIN.has(data[0].league)) return (data as OddsLine[]).map(lineRow)

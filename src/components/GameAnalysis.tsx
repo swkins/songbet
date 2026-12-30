@@ -23,13 +23,13 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
   const flowOnly = g.sport === 'soccer'
   const isNba = g.league === 'NBA'
   // NBA·KBL·WKBL = 배당 흐름 추천 + 오버롤(체급) 그대로, 예상 스코어 숨김 (2026-12-03 사용자 요청 — 국내 농구도 NBA와 같이)
-  // CBA도 같음 (2026-12-07 사용자 요청 — 일정·결과 365Scores, 배당 피나클)
+  // CBA도 같음 (2026-12-07 사용자 요청 — 일정·결과 365Scores, 배당 Bet365 — 2026-12-30)
   const isFlowBasket = isNba || g.league === 'KBL' || g.league === 'WKBL' || g.league === 'CBA'
   const [fat, setFat] = useState<NbaFatPair | null>(null)   // NBA 백투백·이동 (크기 룰 피로 예외, 2026-12-21)
   useEffect(() => { setFat(null); if (!isNba) return; let off = false; loadNbaRecent().then(x => { if (!off) setFat(nbaFatigue(x, g.id)) }).catch(() => {}); return () => { off = true } }, [g.id, isNba])
   // 배구(V리그): 피나클 기록이 있으면 피나클만, 없으면 예전 출처 기록 (2026-12-02 사용자 요청 — 피나클 = 기준, 샤프머니 추적)
   // NBA는 Bet365 (2026-12-26 사용자 요청 — 피나클이 자주 막힘), KBL도 Bet365 (2026-12-29 사용자 요청), WKBL은 늘 피나클만 — 다른 출처로 채우지 않음 (2026-12-03 사용자 요청: 같은 곳 배당이어야 흐름이 진짜)
-  const pinOnly = <T extends { source: string | null }>(xs?: T[]) => (isFlowBasket ? xs?.filter(x => isMain(x.source))   // NBA·KBL = Bet365 (없으면 피나클), WKBL·CBA = 피나클
+  const pinOnly = <T extends { source: string | null }>(xs?: T[]) => (isFlowBasket ? xs?.filter(x => isMain(x.source))   // NBA·KBL·CBA = Bet365 (없으면 피나클), WKBL = 피나클
     : g.sport !== 'soccer' && xs?.some(x => x.source === 'pinnacle') ? xs.filter(x => x.source === 'pinnacle') : xs)
   const odds = pinOnly(odds0), lines = pinOnly(lines0)
   const showScore = st !== 'pre' && g.home.score != null && g.away.score != null
@@ -64,7 +64,7 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
       </div>
       {/* 축구 = 배당 흐름만 (2026-11-28 사용자 요청). NBA는 배당 흐름 + 선수 오버롤 (2026-12-02 사용자 요청으로 오버롤 되살림). 국내 리그는 PlayerOverall 그대로 */}
       {(g.league === 'KBL' || g.league === 'WKBL') && <KrRuleBox league={g.league} ou={OU_REC && OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
-      {/* CBA 움직임은 Bet365 기록이라 출처를 거르지 않은 원본을 넘긴다 (2026-12-25 사용자 요청) */}
+      {/* Bet365 핸디가 없는 경기도 움직임은 Bet365로 봐서 출처를 거르지 않은 원본을 넘긴다 */}
       {g.league === 'CBA' && <CbaRuleBox lines={lines0} odds={odds0} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {isFlowBasket && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA' && <NbaFlowBox sizeRule={g.league === 'NBA'} fat={fat} ou={OU_REC && OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {/* V리그 배당 흐름 추천은 2026-12-22 사용자 요청으로 끔 (VB_FLOW_REC) */}

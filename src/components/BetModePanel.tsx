@@ -765,7 +765,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
     const [LT, OT] = B365_MAIN.has(game.league) ? ['main_lines', 'main_odds'] : ['odds_lines', 'odds_snapshots']
     supabase.from(LT).select('line').eq('game_id', game.id).eq('market', 'spread').order('fetched_at', { ascending: false }).limit(1)
       .then(({ data }) => { const l = data?.[0]?.line; if (l != null) setSpread(Number(l)) })
-    // 피나클만 (CBA는 움직임용 Bet365도 쌓임)
+    // 기준 출처만
     supabase.from(OT).select('home_odds,away_odds').eq('game_id', game.id).in('source', ['pinnacle', 'bet365']).order('fetched_at', { ascending: false }).limit(1)
       .then(({ data }) => { const r = data?.[0]; if (r?.home_odds && r?.away_odds) setMl({ home: Number(r.home_odds), away: Number(r.away_odds) }) })
     supabase.from('predictions').select('margin').eq('game_id', game.id).limit(1)
@@ -984,7 +984,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
       {cba && <div style={{ fontSize: 11, marginTop: 6, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
         <b style={{ color: cba.heat ? 'var(--red)' : 'var(--green)' }}>{cba.verdict} · {shortOf(cba.side)}{cba.betLine != null ? ` ${cba.betLine > 0 ? '+' : ''}${cba.betLine}` : ''} · {CBA_STAKE.toLocaleString()}원</b>
         {pick?.kind === 'hcap' && pick.side !== cba.side && <b style={{ color: 'var(--red)' }}> — 룰과 반대쪽을 골랐습니다</b>}
-        <div>{cba.why}{cba.lineNow != null ? ` · 피나클 지금 홈 ${cba.lineNow > 0 ? '+' : ''}${cba.lineNow}` : ' · 피나클 기준점 아직 없음'}</div>
+        <div>{cba.why}{cba.lineNow != null ? ` · ${cba.lineSrc} 지금 홈 ${cba.lineNow > 0 ? '+' : ''}${cba.lineNow}` : ' · 기준점 아직 없음'}</div>
       </div>}
       {kr?.tier && krNow?.tier && (() => {
         const txt = (r: { side: 'home' | 'away'; betLine: number }) => `${shortOf(r.side)} ${r.betLine > 0 ? '+' : ''}${r.betLine}`
