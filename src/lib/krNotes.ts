@@ -94,7 +94,6 @@ export function krNotes(d: KrNoteData | null, g: ScheduleGame & { league?: strin
     if (prev.s + prev.o === 5 && rest <= 2) put('five', 'debuff', '풀세트 피로', `${prev.date.slice(5).replace('-', '/')} ${koName(prev.opp)}전 5세트(${prev.s}:${prev.o}) 뒤 ${rest}일만 쉼 · 이런 팀 승률 40.3% (배당 예상 50.8%) · 186건, 5시즌 모두 배당보다 못 이김 ${VBN}`)
   } else {
     if (rest === 0 && orest !== 0) put('b2b', 'debuff', '백투백', kb('어제 경기, 상대는 아님 · 핸디 적중 43.9% · 41건'))
-    if (orest != null && rest - orest >= 2 && rest <= 8) put('rest', 'buff', `상대보다 ${rest - orest}일 더 쉼`, kb(`${rest}일 쉼 vs 상대 ${orest}일 · 2일↑ 더 쉰 팀 핸디 적중 57.3% · 82건`))
     if (side === 'away') {
       let h = 1
       for (let i = v.length - 1; i >= 0 && !v[i].home; i--) h++
