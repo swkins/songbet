@@ -1,10 +1,15 @@
 # NBA 경기 상황(연승·연패·대승·대패·복수전·다음 경기 등) × 핸디 백테스트 (2026-12-30 사용자 요청 — 백투백·피로처럼 추가할 만한 것).
 # 실행: python3 scripts/nba_situation_backtest.py <nba_archive_10Y.json>
-# '그 팀' 핸디 적중률(마감 기준점), 50% 미만이면 상대 쪽이 유리. 앞 2011-15 / 뒤 2016-21 (버블·2020-21 제외), 수익률은 배당 1.91.
+# '그 팀' 핸디 적중률(오픈·마감 중간 기준점), 50% 미만이면 상대 쪽이 유리. 앞 2011-15 / 뒤 2016-21 (버블·2020-21 제외), 수익률은 배당 1.91.
 # 조건을 많이 보므로 우연히 좋은 것이 섞인다 → 같은 조건 수를 동전 던지기로 돌렸을 때와 비교 + 앞 시즌으로 고르고 뒤 시즌으로 확인.
 import sys, os, random, collections, datetime as dt
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nba_b2b_spot_backtest as M
+# 기준점 = 오픈과 마감의 중간 (2026-12-31 사용자 요청 — 마감에 걸지 않으므로). NBA_LINE=close|open 으로 바꿔 볼 수 있다. 중간이 정수면 적특은 뺌
+LINE = os.environ.get('NBA_LINE', 'mid')
+for g in M.games:
+    o, c = g['os_'], g['cs']; bad_ = o is None or c is None or abs(o - c) > 12 or abs(o) >= 30 or abs(c) >= 30
+    g['cs'] = None if bad_ else c if LINE == 'close' else o if LINE == 'open' else (o + c) / 2
 sch = collections.defaultdict(list)
 for g in M.games:
     for t, o, hm in ((g['h'], g['a'], 1), (g['a'], g['h'], 0)): sch[g['s'], t].append((g['d'], o, hm))

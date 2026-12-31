@@ -59,16 +59,16 @@ export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 
   if (k >= STREAK_FROM) out.push({ key: 'st', tone: win ? 'buff' : 'debuff', text: `${k}연${win ? '승' : '패'}`, title: '참고용 — 과거 10시즌 3연승·3연패↑ 핸디 적중은 약 50%' })
   const lastDay = d.sched.reduce((x, r) => (r.team === team && r.id !== g.id && r.date < day && r.date > x ? r.date : x), prev.date)
   const rest = Math.round((Date.parse(day) - Date.parse(lastDay)) / 86400000) - 1
-  if (rest >= REST_FROM && rest <= 8) out.push({ key: 'rest', tone: 'buff', text: `${rest}일 휴식`, title: '참고용 — 과거 10시즌 이틀 쉰 팀 핸디 적중 49.4% (3,502건) · 사흘 53.9% (770건, 시즌마다 들쭉날쭉)' })
+  if (rest >= REST_FROM && rest <= 8) out.push({ key: 'rest', tone: 'buff', text: `${rest}일 휴식`, title: '참고용 — 과거 10시즌 이틀 쉰 팀 핸디 적중 49.8% (3,537건) · 사흘 53.4% (777건, 시즌마다 들쭉날쭉)' })
   // 직전 연장 (2026-12-31 사용자 요청): 이긴 팀만 디버프, 진 팀은 차이가 없어 회색. 연장승이면 신승은 따로 안 띄움
   if (prev.ot) out.push(win
-    ? { key: 'ot', tone: 'debuff', text: '직전 연장승', title: `직전 경기 연장 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 44.6% (2011~21, 684경기)` }
-    : { key: 'ot', tone: 'mute', text: '직전 연장패', title: '참고용 — 연장에서 진 팀의 다음 경기 핸디 적중 50.4% (2011~21, 693경기), 차이 없음' })
-  else if (win && prev.m <= 3) out.push({ key: 'close', tone: 'debuff', text: '직전 신승', title: `직전 경기 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 46.8% (2011~21, 1,733경기) · 39% (2025-26, 177경기)` })
+    ? { key: 'ot', tone: 'debuff', text: '직전 연장승', title: `직전 경기 연장 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 43.8% (2011~21 오픈·마감 중간 기준점, 687경기)` }
+    : { key: 'ot', tone: 'mute', text: '직전 연장패', title: '참고용 — 연장에서 진 팀의 다음 경기 핸디 적중 50.8% (2011~21 오픈·마감 중간 기준점, 699경기), 차이 없음' })
+  else if (win && prev.m <= 3) out.push({ key: 'close', tone: 'debuff', text: '직전 신승', title: `직전 경기 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 47.7% (2011~21 오픈·마감 중간 기준점, 1,474경기) · 39% (2025-26 마감 기준점, 177경기)` })
   if (v.length >= 15) {
     const avg = (x: Res[]) => x.reduce((s, r) => s + r.m, 0) / x.length
     const a = avg(v), l5 = avg(v.slice(-5))
-    if (l5 - a <= -8) out.push({ key: 'slump', tone: 'mute', text: '최근 부진', title: `최근 5경기 평균 ${l5.toFixed(1)}점 · 시즌 평균 ${a.toFixed(1)}점 · 7점↑ 역배일 때만 플핸 59.4% (2011~21, 411경기) · 55.4% (2025-26, 74경기)` })
+    if (l5 - a <= -8) out.push({ key: 'slump', tone: 'mute', text: '최근 부진', title: `최근 5경기 평균 ${l5.toFixed(1)}점 · 시즌 평균 ${a.toFixed(1)}점 · 7점↑ 역배일 때만 플핸 58.9% (2011~21 오픈·마감 중간 기준점, 382경기) · 55.4% (2025-26 마감 기준점, 74경기)` })
   }
   // 최근 5경기 점수차를 오늘 기준점(이 팀 쪽)에 대 보기
   const cut = Date.parse(g.start)

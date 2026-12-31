@@ -1,5 +1,5 @@
 # NBA 배지(버프·디버프)·'최근 5경기를 오늘 기준점에 대 보기'가 핸디 적중으로 이어지나 (2026-12-31 사용자 요청)
-# 실행: python3 scripts/nba_badge_backtest.py <nba_archive_10Y.json>   (2011-21 마감 기준점, 배당 1.91, 본전 52.4%)
+# 실행: python3 scripts/nba_badge_backtest.py <nba_archive_10Y.json>   (2011-21 오픈·마감 중간 기준점 — NBA_LINE=close|open 으로 변경, 배당 1.91, 본전 52.4%)
 import sys, os, io, contextlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import collections
@@ -54,3 +54,14 @@ L = lambda r: r['X']['L']; O = lambda r: bool(L(r)['ot']); W3 = lambda r: 0 < L(
 line('직전 연장승', [r for r in R if O(r) and L(r)['m'] > 0]); line('직전 연장패', [r for r in R if O(r) and L(r)['m'] < 0])
 line('연장 뒤 백투백, 상대는 아님', [r for r in R if O(r) and rest(r) == 0 and r['Y']['rest'] > 0])
 line('직전 신승 · 연장', [r for r in R if W3(r) and O(r)]); line('직전 신승 · 연장 아님', [r for r in R if W3(r) and not O(r)])
+line('연장승 팀의 상대', [r for r in R if O(opp[id(r)]) and L(opp[id(r)])['m'] > 0])
+print('[백투백 · 연패 · 연승 · 부진]')
+line('백투백, 상대는 아님', [r for r in R if rest(r) == 0 and r['Y']['rest'] > 0])
+line('3연승↑', [r for r in R if r['X']['st'] >= 3]); line('3연패↑', [r for r in R if r['X']['st'] <= -3])
+line('최근 부진 · 역배 7↑', [r for r in R if r['c'] >= 7 and r['X']['n'] >= 15 and r['X']['l5'] - r['X']['av'] <= -8])
+line('직전 신승', [r for r in R if W3(r)])
+# 피로 = 백투백 + 전날 800km↑ (M.rows, 피로 팀 쪽 적중)
+F2 = [dict(r, c=(r['c'] + r['o']) / 2 if N.LINE == 'mid' else r['c'] if N.LINE == 'close' else r['o']) for r in M.rows if r['c'] is not None and r['o'] is not None and abs(r['c'] - r['o']) <= 12]
+T = lambda r: r['F']['b2b'] and r['F']['km'] >= .8
+line('피로 전체', [r for r in F2 if T(r)]); line('피로, 상대 백투백 아님', [r for r in F2 if T(r) and not r['O']['b2b']])
+line('피로 · 상대 아님 · 역배 9↑', [r for r in F2 if T(r) and not r['O']['b2b'] and r['c'] >= 9])
