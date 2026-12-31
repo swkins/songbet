@@ -1,6 +1,6 @@
 // NBA 참고용 배지 (2026-12-30 사용자 요청 — 추천에는 안 씀, 베팅할 때 보려고): 3연승·3연패↑, 직전 신승, 부진 (핵심선수 결장은 같은 날 사용자 요청으로 뺌)
-// 2026-12-31 사용자 요청: 버프(초록 — 연승·휴식) / 디버프(빨강 — 연패·직전 신승·직전 연장승, 백투백·피로는 B2bTag) + 최근 5경기를 지금 핸디 기준점에 대 본 결과
-// 근거 `scripts/nba_situation_backtest.py`·`scripts/nba_badge_backtest.py` — 연승·연패·휴식·최근 5경기 모두 핸디 유불리 신호 아님 (참고용)
+// 2026-12-31 사용자 요청: 버프(초록 — 연승·휴식) / 디버프(빨강 — 연패·직전 신승·직전 연장승, 백투백·피로는 B2bTag). 최근 5경기 vs 기준점은 같은 날 뺌, 대신 부진 반등·연패 반등·연승 과열·홈 연전
+// 근거 `scripts/nba_situation_backtest.py`·`scripts/nba_badge_backtest.py` — 연승·연패·휴식만으로는 핸디 유불리 신호 아님 (참고용)
 import { supabase, fetchAllRows } from './supabase'
 import { koName, loadNbaRecent, type ScheduleGame } from './gameSchedule'
 import { otCount } from './fatigue'
@@ -9,7 +9,7 @@ import { isMain } from './b365Open'
 
 interface Res { id: string; date: string; m: number; opp: string; home: boolean; ot: boolean }
 export interface NbaNoteData { res: Map<string, Res[]>; sched: { team: string; id: string; date: string }[]; line: Map<string, number> }   // line = 끝난 경기의 시작 전 마지막 핸디 (홈 기준)
-export interface NbaNote { key: string; text: string; title: string; tone: 'buff' | 'debuff' | 'mute'; marks?: (boolean | null)[] }   // marks = 최근 경기 넘김/못 넘김 (null = 딱 기준점)
+export interface NbaNote { key: string; text: string; title: string; tone: 'buff' | 'debuff' | 'mute' }
 
 export const REST_FROM = 2        // 이틀 이상 쉼 (하루 휴식은 보통)
 export const STREAK_FROM = 3      // 2연승은 안 보임 (사용자 요청)
@@ -68,7 +68,15 @@ export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 
   const prev = v[v.length - 1], win = prev.m > 0
   let k = 0
   for (let i = v.length - 1; i >= 0 && v[i].m > 0 === win; i--) k++
-  if (k >= STREAK_FROM) out.push({ key: 'st', tone: win ? 'buff' : 'debuff', text: `${k}연${win ? '승' : '패'}`, title: '참고용 — 과거 10시즌 3연승·3연패↑ 핸디 적중은 약 50%' })
+  // 오늘 핸디 기준점 (이 팀 쪽, 플러스 = 역배) — 반등·과열 배지는 기준점이 있어야 뜬다
+  const cut = Date.parse(g.start)
+  const sp = (lines ?? []).filter(l => l.market === 'spread' && l.line != null && isMain(l.source) && Date.parse(l.fetched_at) < cut)
+  const hl = sp.length ? Number(sp.reduce((a, b) => (b.fetched_at >= a.fetched_at ? b : a)).line) : null
+  const ln = hl == null ? null : side === 'home' ? hl : -hl
+  // 의미 있던 자리 (2026-12-31 사용자 요청, `scripts/nba_reversal_badge_backtest.py`) — 연승·연패는 이 자리에선 뜻이 반대라 색을 바꿔 하나만 띄운다
+  if (win && k >= 4 && ln != null && ln >= 7) out.push({ key: 'st', tone: 'debuff', text: `${k}연승 과열`, title: `${k}연승 중인데 오늘 ${fmtLine(ln)} 큰 역배 · 이런 팀 핸디 적중 34.5% (2011~21 중간 기준점, 110경기 — 표본 작음)` })
+  else if (!win && k >= 4 && ln != null && ln > 0 && ln <= 3.5) out.push({ key: 'st', tone: 'buff', text: `${k}연패 반등`, title: `${k}연패 중인데 오늘 ${fmtLine(ln)} 작은 역배 · 이런 팀 핸디 적중 56.4% (2011~21 중간 기준점, 266경기)` })
+  else if (k >= STREAK_FROM) out.push({ key: 'st', tone: win ? 'buff' : 'debuff', text: `${k}연${win ? '승' : '패'}`, title: '참고용 — 과거 10시즌 3연승·3연패↑ 핸디 적중은 약 50%' })
   const lastDay = d.sched.reduce((x, r) => (r.team === team && r.id !== g.id && r.date < day && r.date > x ? r.date : x), prev.date)
   const rest = Math.round((Date.parse(day) - Date.parse(lastDay)) / 86400000) - 1
   if (rest >= REST_FROM && rest <= 8) out.push({ key: 'rest', tone: 'buff', text: `${rest}일 휴식`, title: '참고용 — 과거 10시즌 이틀 쉰 팀 핸디 적중 49.8% (3,537건) · 사흘 53.4% (777건, 시즌마다 들쭉날쭉)' })
@@ -78,30 +86,25 @@ export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 
   const tier = pl == null ? '' : `직전 ${koName(prev.opp)}전 기준점 ${fmtLine(pl)} · ${Math.abs(prev.m)}점 차 ${win ? '승' : '패'}`
   const flat = '참고용 — 이런 팀의 다음 경기 핸디 적중'
   if (strong && win) out.push({ key: 'tier', tone: 'buff', text: '강팀 잡음', title: `${tier}\n${flat} 49.9% (2011~21 중간 기준점, 778경기)` })
-  else if (strong && prev.m >= -5) out.push({ key: 'tier', tone: 'buff', text: '강팀에 석패', title: `${tier}\n${flat} 49.8% (2011~21 중간 기준점, 582경기)` })
+  else if (strong && prev.m >= -5) out.push({ key: 'tier', tone: 'buff', text: '강팀에 아깝게 짐', title: `${tier}\n${flat} 49.8% (2011~21 중간 기준점, 582경기)` })
   else if (weak && prev.m <= -10) out.push({ key: 'tier', tone: 'debuff', text: '약팀에 대패', title: `${tier}\n${flat} 48.2% (2011~21 중간 기준점, 226경기)` })
   const weakClose = weak && win && prev.m <= 5
   // 직전 연장 (2026-12-31 사용자 요청): 이긴 팀만 디버프, 진 팀은 차이가 없어 회색. 연장승이면 신승은 따로 안 띄움
   if (prev.ot) out.push(win
     ? { key: 'ot', tone: 'debuff', text: '직전 연장승', title: `직전 경기 연장 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 43.8% (2011~21 오픈·마감 중간 기준점, 687경기)` }
     : { key: 'ot', tone: 'mute', text: '직전 연장패', title: '참고용 — 연장에서 진 팀의 다음 경기 핸디 적중 50.8% (2011~21 오픈·마감 중간 기준점, 699경기), 차이 없음' })
-  else if (weakClose) out.push({ key: 'close', tone: 'debuff', text: '약팀에 신승', title: `${tier}\n이런 팀의 다음 경기 핸디 적중 46.0% (2011~21 중간 기준점, 494경기)` })
-  else if (win && prev.m <= 3) out.push({ key: 'close', tone: 'debuff', text: '직전 신승', title: `직전 경기 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 47.7% (2011~21 오픈·마감 중간 기준점, 1,474경기) · 39% (2025-26 마감 기준점, 177경기)` })
+  else if (weakClose) out.push({ key: 'close', tone: 'debuff', text: '약팀에 겨우 이김', title: `${tier}\n이런 팀의 다음 경기 핸디 적중 46.0% (2011~21 중간 기준점, 494경기)` })
+  else if (win && prev.m <= 3) out.push({ key: 'close', tone: 'debuff', text: '직전 겨우 이김', title: `직전 경기 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 47.7% (2011~21 오픈·마감 중간 기준점, 1,474경기) · 39% (2025-26 마감 기준점, 177경기)` })
+  if (side === 'home' && ln != null && ln <= -7) {
+    let h = 1
+    for (let i = v.length - 1; i >= 0 && v[i].home; i--) h++
+    if (h >= 3) out.push({ key: 'stand', tone: 'debuff', text: `홈 연전 ${h}경기째`, title: `홈 연전 ${h}경기째인데 오늘 ${fmtLine(ln)} 큰 정배 · 이런 팀 핸디 적중 45.2% (2011~21 중간 기준점, 893경기)` })
+  }
   if (v.length >= 15) {
     const avg = (x: Res[]) => x.reduce((s, r) => s + r.m, 0) / x.length
     const a = avg(v), l5 = avg(v.slice(-5))
-    if (l5 - a <= -8) out.push({ key: 'slump', tone: 'mute', text: '최근 부진', title: `최근 5경기 평균 ${l5.toFixed(1)}점 · 시즌 평균 ${a.toFixed(1)}점 · 7점↑ 역배일 때만 플핸 58.9% (2011~21 오픈·마감 중간 기준점, 382경기) · 55.4% (2025-26 마감 기준점, 74경기)` })
-  }
-  // 최근 5경기 점수차를 오늘 기준점(이 팀 쪽)에 대 보기
-  const cut = Date.parse(g.start)
-  const sp = (lines ?? []).filter(l => l.market === 'spread' && l.line != null && isMain(l.source) && Date.parse(l.fetched_at) < cut)
-  const hl = sp.length ? sp.reduce((a, b) => (b.fetched_at >= a.fetched_at ? b : a)).line : null
-  const l5 = v.slice(-5)
-  if (hl != null && l5.length === 5) {
-    const ln = side === 'home' ? Number(hl) : -Number(hl) || 0
-    const marks = l5.map(r => (r.m + ln === 0 ? null : r.m + ln > 0))
-    out.push({ key: 'l5', tone: 'mute', marks, text: `${fmtLine(ln)} 최근5 ${marks.filter(x => x).length}/5`,
-      title: `최근 5경기 점수차를 오늘 기준점 ${fmtLine(ln)}에 대 본 것 (왼쪽 = 오래된 경기)\n${l5.map((r, i) => `${r.date.slice(5).replace('-', '/')} ${koName(r.opp)} ${r.m > 0 ? '+' : ''}${r.m} ${marks[i] == null ? '−' : marks[i] ? 'O' : 'X'}`).join('\n')}\n참고용 — 과거 10시즌 0/5~5/5 어느 쪽도 그날 핸디 적중 49~51%` })
+    if (l5 - a <= -8 && ln != null && ln >= 7) out.push({ key: 'slump', tone: 'buff', text: '부진 반등', title: `최근 5경기 평균 ${l5.toFixed(1)}점 · 시즌 평균 ${a.toFixed(1)}점인데 오늘 ${fmtLine(ln)} 큰 역배 · 이런 팀 핸디 적중 58.9% (2011~21 중간 기준점, 382경기) · 55.4% (2025-26 마감 기준점, 74경기)` })
+    else if (l5 - a <= -8) out.push({ key: 'slump', tone: 'mute', text: '최근 부진', title: `최근 5경기 평균 ${l5.toFixed(1)}점 · 시즌 평균 ${a.toFixed(1)}점 · 7점↑ 역배일 때만 플핸 58.9% (2011~21 오픈·마감 중간 기준점, 382경기) · 55.4% (2025-26 마감 기준점, 74경기)` })
   }
   return out
 }
