@@ -213,9 +213,9 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
               {st === 'live' && <span style={{ marginLeft: 'auto', padding: '0 6px', borderRadius: 8, background: 'var(--gold-bg)', color: 'var(--gold)', fontWeight: 700 }}>● {g.status}</span>}
             </div>
             {teamLine(g.home, hs, st === 'ended' && hs > as, true)}
-            {g.league === 'NBA' && <NbaNotes notes={nbaNotes(notes, g, 'home')} />}
+            {g.league === 'NBA' && <NbaNotes notes={nbaNotes(notes, g, 'home', lines[g.id])} />}
             {teamLine(g.away, as, st === 'ended' && as > hs, false)}
-            {g.league === 'NBA' && <NbaNotes notes={nbaNotes(notes, g, 'away')} />}
+            {g.league === 'NBA' && <NbaNotes notes={nbaNotes(notes, g, 'away', lines[g.id])} />}
             {/* 경기 전 예측 (snapshot-predictions) + 끝나면 적중/미적중 */}
             {preds[g.id] && (
               <div style={{ marginTop: 5, paddingTop: 4, borderTop: '1px dashed var(--border)', fontSize: 10 }}><PredBadge p={preds[g.id]} /></div>
