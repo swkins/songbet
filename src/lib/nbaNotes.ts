@@ -1,12 +1,13 @@
 // NBA 참고용 배지 (2026-12-30 사용자 요청 — 추천에는 안 씀, 베팅할 때 보려고): 3연승·3연패↑, 직전 신승, 부진 (핵심선수 결장은 같은 날 사용자 요청으로 뺌)
-// 2026-12-31 사용자 요청: 버프(초록 — 연승·휴식) / 디버프(빨강 — 연패·직전 신승, 백투백·피로는 B2bTag) + 최근 5경기를 지금 핸디 기준점에 대 본 결과
+// 2026-12-31 사용자 요청: 버프(초록 — 연승·휴식) / 디버프(빨강 — 연패·직전 신승·직전 연장승, 백투백·피로는 B2bTag) + 최근 5경기를 지금 핸디 기준점에 대 본 결과
 // 근거 `scripts/nba_situation_backtest.py`·`scripts/nba_badge_backtest.py` — 연승·연패·휴식·최근 5경기 모두 핸디 유불리 신호 아님 (참고용)
 import { supabase, fetchAllRows } from './supabase'
 import { koName, loadNbaRecent, type ScheduleGame } from './gameSchedule'
+import { otCount } from './fatigue'
 import { fmtLine, type OddsLine } from './odds'
 import { isMain } from './b365Open'
 
-interface Res { id: string; date: string; m: number; opp: string }
+interface Res { id: string; date: string; m: number; opp: string; ot: boolean }
 export interface NbaNoteData { res: Map<string, Res[]>; sched: { team: string; id: string; date: string }[] }
 export interface NbaNote { key: string; text: string; title: string; tone: 'buff' | 'debuff' | 'mute'; marks?: (boolean | null)[] }   // marks = 최근 경기 넘김/못 넘김 (null = 딱 기준점)
 
@@ -25,17 +26,18 @@ export function loadNbaNotes(): Promise<NbaNoteData> {
 async function load(): Promise<NbaNoteData> {
   const now = new Date(), y = now.getUTCFullYear() - (now.getUTCMonth() < 8 ? 1 : 0)
   const [tg, recent] = await Promise.all([
-    fetchAllRows<{ team: string; opp: string; game_id: string; game_date: string; team_score: number; opp_score: number }>((a, b) =>
-      supabase.from('v_team_games').select('team,opp,game_id,game_date,team_score,opp_score').eq('league', 'NBA').gte('game_date', `${y}-10-01`).order('game_id').order('team').range(a, b)),
+    fetchAllRows<{ team: string; opp: string; game_id: string; game_date: string; team_score: number; opp_score: number; team_min: number | null }>((a, b) =>
+      supabase.from('v_team_games').select('team,opp,game_id,game_date,team_score,opp_score,team_min').eq('league', 'NBA').gte('game_date', `${y}-10-01`).order('game_id').order('team').range(a, b)),
     loadNbaRecent(),
   ])
   const res = new Map<string, Res[]>()
   const add = (t: string | undefined, r: Res) => { if (!t || !r.m) return; const v = res.get(t) ?? []; if (!v.some(x => x.id === r.id)) v.push(r); res.set(t, v) }
-  for (const r of tg ?? []) add(r.team, { id: String(r.game_id), date: r.game_date, m: Number(r.team_score) - Number(r.opp_score), opp: r.opp })
+  for (const r of tg ?? []) add(r.team, { id: String(r.game_id), date: r.game_date, m: Number(r.team_score) - Number(r.opp_score), opp: r.opp, ot: otCount('NBA', r.team_min) > 0 })
   // 선수 기록은 하루 한 번(저녁) 들어와서 그 전 경기는 일정의 최종 점수로 채운다
   for (const g of recent) if (/^final/i.test(g.status ?? '')) {
+    const ot = /ot/i.test(g.status ?? '')   // 'Final/OT'
     const m = Number(g.home.score) - Number(g.away.score)
-    if (Number.isFinite(m)) { add(g.home.name, { id: g.id, date: kstDay(g.start), m, opp: g.away.name ?? '' }); add(g.away.name, { id: g.id, date: kstDay(g.start), m: -m, opp: g.home.name ?? '' }) }
+    if (Number.isFinite(m)) { add(g.home.name, { id: g.id, date: kstDay(g.start), m, opp: g.away.name ?? '', ot }); add(g.away.name, { id: g.id, date: kstDay(g.start), m: -m, opp: g.home.name ?? '', ot }) }
   }
   for (const v of res.values()) v.sort((a, b) => a.date.localeCompare(b.date))
   // 아직 안 끝난 경기도 휴식 계산에는 넣는다
@@ -58,7 +60,11 @@ export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 
   const lastDay = d.sched.reduce((x, r) => (r.team === team && r.id !== g.id && r.date < day && r.date > x ? r.date : x), prev.date)
   const rest = Math.round((Date.parse(day) - Date.parse(lastDay)) / 86400000) - 1
   if (rest >= REST_FROM && rest <= 8) out.push({ key: 'rest', tone: 'buff', text: `${rest}일 휴식`, title: '참고용 — 과거 10시즌 이틀 쉰 팀 핸디 적중 49.4% (3,502건) · 사흘 53.9% (770건, 시즌마다 들쭉날쭉)' })
-  if (win && prev.m <= 3) out.push({ key: 'close', tone: 'debuff', text: '직전 신승', title: `직전 경기 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 46.8% (2011~21, 1,733경기) · 39% (2025-26, 177경기)` })
+  // 직전 연장 (2026-12-31 사용자 요청): 이긴 팀만 디버프, 진 팀은 차이가 없어 회색. 연장승이면 신승은 따로 안 띄움
+  if (prev.ot) out.push(win
+    ? { key: 'ot', tone: 'debuff', text: '직전 연장승', title: `직전 경기 연장 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 44.6% (2011~21, 684경기)` }
+    : { key: 'ot', tone: 'mute', text: '직전 연장패', title: '참고용 — 연장에서 진 팀의 다음 경기 핸디 적중 50.4% (2011~21, 693경기), 차이 없음' })
+  else if (win && prev.m <= 3) out.push({ key: 'close', tone: 'debuff', text: '직전 신승', title: `직전 경기 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 46.8% (2011~21, 1,733경기) · 39% (2025-26, 177경기)` })
   if (v.length >= 15) {
     const avg = (x: Res[]) => x.reduce((s, r) => s + r.m, 0) / x.length
     const a = avg(v), l5 = avg(v.slice(-5))

@@ -49,3 +49,8 @@ line('버프 있음 & 상대 디버프 있음', [r for r in R if score(r) > 0 an
 print('[버프 쪽 + 핸디 크기]')
 for nm, z in (('정배 마핸', lambda c: c < 0), ('역배 플핸', lambda c: c > 0), ('역배 7↑', lambda c: c >= 7), ('정배 7↑', lambda c: c <= -7)):
     line(f'차이 1↑ · {nm}', [r for r in R if score(r) - score(opp[id(r)]) >= 1 and z(r['c'])])
+print('[직전 연장·신승]')
+L = lambda r: r['X']['L']; O = lambda r: bool(L(r)['ot']); W3 = lambda r: 0 < L(r)['m'] <= 3
+line('직전 연장승', [r for r in R if O(r) and L(r)['m'] > 0]); line('직전 연장패', [r for r in R if O(r) and L(r)['m'] < 0])
+line('연장 뒤 백투백, 상대는 아님', [r for r in R if O(r) and rest(r) == 0 and r['Y']['rest'] > 0])
+line('직전 신승 · 연장', [r for r in R if W3(r) and O(r)]); line('직전 신승 · 연장 아님', [r for r in R if W3(r) and not O(r)])
