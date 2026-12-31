@@ -13,17 +13,19 @@ export interface NbaNote { key: string; text: string; title: string; tone: 'buff
 
 export const REST_FROM = 2        // 이틀 이상 쉼 (하루 휴식은 보통)
 export const STREAK_FROM = 3      // 2연승은 안 보임 (사용자 요청)
-export const TIER_LINE = 7        // 직전 경기 역배 7↑ = 강팀 상대 · 정배 7↑ = 약팀 상대
+export const TIER_GAMES = 3       // 강팀·약팀 배지는 최근 3경기 (사용자 요청)
+export const TIER_LINE = 7        // 그 경기 역배 7↑ = 강팀 상대 · 정배 7↑ = 약팀 상대
 const kstDay = (iso: string) => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(0, 10)
 
 // 끝난 경기 기준점은 안 바뀌니 한 번 받은 경기는 다시 안 받는다
 const lineOf = new Map<string, number>()
-async function loadLines(games: ScheduleGame[]) {
-  const need = games.filter(g => /^final/i.test(g.status ?? '') && !lineOf.has(g.id)), start = new Map(need.map(g => [g.id, Date.parse(g.start)]))
+async function loadLines(ids: string[], games: ScheduleGame[]) {
+  const need = ids.filter(id => !lineOf.has(id)), start = new Map(games.map(g => [g.id, Date.parse(g.start)]))
   if (!need.length) return
   const rows = await fetchAllRows<{ game_id: string; line: number | null; fetched_at: string }>((a, b) =>
-    supabase.from('main_lines').select('game_id,line,fetched_at').eq('market', 'spread').in('game_id', need.map(g => g.id)).order('fetched_at').order('id').range(a, b))
-  for (const r of rows ?? []) if (r.line != null && Date.parse(r.fetched_at) < (start.get(r.game_id) ?? 0)) lineOf.set(r.game_id, Number(r.line))
+    supabase.from('main_lines').select('game_id,line,fetched_at').eq('market', 'spread').in('game_id', need).order('fetched_at').order('id').range(a, b))
+  // 일정에서 빠진 며칠 전 경기는 시작 시각을 모르지만, 배당은 시작하면 안 받아서 마지막 줄이 시작 전 값이다
+  for (const r of rows ?? []) if (r.line != null && Date.parse(r.fetched_at) < (start.get(r.game_id) ?? Infinity)) lineOf.set(r.game_id, Number(r.line))
 }
 
 let cache: { at: number; p: Promise<NbaNoteData> } | null = null
@@ -53,7 +55,7 @@ async function load(): Promise<NbaNoteData> {
   for (const v of res.values()) v.sort((a, b) => a.date.localeCompare(b.date))
   // 아직 안 끝난 경기도 휴식 계산에는 넣는다
   const sched = recent.filter(g => !/postpon|cancel/i.test(g.status ?? '')).flatMap(g => [g.home.name, g.away.name].filter((t): t is string => !!t).map(team => ({ team, id: g.id, date: kstDay(g.start) })))
-  await loadLines(recent).catch(() => {})   // 기준점을 못 받아도 다른 배지는 보인다
+  await loadLines([...new Set([...res.values()].flatMap(v => v.slice(-(TIER_GAMES + 1)).map(x => x.id)))], recent).catch(() => {})   // 기준점을 못 받아도 다른 배지는 보인다
   return { res, sched, line: lineOf }
 }
 
@@ -80,21 +82,25 @@ export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 
   const lastDay = d.sched.reduce((x, r) => (r.team === team && r.id !== g.id && r.date < day && r.date > x ? r.date : x), prev.date)
   const rest = Math.round((Date.parse(day) - Date.parse(lastDay)) / 86400000) - 1
   if (rest >= REST_FROM && rest <= 8) out.push({ key: 'rest', tone: 'buff', text: `${rest}일 휴식`, title: '참고용 — 과거 10시즌 이틀 쉰 팀 핸디 적중 49.8% (3,537건) · 사흘 53.4% (777건, 시즌마다 들쭉날쭉)' })
-  // 직전 경기 상대 수준 (2026-12-31 사용자 요청, `scripts/nba_quality_backtest.py`): 강팀·약팀 = 그 경기 핸디 기준점. 과거 차이가 있던 건 '약팀에 신승'뿐
-  const hl0 = d.line.get(prev.id), pl = hl0 == null ? null : prev.home ? hl0 : -hl0
-  const strong = pl != null && pl >= TIER_LINE, weak = pl != null && pl <= -TIER_LINE
-  const tier = pl == null ? '' : `직전 ${koName(prev.opp)}전 기준점 ${fmtLine(pl)} · ${Math.abs(prev.m)}점 차 ${win ? '승' : '패'}`
-  const flat = '참고용 — 이런 팀의 다음 경기 핸디 적중'
-  if (strong && win) out.push({ key: 'tier', tone: 'buff', text: '강팀 잡음', title: `${tier}\n${flat} 49.9% (2011~21 중간 기준점, 778경기)` })
-  else if (strong && prev.m >= -5) out.push({ key: 'tier', tone: 'buff', text: '강팀에 아깝게 짐', title: `${tier}\n${flat} 49.8% (2011~21 중간 기준점, 582경기)` })
-  else if (weak && prev.m <= -10) out.push({ key: 'tier', tone: 'debuff', text: '약팀에 대패', title: `${tier}\n${flat} 48.2% (2011~21 중간 기준점, 226경기)` })
-  const weakClose = weak && win && prev.m <= 5
+  // 최근 3경기 상대 수준 (2026-12-31 사용자 요청, `scripts/nba_quality3_backtest.py`): 강팀·약팀 = 그 경기 핸디 기준점, 여러 번이면 x2·x3
+  const last = v.slice(-TIER_GAMES).reverse().map(x => { const h = d.line.get(x.id); return { ...x, ln: h == null ? null : x.home ? h : -h } })
+  const tier = (key: string, text: string, tone: NbaNote['tone'], f: (l: number, m: number, x: Res) => boolean, note: (n: number) => string, toneOf?: (n: number, latest: boolean) => NbaNote['tone']) => {
+    const hit = last.filter(x => x.ln != null && f(x.ln, x.m, x)), n = hit.length
+    if (n) out.push({ key, tone: toneOf ? toneOf(n, hit[0].id === prev.id) : tone, text: n > 1 ? `${text} x${n}` : text,
+      title: `최근 ${TIER_GAMES}경기 중 ${n}번\n${hit.map(x => `${x.date.slice(5).replace('-', '/')} ${koName(x.opp)}전 기준점 ${fmtLine(x.ln!)} · ${Math.abs(x.m)}점 차 ${x.m > 0 ? '승' : '패'}`).join('\n')}\n${note(n)} (2011~21 중간 기준점)` })
+  }
+  tier('t1', '강팀 잡음', 'buff', (l, m) => l >= TIER_LINE && m > 0, n => n > 1 ? '두 번 이상이면 오히려 과대평가 — 다음 경기 핸디 적중 35.3% · 139경기' : '참고용 — 다음 경기 핸디 적중 50.9% · 1,991경기', n => n > 1 ? 'debuff' : 'buff')
+  tier('t2', '강팀에 아깝게 짐', 'buff', (l, m) => l >= TIER_LINE && m < 0 && m >= -5, n => n > 1 ? '참고용 — 다음 경기 핸디 적중 52.2% · 67경기, 표본 작음' : '참고용 — 다음 경기 핸디 적중 49.0% · 1,585경기')
+  tier('t3', '약팀에 대패', 'debuff', (l, m) => l <= -TIER_LINE && m <= -10, () => '참고용 — 다음 경기 핸디 적중 48.6% · 671경기')
+  // 직전 경기가 연장승이면 그 경기는 '직전 연장승'으로만 센다. 2~3경기 전에만 있으면 차이가 없어 회색
+  tier('t4', '약팀에 겨우 이김', 'debuff', (l, m, x) => l <= -TIER_LINE && m > 0 && m <= 5 && !(x.ot && x.id === prev.id),
+    n => n > 1 ? '다음 경기 핸디 적중 37.7% · 61경기, 표본 작음' : '직전 경기였으면 다음 경기 핸디 적중 46.0% · 494경기, 2~3경기 전이면 약 51%로 차이 없음', (n, latest) => n > 1 || latest ? 'debuff' : 'mute')
+  const pl = last[0].ln, weakClose = pl != null && pl <= -TIER_LINE && win && prev.m <= 5
   // 직전 연장 (2026-12-31 사용자 요청): 이긴 팀만 디버프, 진 팀은 차이가 없어 회색. 연장승이면 신승은 따로 안 띄움
   if (prev.ot) out.push(win
     ? { key: 'ot', tone: 'debuff', text: '직전 연장승', title: `직전 경기 연장 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 43.8% (2011~21 오픈·마감 중간 기준점, 687경기)` }
     : { key: 'ot', tone: 'mute', text: '직전 연장패', title: '참고용 — 연장에서 진 팀의 다음 경기 핸디 적중 50.8% (2011~21 오픈·마감 중간 기준점, 699경기), 차이 없음' })
-  else if (weakClose) out.push({ key: 'close', tone: 'debuff', text: '약팀에 겨우 이김', title: `${tier}\n이런 팀의 다음 경기 핸디 적중 46.0% (2011~21 중간 기준점, 494경기)` })
-  else if (win && prev.m <= 3) out.push({ key: 'close', tone: 'debuff', text: '직전 겨우 이김', title: `직전 경기 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 47.7% (2011~21 오픈·마감 중간 기준점, 1,474경기) · 39% (2025-26 마감 기준점, 177경기)` })
+  else if (win && prev.m <= 3 && !weakClose) out.push({ key: 'close', tone: 'debuff', text: '직전 겨우 이김', title: `직전 경기 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 47.7% (2011~21 오픈·마감 중간 기준점, 1,474경기) · 39% (2025-26 마감 기준점, 177경기)` })
   if (side === 'home' && ln != null && ln <= -7) {
     let h = 1
     for (let i = v.length - 1; i >= 0 && v[i].home; i--) h++
