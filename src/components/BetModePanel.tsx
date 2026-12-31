@@ -16,6 +16,7 @@ import NbaNotes from './NbaNotes'
 import OddsDirTag from './OddsDirTag'
 import { oddsDir } from '../lib/oddsDir'
 import { loadNbaNotes, nbaNotes, type NbaNoteData } from '../lib/nbaNotes'
+import { loadKrNotes, krNotes, type KrNoteData } from '../lib/krNotes'
 import { volleyPointLine } from '../lib/volleyPredict'
 import { setCountProb, setCoverProb, set1OverProb, ptsShift, ptsOverProb } from '../lib/volleySets'
 import { Arrow, trendColor } from './OddsHistory'
@@ -130,6 +131,8 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   const [nbaRec, setNbaRec] = useState<ScheduleGame[]>([])
   const [notes, setNotes] = useState<NbaNoteData | null>(null)   // NBA 연승·연패 배지 (참고용)
   useEffect(() => { let off = false; const f = () => loadNbaNotes().then(x => { if (!off) setNotes(x) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [])
+  const [krN, setKrN] = useState<KrNoteData | null>(null)   // 국내 리그 배지 (2026-12-31 사용자 요청, 참고용)
+  useEffect(() => { let off = false; const f = () => loadKrNotes().then(x => { if (!off) setKrN(x) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [])
   useEffect(() => { let off = false; const f = () => loadNbaRecent().then(x => { if (!off) setNbaRec(x) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [])
   // 배구 이번 시즌 득점 차이 — V2 포인트 추천용 (2026-12-25)
   const [vbSh, setVbSh] = useState<Record<string, number>>({})
@@ -436,10 +439,10 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                           return (
                             <span style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 48px', columnGap: 8, rowGap: 2, alignItems: 'baseline', width: '100%', paddingRight: 10, boxSizing: 'border-box' }}>
                               {row(koName(g.home.name), o?.home_odds, tr?.dH ?? 0, false, !!mine?.home, <B2bTag fat={fat?.home} />)}
-                              {g.league === 'NBA' && <NbaNotes notes={nbaNotes(notes, g, 'home', bLines[g.id])} />}
+                              <NbaNotes notes={g.league === 'NBA' ? nbaNotes(notes, g, 'home', bLines[g.id]) : krNotes(krN, g, 'home')} />
                               {g.sport === 'soccer' && o?.draw_odds != null && row('무', o.draw_odds, dDraw, true)}
                               {row(koName(g.away.name), o?.away_odds, tr?.dA ?? 0, false, !!mine?.away, <B2bTag fat={fat?.away} />)}
-                              {g.league === 'NBA' && <NbaNotes notes={nbaNotes(notes, g, 'away', bLines[g.id])} />}
+                              <NbaNotes notes={g.league === 'NBA' ? nbaNotes(notes, g, 'away', bLines[g.id]) : krNotes(krN, g, 'away')} />
                             </span>
                           )
                         })()}
