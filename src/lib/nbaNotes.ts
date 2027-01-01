@@ -71,7 +71,7 @@ export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 
   const team = g[side].name
   if (!d || !team) return []
   const out: NbaNote[] = []
-  // 오늘 핸디 기준점 (이 팀 쪽, 플러스 = 역배) — 반등·과열 배지는 기준점이 있어야 뜬다
+  // 오늘 핸디 기준점 (이 팀 쪽, 플러스 = 역배) — 반등 배지는 기준점이 있어야 뜬다
   const hl = nowLine(g, lines)
   const ln = hl == null ? null : side === 'home' ? hl : -hl
   // 배당 하락 = 오픈 대비 배당이 떨어진 팀 (시각 옆 방향 배지와 같은 계산) · 큰 마핸 = 7점↑ 정배 (2027-01-01 사용자 요청)
@@ -91,9 +91,9 @@ export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 
   const prev = v[v.length - 1], win = prev.m > 0
   let k = 0
   for (let i = v.length - 1; i >= 0 && v[i].m > 0 === win; i--) k++
-  // 의미 있던 자리 (2026-12-31 사용자 요청, `scripts/nba_reversal_badge_backtest.py`) — 연승·연패는 이 자리에선 뜻이 반대라 색을 바꿔 하나만 띄운다
-  if (win && k >= 4 && ln != null && ln >= 7) out.push({ key: 'st', tone: 'debuff', pts: -1, text: `${k}연승 과열`, title: `${k}연승 중인데 오늘 ${fmtLine(ln)} 큰 역배 · 이런 팀 핸디 적중 34.5% (2011~21 중간 기준점, 110경기 — 표본 작음)` })
-  else if (!win && k >= 4 && ln != null && ln > 0 && ln <= 3.5) out.push({ key: 'st', tone: 'buff', pts: 1, text: `${k}연패 반등`, title: `${k}연패 중인데 오늘 ${fmtLine(ln)} 작은 역배 · 이런 팀 핸디 적중 56.4% (2011~21 중간 기준점, 266경기)` })
+  // 의미 있던 자리 (2026-12-31 사용자 요청, `scripts/nba_reversal_badge_backtest.py`) — 연패는 이 자리에선 뜻이 반대라 색을 바꿔 하나만 띄운다
+  // '연승 과열'(4연승↑ + 7점↑ 역배 -1)은 2027-01-01 사용자 요청으로 뺌 — 34.5%(110건)지만 3연승·4~6.5점 역배는 53~55%라 우연일 수 있고, 빼도 점수 추천 53.4 → 53.3%
+  if (!win && k >= 4 && ln != null && ln > 0 && ln <= 3.5) out.push({ key: 'st', tone: 'buff', pts: 1, text: `${k}연패 반등`, title: `${k}연패 중인데 오늘 ${fmtLine(ln)} 작은 역배 · 이런 팀 핸디 적중 56.4% (2011~21 중간 기준점, 266경기)` })
   else if (k >= STREAK_FROM) out.push({ key: 'st', tone: 'mute', text: `${k}연${win ? '승' : '패'}`, title: '참고용(점수에 안 들어감) — 과거 10시즌 3연승·3연패↑ 핸디 적중은 약 50%' })
   // 최근 3경기 상대 수준 (2026-12-31 사용자 요청, `scripts/nba_quality3_backtest.py`): 강팀·약팀 = 그 경기 핸디 기준점, 여러 번이면 x2·x3
   const last = v.slice(-TIER_GAMES).reverse().map(x => { const h = d.line.get(x.id); return { ...x, ln: h == null ? null : x.home ? h : -h } })

@@ -36,7 +36,8 @@ stand = lambda r: r['hm'] and X(r)['loc'] >= 3 and r['c'] <= -7
 otw = lambda r: ot(r) and L(r)['m'] > 0
 weakc = lambda r: q3(r, T4) - (okL(r, T4) and ot(r)) >= 2 or (okL(r, T4) and not ot(r))
 slump = lambda r: S(r) and r['c'] >= 7
-strong = lambda r: b(reb(r), slump(r)) - b(hot(r), q3(r, T1) >= 2, otw(r), stand(r), weakc(r))
+strong = lambda r: b(reb(r), slump(r)) - b(q3(r, T1) >= 2,   # '연승 과열'(hot)은 2027-01-01에 뺌 (넣으면 53.4%)
+                                             otw(r), stand(r), weakc(r))
 slim = lambda r: strong(r) - b(close3(r), q3(r, T3) >= 1, X(r)['rest'] == 0)
 full = lambda r: slim(r) + b(X(r)['st'] >= 3 and not hot(r), 2 <= X(r)['rest'] <= 8, q3(r, T1) == 1, q3(r, T2) >= 1) - b(X(r)['st'] <= -3 and not reb(r))
 for nm, f in (('SLIM', slim),):

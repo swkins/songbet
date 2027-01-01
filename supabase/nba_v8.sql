@@ -1,6 +1,6 @@
 -- NBA v8 = 배지 점수 추천 (2027-01-01 사용자 요청): 버프 +1 · 디버프 -1, 점수 높은 팀 핸디. 동점이거나 그 팀이 7점↑ 마핸이면 추천 없음.
 -- 화면 src/lib/nbaNotes.ts nbaScorePick과 같은 계산 — 배지를 고치면 둘 다 고칠 것.
--- 시점은 다른 NBA 버전과 같음(시작 12시간 전, flow_pick 줄), 2027-01-02(KST) 경기부터, 소급 없음.
+-- 시점은 다른 NBA 버전과 같음(시작 12시간 전, flow_pick 줄), 2027-01-02(KST) 경기부터, 소급 없음. '연승 과열'(-1)은 첫 경기 전에 뺌 (2027-01-01 사용자 요청).
 create or replace function public.nba_badge_score(p_id text, p_home text, p_away text, p_start timestamptz, p_line numeric)
 returns jsonb language plpgsql stable security definer set search_path to 'public' as $$
 declare res jsonb := '{}'; fat jsonb := public.nba_fat(p_id); side text; tm text; ln numeric; r record; day date := (p_start at time zone 'Asia/Seoul')::date; b jsonb; s int;
@@ -37,8 +37,7 @@ begin
       into r from w cross join t group by t.pm, t.pot, t.pc;
     if coalesce(r.n, 0) = 0 then return null; end if;
     b := '[]'; s := 0;
-    if r.pm > 0 and r.st >= 4 and ln >= 7 then b := b || '"연승 과열"'; s := s - 1;
-    elsif r.pm < 0 and r.st >= 4 and ln > 0 and ln <= 3.5 then b := b || '"연패 반등"'; s := s + 1; end if;
+    if r.pm < 0 and r.st >= 4 and ln > 0 and ln <= 3.5 then b := b || '"연패 반등"'; s := s + 1; end if;
     if r.t1 >= 2 then b := b || '"강팀 잡음 x2"'; s := s - 1; end if;
     if r.t3 >= 1 then b := b || '"약팀에 대패"'; s := s - 1; end if;
     if r.t4 >= 2 or r.t4l = 1 then b := b || '"약팀에 겨우 이김"'; s := s - 1; end if;
