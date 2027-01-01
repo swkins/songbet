@@ -111,11 +111,7 @@ export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 
   // 직전 연장 (2026-12-31 사용자 요청): 이긴 팀만 디버프 (진 팀은 50.8%로 차이 없음). 연장승이면 신승은 따로 안 띄움
   if (prev.ot) { if (win) out.push({ key: 'ot', tone: 'debuff', pts: -1, text: '직전 연장승', title: `직전 경기 연장 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 43.8% (2011~21 오픈·마감 중간 기준점, 687경기)` }) }
   else if (win && prev.m <= 3 && !weakClose) out.push({ key: 'close', tone: 'debuff', pts: -1, text: '직전 겨우 이김', title: `직전 경기 ${prev.m}점 차 승 · 이런 팀의 다음 경기 핸디 적중 47.7% (2011~21 오픈·마감 중간 기준점, 1,474경기) · 39% (2025-26 마감 기준점, 177경기)` })
-  if (side === 'home' && ln != null && ln <= -7) {
-    let h = 1
-    for (let i = v.length - 1; i >= 0 && v[i].home; i--) h++
-    if (h >= 3) out.push({ key: 'stand', tone: 'debuff', pts: -1, text: `홈 연전 ${h}경기째`, title: `홈 연전 ${h}경기째인데 오늘 ${fmtLine(ln)} 큰 정배 · 이런 팀 핸디 적중 45.2% (2011~21 중간 기준점, 893경기)` })
-  }
+  // '홈 연전 n경기째'(3경기째↑ & 홈 정배 7↑ -1)는 2027-01-02 사용자 요청으로 뺌 — 홈 정배 7~10.5에서만 낮고 그 밖은 차이가 없음 (`scripts/nba_home_stand_backtest.py`)
   if (v.length >= 15) {
     const avg = (x: Res[]) => x.reduce((s, r) => s + r.m, 0) / x.length
     const a = avg(v), l5 = avg(v.slice(-5))
@@ -124,15 +120,15 @@ export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 
   return out
 }
 
-/** NBA 추천 v9 (2027-01-02 사용자 요청 — 롤링용, 패스 없이 모든 경기 한쪽, 별 3단계)
+/** NBA 추천 v10 (2027-01-02 사용자 요청 — 롤링용, 패스 없이 모든 경기 한쪽, 별 3단계 · v9에서 홈 연전 감점만 뺌)
  *  쪽: 배지 점수(버프 +1 · 디버프 -1, 백투백 -1) 높은 팀 → 같으면 기준점 구간에서 과거에 나았던 쪽(NBA_ZONES)
  *  별: 배지 좋음 + 구간 좋음 ★★★ · 둘 중 하나만 ★★ · 배지 같고 위험 구간 ★
- *  근거 `scripts/nba_star_backtest.py`. 모의베팅 nba_v9 (`supabase/nba_v9.sql`)이 같은 계산 — 배지·구간을 고치면 같이 고칠 것 */
+ *  근거 `scripts/nba_star_backtest.py`. 모의베팅 nba_v10 (`supabase/nba_v10.sql`)이 같은 계산 — 배지·구간을 고치면 같이 고칠 것 */
 const NBA_ZONES: Record<'home' | 'away', { max: number; fav: boolean; good: boolean; past: string }[]> = {   // 정배 쪽별 — fav = 정배 마핸이 나았음, good = 위험 구간이 아님
   home: [{ max: 3.5, fav: true, good: true, past: '51.0%' }, { max: 6.5, fav: true, good: false, past: '50.5%' }, { max: 9.5, fav: false, good: false, past: '50.7%' }, { max: 99, fav: false, good: true, past: '51.5%' }],
   away: [{ max: 3.5, fav: true, good: true, past: '51.7%' }, { max: 6.5, fav: true, good: true, past: '51.7%' }, { max: 9.5, fav: true, good: false, past: '53.1%, 뒤 5시즌만 50.4%' }, { max: 99, fav: true, good: false, past: '50.4%' }],
 }
-const STAR_PAST = { 3: '55.1% (1,431경기)', 2: '52.4% (7,301경기)', 1: '51.3% (2,872경기)' }
+const STAR_PAST = { 3: '54.9% (1,203경기)', 2: '52.6% (7,371경기)', 1: '51.7% (3,030경기)' }
 export interface NbaStarPick { side: 'home' | 'away'; betLine: number; diff: number; stars: 1 | 2 | 3; good: boolean; verdict: string; why: string }
 export function nbaStarPick(d: NbaNoteData | null, g: ScheduleGame, fat: NbaFatPair | null, lines?: OddsLine[]): NbaStarPick | null {
   const hl = nowLine(g, lines)

@@ -1,9 +1,11 @@
-# NBA v9 = 배지 점수(v8과 같은 배지) + 기준점 구간 → 무조건 한쪽 · ★3단계 (2027-01-01 사용자 요청)
+# NBA v10 = 배지 점수(v8 배지에서 '홈 연전' 뺌 — 2027-01-02, v9까지는 넣음) + 기준점 구간 → 무조건 한쪽 · ★3단계 (2027-01-01 사용자 요청)
 # 실행: python3 scripts/nba_star_backtest.py <nba_archive_10Y.json>   2011-21 오픈·마감 중간 기준점, 배당 1.91, 본전 52.4%
 import sys, os, io, contextlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 with contextlib.redirect_stdout(io.StringIO()): import nba_score_backtest as S
 R = S.R   # r['sc'] = v8 배지 점수, r['opp'] = 상대 줄, r['c'] = 이 팀 중간 기준점(+ = 역배)
+if '--v9' not in sys.argv:
+    for r in R: r['sc'] += bool(S.stand(r))   # 홈 연전 -1 되돌림
 Z = [(.5, 3.75), (3.75, 6.99), (7, 9.99), (10, 40)]
 def cell(r):   # (정배가 홈/원정, 크기 칸)
     a = abs(r['c']); return next((('홈' if r['hm'] == (r['c'] < 0) else '원정', i) for i, (lo, hi) in enumerate(Z) if lo <= a < hi), None)
