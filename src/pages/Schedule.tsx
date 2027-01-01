@@ -10,7 +10,8 @@ import { oddsDir } from '../lib/oddsDir'
 import { loadO25, loadPinAh } from '../lib/fairOdds'
 import B2bTag from '../components/B2bTag'
 import NbaNotes from '../components/NbaNotes'
-import { loadNbaNotes, nbaNotes, type NbaNoteData } from '../lib/nbaNotes'
+import { loadNbaNotes, nbaNotes, nbaScorePick, type NbaNoteData } from '../lib/nbaNotes'
+import NbaScoreTag from '../components/NbaScoreTag'
 import { loadKrNotes, krNotes, type KrNoteData } from '../lib/krNotes'
 import { ouRec, OU_REC, OU_FLOW_LEAGUES, nbaFatigue } from '../lib/flowPick'
 import type { BetPreset } from '../components/BetModePanel'
@@ -165,7 +166,9 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     const r = ouFadePick(x.open, x.now)
     return r.ok ? r : null
   }
-  const upcoming = items.filter(g => gameState(g, now) === 'pre' && (!detect || dogOf(g) != null || overOf(g) != null || ouOf(g) != null || favOf(g) != null || revOf(g) != null || oufOf(g) != null))
+  // NBA 배지 점수 추천 (2027-01-01 사용자 요청)
+  const nbaOf = (g: Item) => (g.league === 'NBA' ? nbaScorePick(notes, g, nbaFatigue(nbaRec, g.id), lines[g.id]) : null)
+  const upcoming = items.filter(g => gameState(g, now) === 'pre' && (!detect || nbaOf(g) != null || dogOf(g) != null || overOf(g) != null || ouOf(g) != null || favOf(g) != null || revOf(g) != null || oufOf(g) != null))
   const past = items.filter(g => gameState(g, now) !== 'pre' && Date.parse(g.start) >= now - 24 * 3600000)
   let prevDate = ''
   const card = (g: Item) => {
@@ -206,6 +209,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
               <span style={{ color: 'var(--text-muted)' }}>{g.league}</span>
               {tr?.last.draw_odds != null && <span style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-num)' }}>무 {tr.last.draw_odds.toFixed(2)}</span>}
               {st === 'pre' && g.league === 'NBA' && <OddsDirTag d={oddsDir(lines[g.id], odds[g.id], g.start)} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
+              {st === 'pre' && (() => { const p = nbaOf(g); return p && <NbaScoreTag p={p} name={koName(p.side === 'home' ? g.home.name : g.away.name)} /> })()}
               {st === 'pre' && (() => { const r = dogOf(g); return r && <span title={dogTip(r, koName(r.side === 'home' ? g.home.name : g.away.name))} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--gold-border)', color: 'var(--gold)', fontWeight: 700, whiteSpace: 'nowrap' }}>역배 +{r.line}{r.min ? ` · ${r.min.min.toFixed(2)}↑` : ''}</span> })()}
               {st === 'pre' && (() => { const o = ouOf(g); return o && <span title={`언오버 · ${o.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--green)', color: 'var(--green)', fontWeight: 700, whiteSpace: 'nowrap' }}>추천 {o.side === 'over' ? '오버' : '언더'} {o.betLine} {'★'.repeat(o.stars)}</span> })()}
               {st === 'pre' && (() => { const f = favOf(g); return f && <span title={`롤링 정배 승 · ${f.why}`} style={{ padding: '0 6px', borderRadius: 8, border: '1px solid var(--cyan, #38bdf8)', color: 'var(--cyan, #38bdf8)', fontWeight: 700, whiteSpace: 'nowrap' }}>정배 승 {'★'.repeat(f.stars)}</span> })()}

@@ -1,6 +1,6 @@
 import type { NbaNote } from '../lib/nbaNotes'
 
-// NBA 팀 이름 아래 참고용 배지 (2026-12-30 사용자 요청) — 추천에는 안 쓴다. 버프 = 초록 · 디버프 = 빨강 (2026-12-31)
+// NBA 팀 이름 아래 참고용 배지 (2026-12-30 사용자 요청) — NBA는 점수 추천에 씀(nbaScorePick, 2027-01-01), 국내 리그는 참고용. 버프 = 초록 · 디버프 = 빨강 (2026-12-31)
 const C: Record<NbaNote['tone'], string> = { buff: 'var(--green)', debuff: 'var(--red)', mute: 'var(--text-secondary)' }
 export default function NbaNotes({ notes }: { notes: NbaNote[] }) {
   if (!notes.length) return null
