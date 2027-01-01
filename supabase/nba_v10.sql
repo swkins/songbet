@@ -1,7 +1,7 @@
 -- NBA v10 = 지금 추천 (2027-01-02 사용자 요청): v9에서 '홈 연전' -1만 뺌. 화면 src/lib/nbaNotes.ts nbaStarPick과 같은 계산.
 -- nba_badge_score는 v8·v9(비교용)가 같이 써서 그대로 두고 여기서 되돌린다. 그 밖은 supabase/nba_v9.sql과 같음.
 insert into public.mock_strategies (key, label, market, source, note, sort, active) values
- ('nba_v10', 'NBA v10 · 배지 + 구간, 모든 경기 (실제 추천)', 'spread', 'bet365', 'v9에서 홈 연전 감점만 뺌 · 배지 점수 높은 팀, 같으면 구간에서 과거에 나았던 쪽 · ★★★ 배지·구간 둘 다 좋음, ★★ 하나만, ★ 배지 같고 위험 구간', 637, true)
+ ('nba_v10', 'NBA v10 · 배지 + 구간, 모든 경기 (실제 추천)', 'spread', 'bet365', 'v9에서 홈 연전 감점만 뺌 · 배지 점수 높은 팀, 같으면 구간에서 과거에 나았던 쪽 · ★★★ 배지 2점 차 이상, ★★ 1점 차, ★ 동점', 637, true)
 on conflict (key) do update set label = excluded.label, source = excluded.source, note = excluded.note, sort = excluded.sort, active = true;
 update public.mock_strategies set label = 'NBA v9 · v10 + 홈 연전 감점 (비교용)' where key = 'nba_v9';
 
@@ -20,7 +20,7 @@ begin
     end if;
     h := (sc->>'h')::int; a := (sc->>'a')::int; fh := l.line <= 0; ab := abs(l.line);
     zfav := not fh or ab <= 6.5;                                                   -- 홈정배 7↑만 플핸, 나머지는 정배 마핸
-    zok := case when fh then ab <= 3.5 or ab > 9.5 else ab <= 6.5 end;             -- 위험 구간이 아님
+    zok := case when fh then ab <= 3.5 or ab > 9.5 else ab <= 6.5 end;             -- 위험 구간이 아님 (별에는 안 쓰고 ctx.good으로 남김)
     zs := case when zfav = fh then 'home' else 'away' end;
     sd := case when h > a then 'home' when a > h then 'away' else zs end; good := zok and sd = zs;
     ln := case when sd = 'home' then l.line else -l.line end;
@@ -28,7 +28,7 @@ begin
     od := coalesce(case when nl = ln then case when sd = 'home' then l.home_odds else l.away_odds end end, 1.91);
     insert into public.mock_bets (league, sport, game_id, game_date, start_at, home, away, timing, strategy, market, side, line, odds, placed_at, ctx)
     values (b.league, b.sport, b.game_id, b.game_date, b.start_at, b.home, b.away, 'pick', 'nba_v10', 'spread', sd, case when sd = 'home' then nl else -nl end, od, b.placed_at,
-      sc || jsonb_build_object('raw', l.line, 'diff', abs(h - a), 'good', good, 'stars', 1 + (h <> a)::int + good::int, 'odds_est', nl <> ln, 'src', b.ctx->>'src'))
+      sc || jsonb_build_object('raw', l.line, 'diff', abs(h - a), 'good', good, 'stars', least(3, 1 + abs(h - a)), 'odds_est', nl <> ln, 'src', b.ctx->>'src'))
     on conflict (game_id, timing, strategy) do nothing;
     n := n + 1;
   end loop;
