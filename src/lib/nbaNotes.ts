@@ -4,13 +4,15 @@
 import { supabase, fetchAllRows } from './supabase'
 import { koName, loadNbaRecent, type ScheduleGame } from './gameSchedule'
 import { otCount } from './fatigue'
-import { fmtLine, type OddsLine } from './odds'
+import { fmtLine, type OddsLine, type OddsSnap } from './odds'
+import { oddsDir, DIR_MIN } from './oddsDir'
 import { isMain } from './b365Open'
 
 interface Res { id: string; date: string; m: number; opp: string; home: boolean; ot: boolean }
 export interface NbaNoteData { res: Map<string, Res[]>; sched: { team: string; id: string; date: string }[]; line: Map<string, number> }   // line = 끝난 경기의 시작 전 마지막 핸디 (홈 기준)
 export interface NbaNote { key: string; text: string; title: string; tone: 'buff' | 'debuff' | 'mute' }
 
+export const BIG_MINUS = 7        // 마핸 7점↑ = '큰 마핸' 디버프 (2027-01-01 사용자 요청)
 export const REST_FROM = 2        // 이틀 이상 쉼 (하루 휴식은 보통)
 export const STREAK_FROM = 3      // 2연승은 안 보임 (사용자 요청)
 export const TIER_GAMES = 3       // 강팀·약팀 배지는 최근 3경기 (사용자 요청)
@@ -60,21 +62,32 @@ async function load(): Promise<NbaNoteData> {
 }
 
 /** 한 팀의 배지 */
-export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 'away', lines?: OddsLine[]): NbaNote[] {
+export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 'away', lines?: OddsLine[], odds?: OddsSnap[]): NbaNote[] {
   const team = g[side].name
   if (!d || !team) return []
   const out: NbaNote[] = []
+  // 오늘 핸디 기준점 (이 팀 쪽, 플러스 = 역배) — 반등·과열 배지는 기준점이 있어야 뜬다
+  const cut = Date.parse(g.start)
+  const sp = (lines ?? []).filter(l => l.market === 'spread' && l.line != null && isMain(l.source) && Date.parse(l.fetched_at) < cut)
+  const hl = sp.length ? Number(sp.reduce((a, b) => (b.fetched_at >= a.fetched_at ? b : a)).line) : null
+  const ln = hl == null ? null : side === 'home' ? hl : -hl
+  // 배당 하락 = 오픈 대비 배당이 떨어진 팀 (시각 옆 방향 배지와 같은 계산) · 큰 마핸 = 7점↑ 정배 (2027-01-01 사용자 요청)
+  const dir = oddsDir(lines, odds, g.start)
+  if (dir?.side === side) {
+    const o = dir.ml && (side === 'home' ? [dir.ml.openH, dir.ml.nowH] : [dir.ml.openA, dir.ml.nowA])
+    const moved = dir.lineOpen != null && dir.lineNow != null && dir.lineOpen !== dir.lineNow
+    const byLine = dir.pp < DIR_MIN   // 승 배당은 거의 그대로, 핸디 기준점만 이 팀 쪽으로
+    out.push({ key: 'dir', tone: 'buff', text: byLine ? '기준점 이동' : `배당 하락 ${dir.pp.toFixed(1)}%p`,
+      title: `오픈 대비 이 팀 쪽으로 움직임${o ? ` · 승 배당 ${o[0].toFixed(2)}→${o[1].toFixed(2)}` : ''}${moved ? ` · 기준점 ${fmtLine(dir.lineOpen!)}→${fmtLine(dir.lineNow!)}` : ''}${dir.split ? ' · 승 배당과 기준점이 반대로 움직임' : ''}\n참고용 — 이번 시즌 따라가면 핸디 적중 12시간 전 52/102 · 6시간 전 79/163 (2026-12-03~2027-01-01)` })
+  }
+  if (ln != null && ln <= -BIG_MINUS) out.push({ key: 'big', tone: 'debuff', text: `큰 마핸 ${fmtLine(ln)}`,
+    title: `${Math.abs(ln)}점 넘게 이겨야 적중 · 7점↑ 마핸 적중: 이번 시즌 ${side === 'home' ? '홈 18/51' : '원정 9/25'} (12/3~, 10시간 전 기준점) · 2011~21 마감 ${side === 'home' ? '홈 48.3%' : '원정 52.0%'}` })
   const day = kstDay(g.start)
   const v = (d.res.get(team) ?? []).filter(r => r.id !== g.id && r.date < day)
   if (!v.length) return out
   const prev = v[v.length - 1], win = prev.m > 0
   let k = 0
   for (let i = v.length - 1; i >= 0 && v[i].m > 0 === win; i--) k++
-  // 오늘 핸디 기준점 (이 팀 쪽, 플러스 = 역배) — 반등·과열 배지는 기준점이 있어야 뜬다
-  const cut = Date.parse(g.start)
-  const sp = (lines ?? []).filter(l => l.market === 'spread' && l.line != null && isMain(l.source) && Date.parse(l.fetched_at) < cut)
-  const hl = sp.length ? Number(sp.reduce((a, b) => (b.fetched_at >= a.fetched_at ? b : a)).line) : null
-  const ln = hl == null ? null : side === 'home' ? hl : -hl
   // 의미 있던 자리 (2026-12-31 사용자 요청, `scripts/nba_reversal_badge_backtest.py`) — 연승·연패는 이 자리에선 뜻이 반대라 색을 바꿔 하나만 띄운다
   if (win && k >= 4 && ln != null && ln >= 7) out.push({ key: 'st', tone: 'debuff', text: `${k}연승 과열`, title: `${k}연승 중인데 오늘 ${fmtLine(ln)} 큰 역배 · 이런 팀 핸디 적중 34.5% (2011~21 중간 기준점, 110경기 — 표본 작음)` })
   else if (!win && k >= 4 && ln != null && ln > 0 && ln <= 3.5) out.push({ key: 'st', tone: 'buff', text: `${k}연패 반등`, title: `${k}연패 중인데 오늘 ${fmtLine(ln)} 작은 역배 · 이런 팀 핸디 적중 56.4% (2011~21 중간 기준점, 266경기)` })
