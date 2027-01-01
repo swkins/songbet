@@ -8,7 +8,6 @@ import { dogPick, dogTip, o25Pick, favWinPick, reversalPick, ouFadePick } from '
 import OddsDirTag from '../components/OddsDirTag'
 import { oddsDir } from '../lib/oddsDir'
 import { loadO25, loadPinAh } from '../lib/fairOdds'
-import B2bTag from '../components/B2bTag'
 import NbaNotes from '../components/NbaNotes'
 import { loadNbaNotes, nbaNotes, nbaStarPick, type NbaNoteData } from '../lib/nbaNotes'
 import NbaScoreTag from '../components/NbaScoreTag'
@@ -185,7 +184,6 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: st === 'ended' && !win ? 400 : 700 }}>{koName(t.name)}</span>
           {home && <span style={{ fontSize: 9, color: 'var(--text-muted)', flexShrink: 0 }}>홈</span>}
-          <B2bTag fat={home ? fat?.home : fat?.away} />
           {/* 승패 배당 (오픈·첫 기록 대비 ▲▼) — 점수가 있으면 점수 앞에 */}
           {tr && (home ? tr.last.home_odds : tr.last.away_odds) != null && (
             <span style={{ marginLeft: 'auto', flexShrink: 0, fontSize: 11, fontFamily: 'var(--font-num)', color: trendColor(home ? tr.dH : tr.dA) ?? 'var(--text-secondary)', fontWeight: 600 }}>
@@ -220,9 +218,9 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
               {st === 'live' && <span style={{ marginLeft: 'auto', padding: '0 6px', borderRadius: 8, background: 'var(--gold-bg)', color: 'var(--gold)', fontWeight: 700 }}>● {g.status}</span>}
             </div>
             {teamLine(g.home, hs, st === 'ended' && hs > as, true)}
-            <NbaNotes notes={g.league === 'NBA' ? nbaNotes(notes, g, 'home', lines[g.id], odds[g.id]) : krNotes(krN, g, 'home')} />
+            <NbaNotes notes={g.league === 'NBA' ? nbaNotes(notes, g, 'home', lines[g.id], odds[g.id]) : krNotes(krN, g, 'home')} fat={fat?.home} />
             {teamLine(g.away, as, st === 'ended' && as > hs, false)}
-            <NbaNotes notes={g.league === 'NBA' ? nbaNotes(notes, g, 'away', lines[g.id], odds[g.id]) : krNotes(krN, g, 'away')} />
+            <NbaNotes notes={g.league === 'NBA' ? nbaNotes(notes, g, 'away', lines[g.id], odds[g.id]) : krNotes(krN, g, 'away')} fat={fat?.away} />
             {/* 경기 전 예측 (snapshot-predictions) + 끝나면 적중/미적중 */}
             {preds[g.id] && (
               <div style={{ marginTop: 5, paddingTop: 4, borderTop: '1px dashed var(--border)', fontSize: 10 }}><PredBadge p={preds[g.id]} /></div>
