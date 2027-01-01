@@ -10,7 +10,7 @@ import { oddsDir } from '../lib/oddsDir'
 import { loadO25, loadPinAh } from '../lib/fairOdds'
 import B2bTag from '../components/B2bTag'
 import NbaNotes from '../components/NbaNotes'
-import { loadNbaNotes, nbaNotes, nbaScorePick, type NbaNoteData } from '../lib/nbaNotes'
+import { loadNbaNotes, nbaNotes, nbaStarPick, type NbaNoteData } from '../lib/nbaNotes'
 import NbaScoreTag from '../components/NbaScoreTag'
 import { loadKrNotes, krNotes, type KrNoteData } from '../lib/krNotes'
 import { ouRec, OU_REC, OU_FLOW_LEAGUES, nbaFatigue } from '../lib/flowPick'
@@ -167,7 +167,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     return r.ok ? r : null
   }
   // NBA 배지 점수 추천 (2027-01-01 사용자 요청)
-  const nbaOf = (g: Item) => (g.league === 'NBA' ? nbaScorePick(notes, g, nbaFatigue(nbaRec, g.id), lines[g.id]) : null)
+  const nbaOf = (g: Item) => (g.league === 'NBA' ? nbaStarPick(notes, g, nbaFatigue(nbaRec, g.id), lines[g.id]) : null)
   const upcoming = items.filter(g => gameState(g, now) === 'pre' && (!detect || nbaOf(g) != null || dogOf(g) != null || overOf(g) != null || ouOf(g) != null || favOf(g) != null || revOf(g) != null || oufOf(g) != null))
   const past = items.filter(g => gameState(g, now) !== 'pre' && Date.parse(g.start) >= now - 24 * 3600000)
   let prevDate = ''

@@ -15,7 +15,7 @@ import B2bTag from './B2bTag'
 import NbaNotes from './NbaNotes'
 import OddsDirTag from './OddsDirTag'
 import { oddsDir } from '../lib/oddsDir'
-import { loadNbaNotes, nbaNotes, nbaScorePick, type NbaNoteData } from '../lib/nbaNotes'
+import { loadNbaNotes, nbaNotes, nbaStarPick, type NbaNoteData } from '../lib/nbaNotes'
 import NbaScoreTag from './NbaScoreTag'
 import { loadKrNotes, krNotes, type KrNoteData } from '../lib/krNotes'
 import { volleyPointLine } from '../lib/volleyPredict'
@@ -181,7 +181,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
     // CBA = 홈으로 과하게 움직이면 원정, 아니면 홈 (2026-12-25 사용자 요청)
     const cba = bFlow && g.league === 'CBA' ? cbaRule(bLines[g.id], oddsRaw[g.id], g.start) : null
     // NBA = 배지 점수 추천 (2027-01-01 사용자 요청) — 예전 v7 추천은 NBA_REC로 꺼 둠
-    const nbaS = !NBA_REC && bFlow && g.league === 'NBA' ? nbaScorePick(notes, g, nbaFatigue(nbaRec, g.id), bLines[g.id]) : null
+    const nbaS = !NBA_REC && bFlow && g.league === 'NBA' ? nbaStarPick(notes, g, nbaFatigue(nbaRec, g.id), bLines[g.id]) : null
     const bHcap: { side: 'home' | 'away'; betLine: number | null; stars: number; verdict: string; why: string; win?: boolean } | null =
       kr ?? cba ?? (bFlow && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA'
         ? (g.league === 'NBA' ? (NBA_REC ? nbaPick(nbaFlow(bLines[g.id], pinOdds, g.start), nbaFatigue(nbaRec, g.id)) : nbaS) : nbaFlow(bLines[g.id], pinOdds, g.start))  // NBA = v7 (구간 룰 + 박빙 일반승)

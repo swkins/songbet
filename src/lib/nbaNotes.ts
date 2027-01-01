@@ -1,6 +1,6 @@
 // NBA 참고용 배지 (2026-12-30 사용자 요청 — 추천에는 안 씀, 베팅할 때 보려고): 3연승·3연패↑, 직전 신승, 부진 (핵심선수 결장은 같은 날 사용자 요청으로 뺌)
 // 2026-12-31 사용자 요청: 버프(초록 — 연승·휴식) / 디버프(빨강 — 연패·직전 신승·직전 연장승, 백투백·피로는 B2bTag). 최근 5경기 vs 기준점은 같은 날 뺌, 대신 부진 반등·연패 반등·연승 과열·홈 연전
-// 2027-01-01 사용자 요청: 신호가 아니던 배지(휴식·강팀 잡음 1번·강팀에 아깝게 짐·직전 연장패·최근 부진·2~3경기 전 신승)는 빼고 연승·연패는 회색, 남은 배지로 점수 추천(아래 nbaScorePick)
+// 2027-01-01 사용자 요청: 신호가 아니던 배지(휴식·강팀 잡음 1번·강팀에 아깝게 짐·직전 연장패·최근 부진·2~3경기 전 신승)는 빼고 연승·연패는 회색, 남은 배지로 점수 추천(아래 nbaStarPick)
 // 근거 `scripts/nba_score_backtest.py` (그 전 `nba_situation_backtest.py`·`nba_badge_backtest.py`)
 import { supabase, fetchAllRows } from './supabase'
 import { koName, loadNbaRecent, type ScheduleGame } from './gameSchedule'
@@ -84,7 +84,7 @@ export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 
       title: `오픈 대비 이 팀 쪽으로 움직임${o ? ` · 승 배당 ${o[0].toFixed(2)}→${o[1].toFixed(2)}` : ''}${moved ? ` · 기준점 ${fmtLine(dir.lineOpen!)}→${fmtLine(dir.lineNow!)}` : ''}${dir.split ? ' · 승 배당과 기준점이 반대로 움직임' : ''}\n참고용(점수에 안 들어감) — 이번 시즌 따라가면 핸디 적중 12시간 전 52/102 · 6시간 전 79/163 (2026-12-03~2027-01-01)` })
   }
   if (ln != null && ln <= -BIG_MINUS) out.push({ key: 'big', tone: 'debuff', text: `큰 마핸 ${fmtLine(ln)}`,
-    title: `${Math.abs(ln)}점 넘게 이겨야 적중 · 7점↑ 마핸 적중: 이번 시즌 ${side === 'home' ? '홈 18/51' : '원정 9/25'} (12/3~, 10시간 전 기준점) · 2011~21 마감 ${side === 'home' ? '홈 48.3%' : '원정 52.0%'}\n점수에는 안 들어가고, 점수가 이 팀을 골라도 추천하지 않음` })
+    title: `${Math.abs(ln)}점 넘게 이겨야 적중 · 7점↑ 마핸 적중: 이번 시즌 ${side === 'home' ? '홈 18/51' : '원정 9/25'} (12/3~, 10시간 전 기준점) · 2011~21 마감 ${side === 'home' ? '홈 48.3%' : '원정 52.0%'}\n점수에는 안 들어가고, 추천이 이 쪽이면 '위험 구간'으로 별 하나를 덜 줌` })
   const day = kstDay(g.start)
   const v = (d.res.get(team) ?? []).filter(r => r.id !== g.id && r.date < day)
   if (!v.length) return out
@@ -124,10 +124,17 @@ export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 
   return out
 }
 
-/** 배지 점수 추천 (2027-01-01 사용자 요청): 버프 +1 · 디버프 -1 (백투백 -1, 피로는 백투백과 한 번만), 점수 높은 팀 핸디. 동점이거나 그 팀이 7점↑ 마핸이면 추천 없음
- *  모의베팅 nba_v8 (`supabase/nba_v8.sql`)이 같은 계산 — 배지를 고치면 같이 고칠 것 */
-export interface NbaScorePick { side: 'home' | 'away'; betLine: number; diff: number; stars: number; weak: boolean; verdict: string; why: string }
-export function nbaScorePick(d: NbaNoteData | null, g: ScheduleGame, fat: NbaFatPair | null, lines?: OddsLine[]): NbaScorePick | null {
+/** NBA 추천 v9 (2027-01-02 사용자 요청 — 롤링용, 패스 없이 모든 경기 한쪽, 별 3단계)
+ *  쪽: 배지 점수(버프 +1 · 디버프 -1, 백투백 -1) 높은 팀 → 같으면 기준점 구간에서 과거에 나았던 쪽(NBA_ZONES)
+ *  별: 배지 좋음 + 구간 좋음 ★★★ · 둘 중 하나만 ★★ · 배지 같고 위험 구간 ★
+ *  근거 `scripts/nba_star_backtest.py`. 모의베팅 nba_v9 (`supabase/nba_v9.sql`)이 같은 계산 — 배지·구간을 고치면 같이 고칠 것 */
+const NBA_ZONES: Record<'home' | 'away', { max: number; fav: boolean; good: boolean; past: string }[]> = {   // 정배 쪽별 — fav = 정배 마핸이 나았음, good = 위험 구간이 아님
+  home: [{ max: 3.5, fav: true, good: true, past: '51.0%' }, { max: 6.5, fav: true, good: false, past: '50.5%' }, { max: 9.5, fav: false, good: false, past: '50.7%' }, { max: 99, fav: false, good: true, past: '51.5%' }],
+  away: [{ max: 3.5, fav: true, good: true, past: '51.7%' }, { max: 6.5, fav: true, good: true, past: '51.7%' }, { max: 9.5, fav: true, good: false, past: '53.1%, 뒤 5시즌만 50.4%' }, { max: 99, fav: true, good: false, past: '50.4%' }],
+}
+const STAR_PAST = { 3: '55.1% (1,431경기)', 2: '52.4% (7,301경기)', 1: '51.3% (2,872경기)' }
+export interface NbaStarPick { side: 'home' | 'away'; betLine: number; diff: number; stars: 1 | 2 | 3; good: boolean; verdict: string; why: string }
+export function nbaStarPick(d: NbaNoteData | null, g: ScheduleGame, fat: NbaFatPair | null, lines?: OddsLine[]): NbaStarPick | null {
   const hl = nowLine(g, lines)
   if (!d || !fat || hl == null || !d.res.get(g.home.name ?? '')?.length || !d.res.get(g.away.name ?? '')?.length) return null   // 자료를 덜 받았으면 추천하지 않는다
   const of = (side: 'home' | 'away') => {
@@ -136,11 +143,13 @@ export function nbaScorePick(d: NbaNoteData | null, g: ScheduleGame, fat: NbaFat
     return { sum: v.reduce((s, x) => s + x.p, 0), txt: v.map(x => `${x.t} ${x.p > 0 ? '+1' : '−1'}`).join(', ') || '없음' }
   }
   const h = of('home'), a = of('away'), diff = Math.abs(h.sum - a.sum)
-  if (!diff) return null
-  const side = h.sum > a.sum ? 'home' : 'away', ln = side === 'home' ? hl : -hl
-  if (ln <= -BIG_MINUS) return null
-  const weak = side === 'home' && ln < 0   // 7점 미만 홈 마핸은 과거 49.8%로 이득이 없었다
+  const fav = hl <= 0 ? 'home' : 'away', z = NBA_ZONES[fav].find(x => Math.abs(hl) <= x.max)!
+  const zSide = z.fav === (fav === 'home') ? 'home' : 'away'
+  const side = h.sum > a.sum ? 'home' : a.sum > h.sum ? 'away' : zSide
+  const good = z.good && side === zSide
   const sg = (x: number) => (x > 0 ? `+${x}` : x < 0 ? `−${-x}` : '0')
-  return { side, betLine: halfLine(ln), diff, stars: Math.min(3, diff), weak, verdict: `점수 차 ${diff}점${weak ? ' (홈 마핸이라 약함)' : ''}`,
-    why: `홈 ${koName(g.home.name)} ${sg(h.sum)}: ${h.txt}\n원정 ${koName(g.away.name)} ${sg(a.sum)}: ${a.txt}\n과거(2011~21) 이런 추천 적중 ${weak ? '49.8% — 이득 없음' : diff > 1 ? '약 57%' : '약 53%'} · 본전 52.4%` }
+  const stars = (1 + (diff ? 1 : 0) + (good ? 1 : 0)) as 1 | 2 | 3
+  return { side, betLine: halfLine(side === 'home' ? hl : -hl), diff, stars, good,
+    verdict: `배지 ${diff ? '좋음' : '같음'} · 구간 ${good ? '좋음' : '위험'}`,
+    why: `홈 ${koName(g.home.name)} ${sg(h.sum)}: ${h.txt}\n원정 ${koName(g.away.name)} ${sg(a.sum)}: ${a.txt}\n구간: ${fav === 'home' ? '홈' : '원정'} 정배 ${Math.abs(hl)} — 과거 나았던 쪽 ${koName(g[zSide].name)} ${z.fav ? '마핸' : '플핸'} ${z.past}\n과거(2011~21) ${'★'.repeat(stars)} 적중 ${STAR_PAST[stars]} · 본전 52.4%` }
 }
