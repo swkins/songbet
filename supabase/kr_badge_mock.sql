@@ -5,7 +5,7 @@
 --  V리그 = 그 팀 승 (1.30 미만은 안 건다, 피나클 → 없으면 Bet365), 농구 = 그 팀 핸디 (정수는 .5로 옮기고 배당 추정). 시작 4시간~4시간 30분 전
 insert into public.mock_strategies (key, label, market, source, note, sort, active) values
  ('vb_badge', '배지 점수 높은 팀 승 (비교용)', 'spread', '사용자 룰', '같으면 안 검 · 승 배당 1.30 이상만, 2027-01-03 경기부터', -1, true),
- ('kr_badge', '배지 점수 높은 팀 핸디 (비교용)', 'spread', '사용자 룰', '같으면 안 검, 2027-01-02 저녁 경기부터', 1, true)
+ ('kr_badge', '배지 점수 높은 팀 핸디 (비교용)', 'spread', '사용자 룰', '같으면 안 검, 2027-01-03 경기부터', 1, true)
 on conflict (key) do update set label = excluded.label, note = excluded.note, sort = excluded.sort, active = true;
 
 create or replace function public.kr_badge_score(p_league text, p_team text, p_day date, p_home boolean) returns jsonb
