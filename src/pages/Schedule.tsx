@@ -9,7 +9,7 @@ import OddsDirTag from '../components/OddsDirTag'
 import { oddsDir } from '../lib/oddsDir'
 import { loadO25, loadPinAh } from '../lib/fairOdds'
 import NbaNotes from '../components/NbaNotes'
-import { loadNbaNotes, nbaNotes, nbaStarPick, type NbaNoteData } from '../lib/nbaNotes'
+import { NBA_BADGE, loadNbaNotes, nbaNotes, nbaStarPick, type NbaNoteData } from '../lib/nbaNotes'
 import NbaScoreTag from '../components/NbaScoreTag'
 import { loadKrNotes, krNotes, type KrNoteData } from '../lib/krNotes'
 import { ouRec, OU_REC, OU_FLOW_LEAGUES, nbaFatigue } from '../lib/flowPick'
@@ -82,7 +82,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
   const [nbaRec, setNbaRec] = useState<ScheduleGame[]>([])   // NBA 백투백 표시용 최근 일정 (2026-12-22 사용자 요청)
   useEffect(() => { loadNbaRecent().then(setNbaRec).catch(() => {}) }, [sport])
   const [notes, setNotes] = useState<NbaNoteData | null>(null)   // NBA 연승·연패 배지
-  useEffect(() => { loadNbaNotes().then(setNotes).catch(() => {}) }, [sport])
+  useEffect(() => { if (NBA_BADGE) loadNbaNotes().then(setNotes).catch(() => {}) }, [sport])
   const [krN, setKrN] = useState<KrNoteData | null>(null)   // 국내 리그 배지 (2026-12-31 사용자 요청, 참고용)
   useEffect(() => { loadKrNotes().then(setKrN).catch(() => {}) }, [sport])
   const [detect, setDetect] = useState(false)   // 일정 전체/필터 (2026-12-06 사용자 요청 — 필터 = 축구, 정배 안 떨어짐 & 역배 안 오름, 역배 플핸 룰 구간)
@@ -166,7 +166,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     return r.ok ? r : null
   }
   // NBA 배지 점수 추천 (2027-01-01 사용자 요청)
-  const nbaOf = (g: Item) => (g.league === 'NBA' ? nbaStarPick(notes, g, nbaFatigue(nbaRec, g.id), lines[g.id]) : null)
+  const nbaOf = (g: Item) => (NBA_BADGE && g.league === 'NBA' ? nbaStarPick(notes, g, nbaFatigue(nbaRec, g.id), lines[g.id]) : null)
   const upcoming = items.filter(g => gameState(g, now) === 'pre' && (!detect || nbaOf(g) != null || dogOf(g) != null || overOf(g) != null || ouOf(g) != null || favOf(g) != null || revOf(g) != null || oufOf(g) != null))
   const past = items.filter(g => gameState(g, now) !== 'pre' && Date.parse(g.start) >= now - 24 * 3600000)
   let prevDate = ''
@@ -179,7 +179,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
       )) : null
       const active = g.id === selId
       const tr = oddsTrend(odds[g.id])
-      const fat = g.league === 'NBA' ? nbaFatigue(nbaRec, g.id) : null
+      const fat = NBA_BADGE && g.league === 'NBA' ? nbaFatigue(nbaRec, g.id) : null
       const teamLine = (t: Team, score: number, win: boolean, home: boolean) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: st === 'ended' && !win ? 400 : 700 }}>{koName(t.name)}</span>
@@ -218,9 +218,9 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
               {st === 'live' && <span style={{ marginLeft: 'auto', padding: '0 6px', borderRadius: 8, background: 'var(--gold-bg)', color: 'var(--gold)', fontWeight: 700 }}>● {g.status}</span>}
             </div>
             {teamLine(g.home, hs, st === 'ended' && hs > as, true)}
-            <NbaNotes notes={g.league === 'NBA' ? nbaNotes(notes, g, 'home', lines[g.id], odds[g.id]) : krNotes(krN, g, 'home')} fat={fat?.home} />
+            <NbaNotes notes={g.league === 'NBA' ? (NBA_BADGE ? nbaNotes(notes, g, 'home', lines[g.id], odds[g.id]) : []) : krNotes(krN, g, 'home')} fat={fat?.home} />
             {teamLine(g.away, as, st === 'ended' && as > hs, false)}
-            <NbaNotes notes={g.league === 'NBA' ? nbaNotes(notes, g, 'away', lines[g.id], odds[g.id]) : krNotes(krN, g, 'away')} fat={fat?.away} />
+            <NbaNotes notes={g.league === 'NBA' ? (NBA_BADGE ? nbaNotes(notes, g, 'away', lines[g.id], odds[g.id]) : []) : krNotes(krN, g, 'away')} fat={fat?.away} />
             {/* 경기 전 예측 (snapshot-predictions) + 끝나면 적중/미적중 */}
             {preds[g.id] && (
               <div style={{ marginTop: 5, paddingTop: 4, borderTop: '1px dashed var(--border)', fontSize: 10 }}><PredBadge p={preds[g.id]} /></div>

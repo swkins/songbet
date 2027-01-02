@@ -107,6 +107,9 @@ function newNotes(d: NbaNoteData, g: ScheduleGame, side: 'home' | 'away', v: Res
 }
 
 /** 한 팀의 배지 */
+/** NBA 배지·배지 점수 추천을 화면에 보일지 (2027-01-02 사용자 요청으로 끔 — 모의베팅 nba_v8~v11은 DB에서 따로 계산해 계속). 다시 켜려면 true */
+export const NBA_BADGE: boolean = false
+
 export function nbaNotes(d: NbaNoteData | null, g: ScheduleGame, side: 'home' | 'away', lines?: OddsLine[], odds?: OddsSnap[]): NbaNote[] {
   const team = g[side].name
   if (!d || !team) return []

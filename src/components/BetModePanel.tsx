@@ -14,7 +14,7 @@ import { krRule, krStake, useKrTiers, KR_TIER_KO, krAt, krRow, krWinOver, KR_WIN
 import NbaNotes from './NbaNotes'
 import OddsDirTag from './OddsDirTag'
 import { oddsDir } from '../lib/oddsDir'
-import { loadNbaNotes, nbaNotes, nbaStarPick, type NbaNoteData } from '../lib/nbaNotes'
+import { NBA_BADGE, loadNbaNotes, nbaNotes, nbaStarPick, type NbaNoteData } from '../lib/nbaNotes'
 import NbaScoreTag from './NbaScoreTag'
 import { loadKrNotes, krNotes, type KrNoteData } from '../lib/krNotes'
 import { volleyPointLine } from '../lib/volleyPredict'
@@ -130,7 +130,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   // NBA 백투백·이동 (크기 룰 피로 예외용, 2026-12-21) — 최근 4일 일정
   const [nbaRec, setNbaRec] = useState<ScheduleGame[]>([])
   const [notes, setNotes] = useState<NbaNoteData | null>(null)   // NBA 연승·연패 배지 (참고용)
-  useEffect(() => { let off = false; const f = () => loadNbaNotes().then(x => { if (!off) setNotes(x) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [])
+  useEffect(() => { if (!NBA_BADGE) return; let off = false; const f = () => loadNbaNotes().then(x => { if (!off) setNotes(x) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [])
   const [krN, setKrN] = useState<KrNoteData | null>(null)   // 국내 리그 배지 (2026-12-31 사용자 요청, 참고용)
   useEffect(() => { let off = false; const f = () => loadKrNotes().then(x => { if (!off) setKrN(x) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [])
   useEffect(() => { let off = false; const f = () => loadNbaRecent().then(x => { if (!off) setNbaRec(x) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [])
@@ -180,7 +180,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
     // CBA = 홈으로 과하게 움직이면 원정, 아니면 홈 (2026-12-25 사용자 요청)
     const cba = bFlow && g.league === 'CBA' ? cbaRule(bLines[g.id], oddsRaw[g.id], g.start) : null
     // NBA = 배지 점수 추천 (2027-01-01 사용자 요청) — 예전 v7 추천은 NBA_REC로 꺼 둠
-    const nbaS = !NBA_REC && bFlow && g.league === 'NBA' ? nbaStarPick(notes, g, nbaFatigue(nbaRec, g.id), bLines[g.id]) : null
+    const nbaS = NBA_BADGE && !NBA_REC && bFlow && g.league === 'NBA' ? nbaStarPick(notes, g, nbaFatigue(nbaRec, g.id), bLines[g.id]) : null
     const bHcap: { side: 'home' | 'away'; betLine: number | null; stars: number; verdict: string; why: string; win?: boolean } | null =
       kr ?? cba ?? (bFlow && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA'
         ? (g.league === 'NBA' ? (NBA_REC ? nbaPick(nbaFlow(bLines[g.id], pinOdds, g.start), nbaFatigue(nbaRec, g.id)) : nbaS) : nbaFlow(bLines[g.id], pinOdds, g.start))  // NBA = v7 (구간 룰 + 박빙 일반승)
@@ -438,14 +438,14 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                             <span style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}><span style={{ fontWeight: small ? 400 : 700, fontSize: small ? 10 : undefined, color: small ? 'var(--text-muted)' : picked ? 'var(--orange)' : undefined, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{name}</span></span>
                             <span style={{ fontFamily: 'var(--font-num)', fontWeight: 700, fontSize: small ? 10 : 11, color: trendColor(d) ?? (small ? 'var(--text-muted)' : 'var(--text-secondary)'), textAlign: 'right', whiteSpace: 'nowrap' }}>{v != null ? <>{Number(v).toFixed(2)}<Arrow d={d} /></> : ''}</span>
                           </>
-                          const fat = g.league === 'NBA' ? nbaFatigue(nbaRec, g.id) : null   // 백투백 표시
+                          const fat = NBA_BADGE && g.league === 'NBA' ? nbaFatigue(nbaRec, g.id) : null   // 백투백 표시
                           return (
                             <span style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 48px', columnGap: 8, rowGap: 2, alignItems: 'baseline', width: '100%', paddingRight: 10, boxSizing: 'border-box' }}>
                               {row(koName(g.home.name), o?.home_odds, tr?.dH ?? 0, false, !!mine?.home)}
-                              <NbaNotes notes={g.league === 'NBA' ? nbaNotes(notes, g, 'home', bLines[g.id], oddsRaw[g.id]) : krNotes(krN, g, 'home')} fat={fat?.home} />
+                              <NbaNotes notes={g.league === 'NBA' ? (NBA_BADGE ? nbaNotes(notes, g, 'home', bLines[g.id], oddsRaw[g.id]) : []) : krNotes(krN, g, 'home')} fat={fat?.home} />
                               {g.sport === 'soccer' && o?.draw_odds != null && row('무', o.draw_odds, dDraw, true)}
                               {row(koName(g.away.name), o?.away_odds, tr?.dA ?? 0, false, !!mine?.away)}
-                              <NbaNotes notes={g.league === 'NBA' ? nbaNotes(notes, g, 'away', bLines[g.id], oddsRaw[g.id]) : krNotes(krN, g, 'away')} fat={fat?.away} />
+                              <NbaNotes notes={g.league === 'NBA' ? (NBA_BADGE ? nbaNotes(notes, g, 'away', bLines[g.id], oddsRaw[g.id]) : []) : krNotes(krN, g, 'away')} fat={fat?.away} />
                             </span>
                           )
                         })()}
