@@ -3,9 +3,9 @@ import { nbaFlow, nbaPick, type NbaFatPair, volleyFlow, halfLine, ouRec, OU_STAK
 import { loadPinFair, devig, mainAhOf, srcName, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, dogPick, dogSkip, plusLineFor, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { cbaRule, CBA_STAKE } from '../lib/cbaRule'
-import { krRule, krStake, useKrTiers, KR_TIER_KO, type KrTier } from '../lib/krRule'
+import { krHome } from '../lib/homeRule'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
-import { vbV2, loadVbShift, vbPtsFlip } from '../lib/vbRule'
+import { vbHome, loadVbShift, vbPtsFlip } from '../lib/vbRule'
 import { loadVbPts, type VbPtsLine } from '../lib/odds'
 import { ptsOverProb, ptsPick } from '../lib/volleySets'
 import { volleyPointLine } from '../lib/volleyPredict'
@@ -99,27 +99,15 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
   )
 }
 
-// KBL·WKBL 고정 룰 (2026-12-25 사용자 요청): 기준점 × 홈정배/원정정배마다 한 가지, 패스 없음, 배당 흐름은 참고만. 계산 src/lib/krRule.ts
-const tierColor = (t: KrTier) => (t === 'S' ? 'var(--gold)' : t === 'A' ? 'var(--green)' : t === 'B' ? 'var(--cyan)' : t === 'X' ? 'var(--red)' : 'var(--text-secondary)')
-export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { league: 'KBL' | 'WKBL'; lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean }) {
-  const tiers = useKrTiers()
-  const r = krRule(league, lines, odds, start, tiers)
-  const sub = league === 'KBL'
-    ? '홈 정배 4.5까지 마핸 · 원정 정배 2.5까지 마핸 · 그 위는 플핸 · 정배 승이 더 나으면 승'
-    : '홈 정배 4.5까지 마핸 · 그 위와 원정 정배는 플핸 · 정배 승이 더 나으면 승'
+// KBL·WKBL 추천 V3 = 늘 홈, 홈 배당 구간마다 일반승 또는 핸디 (2027-01-02 사용자 요청). 계산 src/lib/homeRule.ts
+export function KrRuleBox({ league, lines, odds, hName, start, ou }: { league: 'KBL' | 'WKBL'; lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; start?: string; ou?: boolean }) {
+  const r = krHome(league, lines, odds, start)
   return (
     <div style={box}>
-      <Title name={`${league} 룰 추천 V2`} sub={`${r?.src ?? (league === 'KBL' ? 'Bet365' : '피나클')} 지금 기준점 · ${sub}`} />
-      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>핸디 기준점이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div> : <>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {r.win ? null : r.tier ? <span style={{ fontSize: 13, fontWeight: 800, color: tierColor(r.tier), whiteSpace: 'nowrap' }}>{KR_TIER_KO[r.tier]}{r.tier === 'X' ? '' : ' 티어'}</span> : <StarTag s={r.stars} />}
-          <span style={{ fontSize: 16, fontWeight: 800 }}>
-            {r.side === 'home' ? hName : aName} {r.win ? '승' : fmtLine(r.betLine)} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span>
-          </span>
-          {r.tier && <span style={{ fontSize: 14, fontWeight: 800, fontFamily: 'var(--font-num)' }}>{krStake(r)!.toLocaleString()}원</span>}
-          {r.winOver != null && <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold)' }}>{r.win ? `사이트 배당 ${r.winOver.toFixed(2)} 이상일 때 · 아니면 ${r.hSide === 'home' ? hName : aName} ${fmtLine(r.betLine)}` : `${r.fav === 'home' ? hName : aName} 승 배당이 ${r.winOver.toFixed(2)} 이상이면 승이 더 나음`}</span>}
-        </div>
-        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · 지금 기준점 홈 {fmtLine(r.lineNow)}</div>
+      <Title name={`${league} 추천 V3 (홈)`} sub={`늘 홈 · ${league === 'KBL' ? '홈 배당 1.30~1.49는 일반승, 그 밖은 핸디' : '홈 배당 1.30~1.49 · 1.75~2.69는 일반승, 그 밖은 핸디'} · 금액은 배지를 보고 직접`} />
+      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>배당이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div> : <>
+        <div style={{ fontSize: 16, fontWeight: 800 }}>{hName} {r.win ? '승' : r.betLine != null ? fmtLine(r.betLine) : '핸디'} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span></div>
+        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.src} {r.why}</div>
       </>}
       {ou && <OuFlowLine league={league} lines={lines} start={start} />}
     </div>
@@ -148,25 +136,24 @@ export function CbaRuleBox({ lines, odds, hName, aName, start }: { lines?: OddsL
 }
 
 // 배구 V2 = 일반승(홈 기본, 홈 배당 오르면 원정) + 포인트 언오버, 전 경기 (2026-12-25 사용자 요청). 계산 src/lib/vbRule.ts
-export function VbRuleBox({ gameId, league, odds, hName, aName, start }: { gameId: string; league: string; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
+export function VbRuleBox({ gameId, league, odds, hName, start }: { gameId: string; league: string; odds?: OddsSnap[]; hName: string; start?: string }) {
   const [shift, setShift] = useState<number | null>(null)
   useEffect(() => { let off = false; loadVbShift().then(m => { if (!off) setShift(m[league] ?? 0) }).catch(() => {}); return () => { off = true } }, [league])
   // 실제 기준점 = Bet365 (피나클엔 경기 전체 포인트가 없음)
   const [real, setReal] = useState<VbPtsLine | null>(null)
   useEffect(() => { let off = false; setReal(null); loadVbPts([gameId]).then(m => { if (!off) setReal(m[gameId] ?? null) }).catch(() => {}); return () => { off = true } }, [gameId])
-  const r = vbV2(odds, start)
+  const r = vbHome(league, odds, start)
   const f = r && shift != null ? vbPtsFlip(league, r.h, r.a, shift) : null
   const mid = real?.line ?? (r ? volleyPointLine(Math.min(r.h, r.a)) : 0)
   const rk = f && real ? ptsPick(ptsOverProb(f.women, f.dist, shift!, real.line)) : null
   return (
     <div style={box}>
-      <Title name="배구 추천 (V2)" sub="일반승 = 홈 기본, 홈 배당이 오르면 원정 · 정배 1.30 미만은 −1.5세트 · 포인트 = 기준점별 과거 오버/언더 확률 (롤링용)" />
+      <Title name="배구 추천 V3 (홈)" sub={`늘 홈 승 · 홈 배당 1.30 미만은 −1.5세트${league.includes('여자') ? ' · 2.10 이상은 +2.5세트' : ''} · 금액은 배지를 보고 직접 · 포인트 = 기준점별 과거 오버/언더 확률`} />
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>피나클 승패 배당이 아직 없습니다 (보통 경기 하루 전).</div> : <>
         <div style={{ fontSize: 16, fontWeight: 800 }}>
-          {r.low && r.hc ? <>{r.hc.side === 'home' ? hName : aName} −1.5세트 마핸 <span style={{ fontSize: 13, color: 'var(--gold)', fontFamily: 'var(--font-num)' }}>{r.hc.stake.toLocaleString()}원 · 사이트 {r.hc.min.toFixed(2)} 이상일 때만</span>
-            <div style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-secondary)' }}>정배 1.30 미만이라 승 대신 · 과거 {r.hc.n}경기 적중 {r.hc.hit}%</div></>
-            : r.low ? <span style={{ color: 'var(--text-muted)' }}>승은 패스 (정배 1.30 미만) → 포인트로</span> : <>{r.side === 'home' ? hName : aName} 승 <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}>@{(r.side === 'home' ? r.h : r.a).toFixed(2)}</span>{' '}
-          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span> <span style={{ fontSize: 13, color: 'var(--gold)', fontFamily: 'var(--font-num)' }}>{r.stake.toLocaleString()}원</span></>}
+          {hName} {r.hc ? <>{r.hc.line > 0 ? '+' : ''}{r.hc.line}세트 <span style={{ fontSize: 13, color: 'var(--gold)', fontFamily: 'var(--font-num)' }}>사이트 {r.hc.min.toFixed(2)} 이상일 때만</span> <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-secondary)' }}>과거 {r.hc.n}경기 적중 {r.hc.hit}%</span></>
+            : <>승 <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}>@{r.h.toFixed(2)}</span></>}
+          {r.rise && <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 800, padding: '2px 8px', borderRadius: 6, background: 'var(--red)', color: '#fff' }}>홈 배당 오름 {r.dp.toFixed(1)}%p</span>}
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}</div>
         {f && <>
