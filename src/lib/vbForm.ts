@@ -47,7 +47,7 @@ export function vbForm(d: VbFormData, league: string, home: string, away: string
   const h = of(home), a = of(away)
   return h && a ? { home: h, away: a, d: h.v - a.v } : null
 }
-/** 경기력이 가리키는 쪽: lv 2 강한 추천 · 1 약한 추천 · 0 차이 없음(홈 기본). 그 팀만 풀세트 피로면 한 단계 내림 */
+/** 경기력이 가리키는 쪽: lv 2 강한 추천 · 1 약한 추천 · 0 차이 없음(추천 안 함, side는 뜻 없음). 그 팀만 풀세트 피로면 한 단계 내림 */
 export function vbFormSide(f: VbForm | null): { side: 'home' | 'away'; lv: 0 | 1 | 2; cut: boolean } {
   if (!f) return { side: 'home', lv: 0, cut: false }
   const ab = Math.abs(f.d), up = f.d > 0, base = ab >= VB_STRONG ? 2 : ab >= VB_WEAK ? 1 : 0

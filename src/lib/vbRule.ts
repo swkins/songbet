@@ -1,4 +1,4 @@
-// 배구 추천 V4 = 최근 경기력 (2027-01-02 사용자 요청 — 금액은 사용자가 직접): 경기력 차 2↑ 그 팀 강한 추천 · 1~2 약한 추천 · 그 밖 홈 (src/lib/vbForm.ts) + 포인트 언오버
+// 배구 추천 V4 = 최근 경기력 (2027-01-02 사용자 요청 — 금액은 사용자가 직접): 경기력 차 2↑ 그 팀 강한 추천 · 1~2 약한 추천 · 그 밖 추천 없음 (홈 기본은 2027-01-02 사용자 요청으로 뺌) (src/lib/vbForm.ts) + 포인트 언오버
 //  예전 V3(늘 홈)는 모의베팅 vb_home·vb_home_hc로 계속 (supabase/vb_form.sql vb_place_home). 배당 = 피나클, 없으면 Bet365 (피나클이 자주 막힘)
 //  추천 팀 승 대신 세트 핸디로 가는 구간: 1.30 미만 → -1.5세트 (홈 남 1.56↑·여 1.30↑, 원정 남 1.47↑·여 1.57↑) / 여자 2.10 이상 → +2.5세트 (2.70 미만 1.30↑ · 그 위 1.47↑)
 //   최소 배당 = 0.98/과거 5시즌 적중률 (krMenGames·krWomenGames)
@@ -56,8 +56,8 @@ export function vbPick(league: string, odds: OddsSnap[] | undefined, startAt: st
   const ph = (o: OddsSnap) => 100 * Number(o.away_odds) / (Number(o.home_odds) + Number(o.away_odds)), now = l[l.length - 1]
   const h = Number(now.home_odds), a = Number(now.away_odds), dp = ph(now) - ph(l[0]), { p, n } = vbHomeProb(h, a)
   const { side, lv, cut: tired } = vbFormSide(form), src = pin.length ? '피나클' : 'Bet365'
-  const tag = lv === 2 ? '강' : lv === 1 ? '약' : '홈 기본'
-  return { side, lv, tag, h, a, src, pHome: p, n, dp, rise: side === 'home' && dp <= -VB_RISE + 1e-9, hc: vbHcap(league.includes('여자'), side, side === 'home' ? h : a),
+  const tag = lv === 2 ? '강' : lv === 1 ? '약' : '신호 없음'
+  return { side, lv, tag, h, a, src, pHome: p, n, dp, rise: lv > 0 && side === 'home' && dp <= -VB_RISE + 1e-9, hc: !lv ? null : vbHcap(league.includes('여자'), side, side === 'home' ? h : a),
     why: `${form ? `경기력 홈 ${sgn(form.home.v)} · 원정 ${sgn(form.away.v)} (차 ${Math.abs(form.d).toFixed(1)})${tired ? ' · 풀세트 피로로 한 단계 내림' : ''}` : '경기력 자료 3경기 미만'} · ${src} 승 배당 ${h.toFixed(2)}/${a.toFixed(2)} · 처음 대비 홈 승률 ${dp > 0 ? '+' : ''}${dp.toFixed(1)}%p · 과거 ${h <= a ? '홈정배' : '원정정배'} ${n}경기 곡선 홈 ${(p * 100).toFixed(0)}% · 본전 배당 ${(1 / p).toFixed(2)}` }
 }
 export const sgn = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`
