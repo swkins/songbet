@@ -20,7 +20,7 @@ const OLD = ['pre22', 'bet', 'close']   // NBA·KBL 예전 방법 (sport 칸 비
 // 2026-12-25 사용자 요청: 농구·배구 통계 초기화(이 날 경기부터 — supabase/mock_reset.sql 뷰와 같은 날짜), 농구·배구는 지금 추천만
 const RESET_FROM = '2026-12-25'
 const NBA_V4_FROM = '2026-12-23'   // v4는 만든 뒤 실제로 쌓인 기록부터 (그 전은 소급 계산이라 뺌)
-const SHOW: Partial<Record<Sport, string[]>> = { basketball: ['cba_v3', 'cba_v2', 'cba_rule', 'kr_song', 'kr_song_ml', 'kr_v5', 'kr_v4', 'kr_v3', 'kr_v2', 'kr_badge', 'kr_ou', 'nba_m3w', 'nba_m3', 'nba_v11', 'nba_v10', 'nba_v9', 'nba_v8', 'nba_v7', 'nba_v5', 'nba_v4', 'nba_ou', 'flow_pick_ou'], volleyball: ['vb_badge', 'vb_home', 'vb_home_hc', 'vb_v3', 'vb_v2_m15', 'vb_v2_pts', 'vo_v2', 'vo_v2_m15'] }   // 배구 V2 승의 키는 vb_v3
+const SHOW: Partial<Record<Sport, string[]>> = { basketball: ['cba_v3', 'cba_v2', 'cba_rule', 'kr_song', 'kr_song_ml', 'kr_v5', 'kr_v4', 'kr_v3', 'kr_v2', 'kr_badge', 'kr_ou', 'nba_song', 'nba_song_ml', 'nba_m3w', 'nba_m3', 'nba_v11', 'nba_v10', 'nba_v9', 'nba_v8', 'nba_v7', 'nba_v5', 'nba_v4', 'nba_ou', 'flow_pick_ou'], volleyball: ['vb_badge', 'vb_home', 'vb_home_hc', 'vb_v3', 'vb_v2_m15', 'vb_v2_pts', 'vo_v2', 'vo_v2_m15'] }   // 배구 V2 승의 키는 vb_v3
 
 const sportOf = (s: Stat): Sport => (s.sport as Sport) ?? 'basketball'
 
@@ -40,7 +40,7 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'rv', title: '반대 (나쁜 방법의 반대쪽)', desc: '반대 방법이 없던 나쁜 방법을 뒤집음 — 배당은 마진 3.5% 가정 추정' },
   ],
   basketball: [
-    { id: 'nbaver', title: 'NBA 모델 3곳 (지금 추천) · 배지 v8~v11 · 예전 v7 · v5 · v4', desc: '시작 12시간 전 — 모델 3곳 = ESPN·Basketlog·The Margin 평균 (2027-01-03 경기부터) · v8~v11 = 배지 점수 (비교용) · v7 = 예전 추천 룰 (7↑ 예외는 피로만, 2026-12-29 경기부터) · v5 = 약팀 백투백·쏠림 예외도 있던 추천 (2026-12-27 경기부터, 비교용) · v4 = 박빙 오버롤 높은 팀 승 (2026-12-23 경기부터, 비교용)' },
+    { id: 'nbaver', title: 'NBA 모델 3곳 (지금 추천) · 송모델 · 배지 v8~v11 · 예전 v7 · v5 · v4', desc: '시작 12시간 전 — 모델 3곳 = ESPN·Basketlog·The Margin 평균 (2027-01-03 경기부터) · v8~v11 = 배지 점수 (비교용) · v7 = 예전 추천 룰 (7↑ 예외는 피로만, 2026-12-29 경기부터) · v5 = 약팀 백투백·쏠림 예외도 있던 추천 (2026-12-27 경기부터, 비교용) · v4 = 박빙 오버롤 높은 팀 승 (2026-12-23 경기부터, 비교용)' },
     { id: 'krver', title: 'KBL · WKBL 추천 (KBL V5 · WKBL V4 지금 · V3 · V2) · 배지 점수', desc: 'V5 = KBL 흐름 + 역배 · V4 = 기준점 전환점 (줄을 누르면 리그별) · V3 = 늘 홈 · V2 = 예전 기준점 룰 · 시작 4시간 전 · 배지 점수 = 강팀 잡음·아깝게 짐 +1, 백투백·원정 3연전↑·겨우 이김 −1로 두 팀을 비교해 높은 쪽 (비교용)' },
     { id: 'cba', title: 'CBA 추천', desc: '지금 추천 그대로 · 시작 4시간 전 — 홈 승률 +8%p↑ = 원정 핸디, 그 밖 홈 핸디 (Bet365 움직임·기준점, 12/30까지는 피나클 기준점, 2026-12-25 경기부터)' },
     { id: 'pick', title: '배당 흐름 추천 (실제 픽)', desc: '분석 칸 추천을 그대로 — NBA 12시간 전 · 국내 4시간 전' },
@@ -93,7 +93,7 @@ function groupOf(sport: Sport, key: string, timing: string): string {
   if (sport === 'basketball') {
     if (key === 'cba_rule' || key === 'cba_v2' || key === 'cba_v3') return 'cba'
     if (/^kr_v\d$/.test(key) || key === 'kr_ou' || key === 'kr_badge' || key.startsWith('kr_song')) return 'krver'
-    if (/^nba_(v\d+|m3)$/.test(key) || key.startsWith('nba_cl_') || key === 'nba_ou') return 'nbaver'
+    if (/^nba_(v\d+|m3w?|song|song_ml)$/.test(key) || key.startsWith('nba_cl_') || key === 'nba_ou') return 'nbaver'
     if (key.startsWith('flow_pick') || key === 'nba_steam_minus' || key === 'nba_weak_b2b') return 'pick'
     if (key === 'ov_tier') return 'tier'
     if (OLD.includes(timing)) return key.startsWith('kbl_') ? 'kbl' : 'nba'
