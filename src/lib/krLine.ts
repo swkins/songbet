@@ -1,5 +1,6 @@
 // KBL·WKBL 추천 V4 = 기준점 전환점 (2027-01-02 사용자 요청): 낮은 기준점은 정배 마핸, 높은 기준점은 역배 플핸 — 홈정배/원정정배 따로
 //  ★★★ = 그 구간 과거 적중이 본전(52.6%, 배당 1.90 가정) 이상, ★ = 본전 미만이지만 한쪽은 골라야 하는 구간
+//  배당 흐름 (같은 날 사용자 요청): 처음 → 지금 승률(마진 뺌)이 2%p↑ 움직였을 때 추천 쪽이면 ★+1 · 반대쪽이면 ★−1(최소 ★1) → ★4~★1. 추천 팀은 안 바뀐다
 //  근거 scripts/kr_line_backtest.py. 별은 과거 성적 표시일 뿐 — 시즌 하나씩 빼고 검증하면 ★★★이 ★보다 낫지 않았다
 //  DB 모의베팅 kr_v4(supabase/kr_line_mock.sql)가 같은 표 — 고치면 둘 다
 import type { OddsLine, OddsSnap } from './odds'
@@ -20,7 +21,9 @@ const CELLS: Record<Lg, Record<Fav, [number, 1 | 3, number, number][]>> = {
   },
 }
 
-export interface KrLine { league: Lg; side: Fav; win: boolean; betLine: number | null; lineNow: number; stars: 1 | 3; verdict: string; why: string; src: 'Bet365' | '피나클' }
+const FLOW_PP = 2   // 이보다 작은 움직임은 흐름 없음
+
+export interface KrLine { league: Lg; side: Fav; win: boolean; betLine: number | null; lineNow: number; stars: number; base: 1 | 3; flow: { side: Fav; pp: number; same: boolean } | null; verdict: string; why: string; src: 'Bet365' | '피나클' }
 
 export function krLine(league: Lg, lines: OddsLine[] | undefined, odds?: OddsSnap[], startAt?: string): KrLine | null {
   const cut = startAt ? Date.parse(startAt) : Infinity
@@ -36,11 +39,18 @@ export function krLine(league: Lg, lines: OddsLine[] | undefined, odds?: OddsSna
   const minus = abs <= KR_LINE_SWITCH[league][fav]
   const side: Fav = minus ? fav : fav === 'home' ? 'away' : 'home'
   const win = line === 0
-  const [from, stars, w, n] = CELLS[league][fav].filter(c => c[0] <= abs).pop()!
+  const [from, base, w, n] = CELLS[league][fav].filter(c => c[0] <= abs).pop()!
   const zone = from === 7.5 && !(league === 'WKBL' && fav === 'home') ? '7.5~8.5' : from === 9.5 ? '9.5~11.5' : from === 12.5 ? '12.5↑' : String(from)
+  // 흐름 = 같은 출처의 첫 기록(Bet365는 맨 앞이 오픈배당) → 지금 홈 승률
+  const hist = (odds ?? []).filter(o => o.source === ml?.source && Number(o.home_odds) > 1 && Number(o.away_odds) > 1 && Date.parse(o.fetched_at) < cut).sort((a, b) => Date.parse(a.fetched_at) - Date.parse(b.fetched_at))
+  const ph = (o: OddsSnap) => 100 * Number(o.away_odds) / (Number(o.home_odds) + Number(o.away_odds))
+  const dp = hist.length > 1 && ml ? ph(ml) - ph(hist[0]) : 0
+  const to: Fav = dp > 0 ? 'home' : 'away'
+  const flow = Math.abs(dp) >= FLOW_PP ? { side: to, pp: Math.round(Math.abs(dp) * 10) / 10, same: to === side } : null
+  const stars = flow ? Math.max(1, base + (flow.same ? 1 : -1)) : base
   return {
-    league, side, win, betLine: win ? null : minus ? -abs : abs, lineNow: line, stars, src: sp.source === 'bet365' ? 'Bet365' : '피나클',
+    league, side, win, betLine: win ? null : minus ? -abs : abs, lineNow: line, stars, base, flow, src: sp.source === 'bet365' ? 'Bet365' : '피나클',
     verdict: win ? '일반승 (기준점 0)' : minus ? '정배 마핸' : '역배 플핸',
-    why: `기준점 홈 ${line > 0 ? '+' : ''}${line} · ${fav === 'home' ? '홈' : '원정'} 정배 ${zone} 구간 과거 ${minus ? '마핸' : '플핸'} ${w}/${n} ${Math.round(w / n * 100)}%${stars === 1 ? ' — 본전(53%) 미만, 약한 추천' : ''}`,
+    why: `기준점 홈 ${line > 0 ? '+' : ''}${line} · ${fav === 'home' ? '홈' : '원정'} 정배 ${zone} 구간 과거 ${minus ? '마핸' : '플핸'} ${w}/${n} ${Math.round(w / n * 100)}%${base === 1 ? ' — 본전(53%) 미만' : ''} · 기본 ${'★'.repeat(base)} · ${flow ? `흐름 ${flow.side === 'home' ? '홈' : '원정'} +${flow.pp}%p ${flow.same ? '같은 방향' : '반대 방향'}${stars !== base ? ` → ${'★'.repeat(stars)}` : ' (이미 최저)'}` : '흐름 없음 (2%p 미만)'}`,
   }
 }
