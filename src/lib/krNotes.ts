@@ -7,7 +7,7 @@ import { isMain } from './b365Open'
 import type { NbaNote } from './nbaNotes'
 import dayjs from 'dayjs'
 
-export const KR_NOTE_LEAGUES = ['V리그 남자', 'V리그 여자', 'KBL', 'WKBL']
+export const KR_NOTE_LEAGUES = ['V리그 남자', 'V리그 여자']   // KBL·WKBL 배지는 숨김 (2027-01-02 사용자 요청) — 다시 켜려면 'KBL', 'WKBL' 추가
 const VB: Record<string, string> = { VLEAGUE_M: 'V리그 남자', VLEAGUE_W: 'V리그 여자' }
 const isVb = (l: string) => l.startsWith('V리그')
 // s·o = 세트(배구) 또는 점수(농구), id = 일정 id(배당·기준점 찾기)

@@ -3,7 +3,7 @@ import { nbaFlow, nbaPick, type NbaFatPair, volleyFlow, halfLine, ouRec, OU_STAK
 import { loadPinFair, devig, mainAhOf, srcName, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, dogPick, dogSkip, plusLineFor, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { cbaRule, CBA_STAKE } from '../lib/cbaRule'
-import { krHome } from '../lib/homeRule'
+import { krLine, KR_LINE_SWITCH } from '../lib/krLine'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
 import { koName } from '../lib/gameSchedule'
 import { loadVbForm, vbForm, type VbFormData, type VbTeamForm } from '../lib/vbForm'
@@ -98,14 +98,14 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
   )
 }
 
-// KBL·WKBL 추천 V3 = 늘 홈, 홈 배당 구간마다 일반승 또는 핸디 (2027-01-02 사용자 요청). 계산 src/lib/homeRule.ts
-export function KrRuleBox({ league, lines, odds, hName, start, ou }: { league: 'KBL' | 'WKBL'; lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; start?: string; ou?: boolean }) {
-  const r = krHome(league, lines, odds, start)
+// KBL·WKBL 추천 V4 = 기준점 전환점까지 정배 마핸, 위는 역배 플핸 (2027-01-02 사용자 요청). 계산 src/lib/krLine.ts
+export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { league: 'KBL' | 'WKBL'; lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean }) {
+  const r = krLine(league, lines, odds, start), sw = KR_LINE_SWITCH[league]
   return (
     <div style={box}>
-      <Title name={`${league} 추천 V3 (홈)`} sub={`늘 홈 · ${league === 'KBL' ? '홈 배당 1.30~1.49는 일반승, 그 밖은 핸디' : '홈 배당 1.30~1.49 · 1.75~2.69는 일반승, 그 밖은 핸디'} · 금액은 배지를 보고 직접`} />
-      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>배당이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div> : <>
-        <div style={{ fontSize: 16, fontWeight: 800 }}>{hName} {r.win ? '승' : r.betLine != null ? fmtLine(r.betLine) : '핸디'} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span></div>
+      <Title name={`${league} 추천 V4 (기준점)`} sub={`홈 정배 ${sw.home}까지 · 원정 정배 ${sw.away}까지 마핸, 그 위는 역배 플핸 · 기본 ★★★(과거에 좋았던 구간)·★, 배당 흐름 2%p↑ 같은 방향 +1 · 반대 −1`} />
+      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>기준점이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div> : <>
+        <div style={{ fontSize: 16, fontWeight: 800 }}>{r.side === 'home' ? hName : aName} {r.betLine == null ? '승' : fmtLine(r.betLine)} <span style={{ color: 'var(--gold)' }}>{'★'.repeat(r.stars)}</span> <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span></div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.src} {r.why}</div>
       </>}
       {ou && <OuFlowLine league={league} lines={lines} start={start} />}
@@ -113,22 +113,23 @@ export function KrRuleBox({ league, lines, odds, hName, start, ou }: { league: '
   )
 }
 
-// CBA 룰 (2026-12-25 사용자 요청): 배당이 홈으로 심하게 움직이면(+8%p) 원정 핸디, 아니면 홈 핸디. 계산 src/lib/cbaRule.ts
+// CBA 룰 (2026-12-25 사용자 요청): V2 2027-01-02 — 홈 과열 8~12%p·원정정배 하락은 원정, 그 밖 홈. 계산 src/lib/cbaRule.ts
 export function CbaRuleBox({ lines, odds, hName, aName, start }: { lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string }) {
   const r = cbaRule(lines, odds, start)
   return (
     <div style={box}>
-      <Title name="CBA 룰 추천" sub="홈 승률이 처음보다 8%p 이상 오르면(과열) 원정 핸디 · 그 밖은 홈 핸디 (소액 테스트)" />
+      <Title name="CBA 룰 추천" sub="홈 과열 8~12%p·원정정배의 배당이 더 떨어지면 원정 핸디 · 그 밖은 홈 핸디 · 홈 +4.5 이하는 홈 승 (소액 테스트)" />
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Bet365 배당이 아직 없습니다 (보통 경기 하루 전).</div> : <>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {r.heat && <span style={{ fontSize: 12, fontWeight: 800, padding: '2px 8px', borderRadius: 6, background: 'var(--red)', color: '#fff' }}>홈 과열 +{r.move}%p</span>}
+          {r.drop && <span style={{ fontSize: 12, fontWeight: 800, padding: '2px 8px', borderRadius: 6, background: '#0e7490', color: '#fff' }}>원정 배당 하락 {-r.move}%p</span>}
           <span style={{ fontSize: 16, fontWeight: 800 }}>
-            {r.side === 'home' ? hName : aName} {r.betLine != null ? fmtLine(r.betLine) : '핸디'} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span>
+            {r.side === 'home' ? hName : aName} {r.win ? '승' : r.betLine != null ? fmtLine(r.betLine) : '핸디'} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span>
           </span>
           <span style={{ fontSize: 14, fontWeight: 800, fontFamily: 'var(--font-num)' }}>{CBA_STAKE.toLocaleString()}원</span>
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why} · {r.lineNow != null ? `${r.lineSrc} 지금 홈 ${fmtLine(r.lineNow)}` : '기준점 아직 없음'}</div>
-        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>과거 791경기(추정 기준점): 과열 → 원정 56% (163경기) · 그 밖 → 홈 55% (628경기), 배당 1.90이면 본전 53%</div>
+        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>과거 752경기(마감 기준점): 과열 8~12%p 원정 62% (73) · 과열 12%p↑ 홈 57% (74), 홈 마핸 9점↑이면 원정 65% (23) · 원정정배 하락 5%p↑ 원정 62% (47) · 본전 53% · 홈 +4.5 이하는 승 53% 평균 2.21배 (85)</div>
       </>}
     </div>
   )

@@ -1,18 +1,19 @@
 import type { OddsLine, OddsSnap } from './odds'
 import { isMain } from './b365Open'
 
-// CBA 룰 (2026-12-25 사용자 요청): 배당이 홈으로 심하게 움직인 경기를 잡는 것이 핵심
-//  Bet365(365Scores) 처음 → 지금 홈 승률(마진 뺀 비례)이 8%p 이상 오르면 과열 → 원정 핸디, 그 밖은 홈 핸디. 패스 없음, 5,000원 고정.
-//  움직임 = Bet365 (피나클은 시작 24시간 전부터만 받아 처음 배당이 없고, 과거 검증도 Bet365), 거는 기준점 = Bet365 지금 (2026-12-30 사용자 요청 — 없는 경기만 피나클, 정수는 .5 올린 칸).
-//  근거: 365Scores 처음·마감 배당 791경기 (2024-12~2026-05 + 2026-12-07~), 기준점은 승패 배당으로 추정, 마감에 1.90 가정 (본전 52.6%):
-//   과열 → 원정 92/163 56.4% · 그 밖 → 홈 347/628 55.3% · 합쳐 +5.5% (늘 홈 +0.4%). 홈 쪽 8~13%p 원정 63% · 13%p↑ 49%, 홈 쪽 3~8%p는 홈 53%로 본전.
-//  DB 모의베팅 cba_rule (supabase/cba_rule.sql)이 같은 식 — 고치면 둘 다.
-export const CBA_HEAT = 0.08
+// CBA 룰 V2 (2027-01-02 사용자 승인): 배당이 움직인 방향·크기로 홈/원정 핸디를 고른다. 패스 없음, 5,000원 고정.
+//  움직임 = Bet365(365Scores) 처음 → 지금 홈 승률(마진 뺀 비례), 거는 기준점 = Bet365 지금 (없는 경기만 피나클, 정수는 .5 올린 칸).
+//  ① 과열 8~12%p → 원정 · ② 과열 12%p↑ → 홈 (홈 마핸 9점 이상이면 원정) · ③ 처음부터 원정정배인데 원정 쪽 5%p↑ 더 움직임 → 원정 · ④ 그 밖 → 홈
+//  근거 scripts/cba_flow_backtest.py·cba_rule_search.py (실제 마감 기준점 752경기 2025-01~, 1.90 가정, 본전 52.6%): ① 45/73 61.6% · ② 홈 42/74 56.8%·원정 15/23 65.2% · ③ 29/47 61.7% · 전체 57.8% (예전 룰 55.1%)
+//  ⑤ 홈 추천이 +4.5 이하 작은 플핸이면 홈 일반승(생역배) (2027-01-02 사용자 요청): 85경기 승 +18.8% ≈ 플핸 +18.5%, 옛 5시즌 홈 역배 승 1.85~2.8배 294경기 +14.7%. 원정은 작은 플핸도 그대로 플핸 (원정 역배 승은 옛 5시즌 -14~-27%). scripts/cba_dog_ml_backtest.py
+//  DB 모의베팅 cba_v3 (지금 추천)·cba_v2 (⑤ 없이 핸디만) (supabase/cba_v2.sql)가 같은 식 — 고치면 같이. 예전 룰(8%p↑ 전부 원정) = cba_rule로 계속 비교.
+export const CBA_HEAT = 0.08, CBA_HOT = 0.12, CBA_DROP = 0.05, CBA_BIG = 9, CBA_WIN_MAX = 4.5
 export const CBA_STAKE = 5000
 export interface CbaRule {
   side: 'home' | 'away'; betLine: number | null; lineNow: number | null; lineSrc: string   // 기준점이 아직 없으면 null
-  heat: boolean; move: number                                              // 과열(원정으로) · 홈 승률 변화 %p
+  heat: boolean; drop: boolean; move: number                                              // 홈 과열 · 원정 배당 하락(원정으로) · 홈 승률 변화 %p
   open: [number, number]; now: [number, number]; at: string
+  win: boolean                                                             // 작은 홈 플핸 → 홈 일반승 (betLine은 비교용 플핸)
   stars: 1; verdict: string; why: string
 }
 export function cbaRule(lines: OddsLine[] | undefined, odds: OddsSnap[] | undefined, startAt?: string): CbaRule | null {
@@ -28,9 +29,12 @@ export function cbaRule(lines: OddsLine[] | undefined, odds: OddsSnap[] | undefi
   const p = (h: number, a: number) => (1 / h) / (1 / h + 1 / a)
   const open: [number, number] = [Number(b.open_home), Number(b.open_away)], now: [number, number] = [Number(b.home_odds), Number(b.away_odds)]
   const d = p(...now) - p(...open), heat = d >= CBA_HEAT - 1e-9, move = Math.round(d * 1000) / 10
-  const side = heat ? 'away' as const : 'home' as const
   const sp = last((lines ?? []).filter(l => l.market === 'spread' && isMain(l.source) && l.line != null))
   const lineNow = sp ? Number(sp.line) : null
+  // 홈 마핸 9점 이상인가 — 기준점이 아직 없으면 홈 승률 77%(= 기준점 약 -9)로 본다
+  const big = lineNow != null ? lineNow <= -CBA_BIG : p(...now) >= 0.77
+  const hot = d >= CBA_HOT - 1e-9, drop = p(...open) < 0.5 && d <= -CBA_DROP + 1e-9
+  const side = (heat && (!hot || big)) || drop ? 'away' as const : 'home' as const
   const lineSrc = sp?.source === 'pinnacle' ? '피나클' : 'Bet365'
   let betLine: number | null = null
   if (lineNow != null) {
@@ -38,9 +42,10 @@ export function cbaRule(lines: OddsLine[] | undefined, odds: OddsSnap[] | undefi
     const favHome = lineNow < 0 || (lineNow === 0 && now[0] <= now[1])
     betLine = (side === 'home') === favHome ? -bk : bk
   }
+  const win = side === 'home' && betLine != null && betLine > 0 && betLine <= CBA_WIN_MAX
   return {
-    side, betLine, lineNow, lineSrc, heat, move, open, now, at: b.fetched_at, stars: 1,
-    verdict: heat ? '홈 과열 → 원정 핸디' : '홈 핸디',
-    why: `Bet365 홈 승 ${open[0].toFixed(2)} → ${now[0].toFixed(2)} · 홈 승률 ${move > 0 ? '+' : ''}${move}%p (기준 +${CBA_HEAT * 100}%p)`,
+    side, win, betLine, lineNow, lineSrc, heat, drop, move, open, now, at: b.fetched_at, stars: 1,
+    verdict: win ? `${hot ? '홈 과열 12%p↑ · ' : ''}작은 플핸(+${betLine}) → 홈 일반승` : drop ? '원정정배 + 원정 배당 하락 → 원정 핸디' : !heat ? '홈 핸디' : !hot ? '홈 과열 8~12%p → 원정 핸디' : big ? '홈 과열 12%p↑ · 큰 마핸 → 원정 핸디' : '홈 과열 12%p↑ → 홈 핸디',
+    why: `Bet365 홈 승 ${open[0].toFixed(2)} → ${now[0].toFixed(2)} · 홈 승률 ${move > 0 ? '+' : ''}${move}%p`,
   }
 }

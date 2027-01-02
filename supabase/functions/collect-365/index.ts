@@ -30,7 +30,8 @@ const LEAGUES: { league: string; comp: number; own: boolean; sport: string }[] =
 // 같은 시각 경기가 여럿일 때(KBL 주말 등) 팀 이름으로 고른다: 365 영어 이름 → 일정 한글 이름에 들어 있는 글자 (collect-odds ALIAS와 같음)
 const ALIAS: Record<string, [RegExp, string][]> = {
   KBL: [[/thunders|samsung/i, '삼성'], [/sakers|\blg\b|changwon/i, 'LG'], [/knights|\bsk\b/i, 'SK'], [/mobis|phoebus|ulsan/i, '현대모비스'], [/sono|goyang/i, '소노'], [/wonju|promy|\bdb\b/i, 'DB'],
-        [/kcc|egis|busan/i, 'KCC'], [/kogas|pegasus|daegu/i, '가스공사'], [/suwon|\bkt\b|sonicboom/i, 'KT'], [/jungkwanjang|anyang|red boosters|kgc/i, '정관장']],
+        // 365는 예전 연고지 이름을 쓴다: 'Busan KT Sonicboom' = 수원 KT, 'Incheon Elephants' = 대구 한국가스공사 (2027-01-02 — 같은 시각 소노-KCC에 가스공사-KT 배당이 붙었다, KT가 KCC보다 먼저)
+        [/suwon|\bkt\b|sonicboom/i, 'KT'], [/kcc|egis|busan/i, 'KCC'], [/kogas|pegasus|daegu|elephants|incheon/i, '가스공사'], [/jungkwanjang|anyang|red boosters|kgc/i, '정관장']],
 }
 
 const lastWord = (s: string) => (s ?? '').trim().split(/\s+/).pop()?.toLowerCase() ?? ''
@@ -106,7 +107,8 @@ Deno.serve(async (req) => {
         if (cand.length > 1 && ALIAS[L.league]) {
           const kw = (n: string) => ALIAS[L.league].find(([re]) => re.test(n ?? ''))?.[1]
           const kh = kw(g.homeCompetitor?.name), ka = kw(g.awayCompetitor?.name)
-          cand = cand.filter(k => (!kh || String(k.home ?? '').includes(kh)) && (!ka || String(k.away ?? '').includes(ka)))
+          // 모르는 이름이 있으면 아무 경기에나 붙지 않게 버린다
+          cand = kh && ka ? cand.filter(k => String(k.home ?? '').includes(kh) && String(k.away ?? '').includes(ka)) : []
         }
         if (L.league === 'NBA') cand = cand.filter(k => lastWord(k.home) === lastWord(g.homeCompetitor?.name) && lastWord(k.away) === lastWord(g.awayCompetitor?.name))
         if (L.league === 'CBA') cand = kovo.filter(k => k.id === `cba-${g.id}`)
