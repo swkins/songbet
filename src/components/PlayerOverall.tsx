@@ -432,7 +432,7 @@ export default function PlayerOverall({ league, gameDate, home, away, left, odds
           {data.news && <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{dayjs(data.news.checked_at).format('M/D HH:mm')} 확인</span>}
         </div>
         {!data.news ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>이 경기 기사 요약이 아직 없어요</div> : <>
-          <div style={{ fontSize: 12, lineHeight: 1.6 }}>{data.news.summary}</div>
+          <div style={{ fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-line' }}>{data.news.summary}</div>
           {(data.news.items?.length ?? 0) > 0 && (
             <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.7 }}>
               {data.news.items!.map((it, i) => <span key={i}>{i > 0 && ' · '}{it.url ? <a href={it.url} target="_blank" rel="noreferrer" style={{ color: 'var(--text-muted)' }}>{it.title}</a> : it.title}</span>)}
