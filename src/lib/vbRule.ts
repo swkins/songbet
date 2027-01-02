@@ -1,4 +1,4 @@
-// 송모델 = 배구 추천 V5 (2027-01-02 사용자 요청 — 전 경기에 배당과의 차이를 만든다, 홈 위주 안 함, 금액은 직접): 모델 승률(최근 경기력 + 풀세트 피로 + 접전 세트 운, src/lib/vbForm.ts)이 배당 승률보다 높은 쪽. 차이 6%p↑ 강 · 2~6 중 · 2 미만 미세, 모두 추천(전 경기 한쪽) (포인트 언오버 추천은 같은 날 뺌)
+// 송모델 = 배구 추천 V6 (2027-01-02 사용자 요청 — 전 경기에 배당과의 차이를 만든다, 홈 위주 안 함, 금액은 직접): 모델 승률(최근 경기력 + 풀세트 피로 + 접전 세트 운 + 용병, src/lib/vbForm.ts)이 배당 승률보다 높은 쪽. 차이 6%p↑ 강 · 2~6 중 · 2 미만 미세, 모두 추천(전 경기 한쪽) (포인트 언오버 추천은 같은 날 뺌)
 //  예전 V3(늘 홈)는 모의베팅 vb_home·vb_home_hc로 계속 (supabase/vb_form.sql vb_place_home). 배당 = 피나클, 없으면 Bet365 (피나클이 자주 막힘)
 //  추천 팀 승 대신 세트 핸디로 가는 구간: 1.30 미만 → -1.5세트 (홈 남 1.56↑·여 1.30↑, 원정 1.58↑) / 여자 2.10 이상 → +2.5세트 (2.70 미만 1.30↑ · 그 위 1.47↑)
 //   최소 배당 = 0.98/과거 5시즌 적중률 (krMenGames·krWomenGames)
@@ -60,7 +60,7 @@ export function vbPick(league: string, odds: OddsSnap[] | undefined, startAt: st
   const lv = !form ? 0 : edge >= VB_STRONG ? 2 : edge >= VB_MID ? 1 : 0, tag = !form ? '자료 부족' : lv === 2 ? '강' : lv ? '중' : '미세'
   const pSide = side === 'home' ? pm : 1 - pm, qSide = side === 'home' ? q : 1 - q
   return { side, lv, tag, none: !form, pSide, qSide, h, a, src, pHome: p, n, dp, rise: !!form && side === 'home' && dp <= -VB_RISE + 1e-9, hc: !form ? null : vbHcap(league.includes('여자'), side, side === 'home' ? h : a),
-    why: `${form ? `모델 승률 ${(pSide * 100).toFixed(1)}% vs 배당 ${(qSide * 100).toFixed(1)}% (+${(edge * 100).toFixed(1)}%p) · 승 본전 배당 ${(1 / pSide).toFixed(2)}` : '이번 시즌 3경기 미만'} · ${src} 승 배당 ${h.toFixed(2)}/${a.toFixed(2)} · 처음 대비 홈 승률 ${dp > 0 ? '+' : ''}${dp.toFixed(1)}%p` }
+    why: `${form ? `모델 승률 ${(pSide * 100).toFixed(1)}% vs 배당 ${(qSide * 100).toFixed(1)}% (+${(edge * 100).toFixed(1)}%p)` : '이번 시즌 3경기 미만'} · ${src} 승 배당 ${h.toFixed(2)}/${a.toFixed(2)} · 처음 대비 홈 승률 ${dp > 0 ? '+' : ''}${dp.toFixed(1)}%p` }
 }
 export const sgn = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`
 

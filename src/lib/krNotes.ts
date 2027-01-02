@@ -71,9 +71,11 @@ async function load(): Promise<KrNoteData> {
 
 const VBN = '(V리그 5시즌, 마감 배당)', KBN = '(KBL 최근 두 시즌 — 표본 작음)', WKN = 'WKBL은 과거 배당 자료가 없어 검증 못 함 — KBL 결과를 참고로 표시'
 /** 한 팀의 배지 */
+const VB_BADGE = false   // V리그 배지 숨김 (2027-01-02 사용자 요청 — 송모델로만 판단). KBL·WKBL은 그대로
 export function krNotes(d: KrNoteData | null, g: ScheduleGame & { league?: string }, side: 'home' | 'away'): NbaNote[] {
   const lg = g.league ?? '', team = g[side].name
   if (!d || !team || !KR_NOTE_LEAGUES.includes(lg)) return []
+  if (isVb(lg) && !VB_BADGE) return []
   const day = kstDay(g.start), vball = isVb(lg), key = `${lg}|${team}`
   const past = (k: string) => (d.res.get(k) ?? []).filter(r => r.id !== g.id && r.date < day)
   const v = past(key)

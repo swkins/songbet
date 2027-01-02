@@ -76,3 +76,18 @@ begin
   return 1;
 end $$;
 update public.mock_strategies set label = replace(label, '(지금 추천)', '(예전 추천)') where key in ('vb_home', 'vb_home_hc');
+
+-- 송모델 용병 요소 (2027-01-02 사용자 요청): 이번 시즌 경기마다 팀별 용병(외국인·아시아쿼터) 득점 합 fpt · 선수별 공격 시도 fa — 계산은 src/lib/vbForm.ts
+-- 팀 코드가 홈/원정과 안 맞는 경기(올스타전 정보가 섞인 1·2번)는 뺀다. 경기 기록은 매일 04:40 KST에 들어온다 (vb_box.sql)
+create or replace view public.v_vb_import as
+with b as (
+  select x.*, coalesce(k.kind in ('외국인', '아시아쿼터'), x.pname = upper(x.pname)) frn, coalesce(k.name, x.pname) nm
+  from public.vb_box x left join public.kovo_players k on k.player_code::text = x.pcode
+  where x.season = (select max(season) from public.vb_box) and x.tcode in (x.hcode, x.acode))
+select s.game_id, s.league, s.game_date, case when b.tcode = b.hcode then s.home else s.away end team, b.tcode = b.hcode home,
+  s.home_sets + s.away_sets sets, coalesce(sum(b.pt) filter (where b.frn), 0)::int fpt,
+  coalesce(jsonb_object_agg(b.nm, b.att) filter (where b.frn and b.att > 0), '{}'::jsonb) fa
+from public.vb_set_scores s join b on b.season = split_part(s.game_id, '-', 2) and b.gnum::text = split_part(s.game_id, '-', 4)
+where s.home_sets is not null
+group by s.game_id, s.league, s.game_date, s.home, s.away, s.home_sets, s.away_sets, b.tcode, b.hcode;
+grant select on public.v_vb_import to anon, authenticated;

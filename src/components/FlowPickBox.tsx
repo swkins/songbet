@@ -142,6 +142,9 @@ function VbFormTeam({ name, f }: { name: string; f: VbTeamForm }) {
       <div style={{ fontSize: 13, fontWeight: 800 }}>{name} <span style={{ fontFamily: 'var(--font-num)', color: col(f.v) }}>{sgn(f.v)}</span>
         <span style={{ marginLeft: 8, fontSize: 10, fontWeight: 400, color: 'var(--text-secondary)' }}>접전 세트 운 {sgn(f.close)}</span>
         {f.tired && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: 'var(--red)' }}>풀세트 피로</span>}</div>
+      <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>용병 세트당 득점 홈 {f.imp.h?.toFixed(1) ?? '–'} · 원정 {f.imp.a?.toFixed(1) ?? '–'}
+        <b style={{ marginLeft: 6, color: f.imp.v >= 0.2 ? 'var(--green)' : f.imp.v <= -0.2 ? 'var(--red)' : undefined }}>{f.imp.v >= 0.2 ? '오늘 장소 유리' : f.imp.v <= -0.2 ? '오늘 장소 불리' : '차이 작음'}</b>
+        {f.imp.out && <b style={{ marginLeft: 6, color: 'var(--red)' }}>{f.imp.out} 직전 경기 결장</b>}</div>
       {f.games.map(x => (
         <div key={x.date + x.opp} style={{ marginTop: 5, fontSize: 11, color: 'var(--text-secondary)' }}>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -157,7 +160,7 @@ function VbFormTeam({ name, f }: { name: string; f: VbTeamForm }) {
   )
 }
 
-// 송모델(배구, V5) = 최근 경기력 + 풀세트 피로 + 접전 세트 운, 배당 승률보다 높은 쪽 (2027-01-02 사용자 요청 — 포인트 언오버 추천은 뺌). 계산 src/lib/vbForm.ts · vbRule.ts
+// 송모델(배구, V6) = 최근 경기력 + 풀세트 피로 + 접전 세트 운 + 용병(홈/원정 차이·직전 경기 결장), 배당 승률보다 높은 쪽 (2027-01-02 사용자 요청 — 포인트 언오버 추천은 뺌). 계산 src/lib/vbForm.ts · vbRule.ts
 export function VbRuleBox({ gameId, league, odds, home, away, start }: { gameId: string; league: string; odds?: OddsSnap[]; home: string; away: string; start: string }) {
   const [fd, setFd] = useState<VbFormData | 'fail' | null>(null)
   useEffect(() => { let off = false; loadVbForm().then(x => { if (!off) setFd(x) }).catch(() => { if (!off) setFd('fail') }); return () => { off = true } }, [gameId])
@@ -169,14 +172,14 @@ export function VbRuleBox({ gameId, league, odds, home, away, start }: { gameId:
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{fd === 'fail' ? '경기력 자료를 못 받았습니다. 새로고침해 주세요.' : !fd ? '불러오는 중…' : '승패 배당이 아직 없습니다 (보통 경기 하루 전).'}</div> : <>
         <div style={{ fontSize: 16, fontWeight: 800 }}>
           <span style={{ fontSize: 12, padding: '2px 8px', marginRight: 8, borderRadius: 6, border: `1px solid ${r.none ? 'var(--border)' : 'var(--gold-border)'}`, color: !r.none ? 'var(--gold)' : 'var(--text-secondary)' }}>{r.none ? r.tag : `${r.tag} +${((r.pSide - r.qSide) * 100).toFixed(1)}%p`}</span>
-          {r.none ? <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>이번 시즌 경기가 적어 승 추천 없음</span> : <>{koName(r.side === 'home' ? home : away)} {r.hc ? <>{r.hc.line > 0 ? '+' : ''}{r.hc.line}세트 <span style={{ fontSize: 13, color: 'var(--gold)', fontFamily: 'var(--font-num)' }}>사이트 {r.hc.min.toFixed(2)} 이상일 때만</span> <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-secondary)' }}>과거 {r.hc.n}경기 적중 {r.hc.hit}%</span></>
+          {r.none ? <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>이번 시즌 경기가 적어 승 추천 없음</span> : <>{koName(r.side === 'home' ? home : away)} {r.hc ? <>{r.hc.line > 0 ? '+' : ''}{r.hc.line}세트 <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-secondary)' }}>과거 {r.hc.n}경기 적중 {r.hc.hit}%</span></>
             : <>승 <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}>@{(r.side === 'home' ? r.h : r.a).toFixed(2)}</span></>}</>}
           {r.rise && <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 800, padding: '2px 8px', borderRadius: 6, background: 'var(--red)', color: '#fff' }}>홈 배당 오름 {r.dp.toFixed(1)}%p</span>}
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}</div>
         {form && <>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}><VbFormTeam name={koName(home)} f={form.home} /><VbFormTeam name={koName(away)} f={form.away} /></div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>오른쪽 숫자 = 배당 예상보다 세트당 몇 점 잘했나 · 직전 경기부터 4:3:2:1로 반영 · 접전 세트 운 = 3점 차 이내 세트를 많이 땄으면 +, 높을수록 다음 경기엔 불리하게 반영</div>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>오른쪽 숫자 = 배당 예상보다 세트당 몇 점 잘했나 · 직전 경기부터 4:3:2:1로 반영 · 접전 세트 운 = 3점 차 이내 세트를 많이 땄으면 +, 높을수록 다음 경기엔 불리하게 반영 · 용병 = 이번 시즌 외국인·아시아쿼터 득점 합, 오늘 뛰는 장소에서 더 나으면 유리 · 오늘 결장 소식은 반영 안 됨</div>
         </>}
       </>}
     </div>
