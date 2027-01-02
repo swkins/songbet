@@ -74,7 +74,16 @@ export function vbForm(d: VbFormData, league: string, home: string, away: string
 }
 /** 모델 홈 승률 = 시장 승률에 경기력·풀세트 피로·접전 세트 운·용병(홈/원정 차이, 직전 경기 결장)을 더한 것 — 전 경기에 배당과의 차이가 나온다 */
 export function vbModelHome(f: VbForm, market: number): number {
-  const z = Math.log(market / (1 - market)) + C_FORM * f.d + C_TIRED * (Number(f.home.tired) - Number(f.away.tired)) + C_CLOSE * (f.home.close - f.away.close)
-    + C_IMP * (f.home.imp.v - f.away.imp.v) + C_OUT * (Number(!!f.home.imp.out) - Number(!!f.away.imp.out))
-  return 1 / (1 + Math.exp(-z))
+  return 1 / (1 + Math.exp(-vbParts(f).reduce((s, x) => s + x.z, Math.log(market / (1 - market)))))
+}
+export type VbPartKey = 'form' | 'tired' | 'close' | 'venue' | 'out'
+/** 요소별로 더해지는 값 (홈 승률 logit) — 분석 칸 그래프도 같은 값을 쓴다 */
+export function vbParts(f: VbForm): { key: VbPartKey; z: number }[] {
+  return [
+    { key: 'form', z: C_FORM * f.d },
+    { key: 'tired', z: C_TIRED * (Number(f.home.tired) - Number(f.away.tired)) },
+    { key: 'close', z: C_CLOSE * (f.home.close - f.away.close) },
+    { key: 'venue', z: C_IMP * (f.home.imp.v - f.away.imp.v) },
+    { key: 'out', z: C_OUT * (Number(!!f.home.imp.out) - Number(!!f.away.imp.out)) },
+  ]
 }

@@ -8,6 +8,7 @@ import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
 import { koName } from '../lib/gameSchedule'
 import { loadVbForm, vbForm, type VbFormData, type VbTeamForm } from '../lib/vbForm'
 import { vbPick, sgn } from '../lib/vbRule'
+import VbModelChart from './VbModelChart'
 
 // 배당 흐름 추천 칸 (2026-11-28 사용자 요청 — NBA·축구는 배당 흐름만으로 추천). 계산·근거는 src/lib/flowPick.ts
 const box: React.CSSProperties = { border: '1px solid var(--gold-border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)', marginTop: 10 }
@@ -146,15 +147,17 @@ function VbFormTeam({ name, f }: { name: string; f: VbTeamForm }) {
       <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>용병 세트당 득점 홈 {f.imp.h?.toFixed(1) ?? '–'} · 원정 {f.imp.a?.toFixed(1) ?? '–'}
         <b style={{ marginLeft: 6, color: f.imp.v >= 0.2 ? 'var(--green)' : f.imp.v <= -0.2 ? 'var(--red)' : undefined }}>{f.imp.v >= 0.2 ? '오늘 장소 유리' : f.imp.v <= -0.2 ? '오늘 장소 불리' : '차이 작음'}</b>
         {f.imp.out && <b style={{ marginLeft: 6, color: 'var(--red)' }}>{f.imp.out} 직전 경기 결장</b>}</div>
-      {f.games.map(x => (
+      {f.games.map((x, i) => (
         <div key={x.date + x.opp} style={{ marginTop: 5, fontSize: 11, color: 'var(--text-secondary)' }}>
           <div style={{ display: 'flex', gap: 6 }}>
             <span>{x.date.slice(5).replace('-', '/')} {koName(x.opp)}</span>
             <b style={{ color: x.s > x.o ? 'var(--green)' : 'var(--red)' }}>{x.s}:{x.o}</b>
             <span>예상 승률 {Math.round(x.p * 100)}%</span>
+            <span style={{ color: 'var(--text-muted)' }}>비중 {Math.round(100 * (4 - i) / f.games.reduce((t, _, j) => t + 4 - j, 0))}%</span>
             <b style={{ marginLeft: 'auto', fontFamily: 'var(--font-num)', color: col(x.r) }}>{sgn(x.r)}</b>
           </div>
-          <div style={{ fontFamily: 'var(--font-num)', fontSize: 10 }}>{x.sets.map((s, i) => <span key={i} style={{ marginRight: 6, color: s[1] - s[0] >= 10 ? 'var(--red)' : s[0] - s[1] >= 10 ? 'var(--green)' : undefined }}>{s[0]}:{s[1]}</span>)}</div>
+          <div style={{ fontFamily: 'var(--font-num)', fontSize: 10 }}>{x.sets.map((s, i) => <span key={i} style={{ marginRight: 6, color: s[1] - s[0] >= 10 ? 'var(--red)' : s[0] - s[1] >= 10 ? 'var(--green)' : undefined }}>{s[0]}:{s[1]}</span>)}
+            <span style={{ fontFamily: 'var(--font-body)' }}>세트당 {sgn(x.m)}점 (배당 예상 {sgn(x.m - x.r)}점)</span></div>
         </div>
       ))}
     </div>
@@ -177,10 +180,11 @@ export function VbRuleBox({ gameId, league, odds, home, away, start }: { gameId:
             : <>승 <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}>@{(r.side === 'home' ? r.h : r.a).toFixed(2)}</span></>}</>}
           {r.rise && <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 800, padding: '2px 8px', borderRadius: 6, background: 'var(--red)', color: '#fff' }}>홈 배당 오름 {r.dp.toFixed(1)}%p</span>}
         </div>
-        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}</div>
+        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{form ? r.why.split(' · ').slice(1).join(' · ') : r.why}</div>
         {form && <>
+          <VbModelChart form={form} r={r} home={koName(home)} away={koName(away)} />
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}><VbFormTeam name={koName(home)} f={form.home} /><VbFormTeam name={koName(away)} f={form.away} /></div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>오른쪽 숫자 = 배당 예상보다 세트당 몇 점 잘했나 · 직전 경기부터 4:3:2:1로 반영 · 접전 세트 운 = 3점 차 이내 세트를 많이 땄으면 +, 높을수록 다음 경기엔 불리하게 반영 · 용병 = 이번 시즌 외국인·아시아쿼터 득점 합, 오늘 뛰는 장소에서 더 나으면 유리 · 오늘 결장 소식은 반영 안 됨</div>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>경기마다 오른쪽 숫자 = 세트당 점수차가 배당 예상보다 몇 점 좋았나 · 팀 이름 옆 숫자 = 최근 4경기를 비중대로 합쳐 0.6을 곱한 값 · 용병 = 이번 시즌 외국인·아시아쿼터 득점 합 · 오늘 결장 소식은 반영 안 됨</div>
         </>}
       </>}
     </div>
