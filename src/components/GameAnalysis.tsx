@@ -84,7 +84,13 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
         {/* 예전 '배당 흐름 추천' 칸(SoccerFlowSignal)은 2026-12-10 사용자 요청으로 뺐다 — 구간은 모의베팅 fl_s_sg_* 로 */}
         {g.sport === 'soccer' && <PinFairBox gameId={g.id} home={g.home} away={g.away} />}
         {/* 축구 배당 흐름은 피나클만 (PinFairBox 좌우 칸) — DraftKings 등 다른 출처 변동표는 뺌 (2026-12-03 사용자 요청) */}
-      </> : <>
+      </> : isNba ? (
+        // NBA 선수 오버롤·결장은 뺌 (2027-01-02 사용자 요청 — EPM·결장 명단 수집을 꺼서 값이 멈춤). 배당·기준점 변동만
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10, alignItems: 'start', marginTop: 10 }}>
+          {odds?.length ? <div><OddsHistory compact list={odds} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /></div> : null}
+          {lines?.length ? <div><LineHistory list={lines} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /></div> : null}
+        </div>
+      ) : <>
         {/* 좌: 배당 변동 + 예상 스코어 / 우: 선수 오버롤·출전 확률 / 아래: 뉴스 */}
         <PlayerOverall hideScore={isFlowBasket || g.sport === 'volleyball'} league={g.league} gameDate={g.date} home={g.home} away={g.away}
           left={odds?.length || lines?.length ? <>

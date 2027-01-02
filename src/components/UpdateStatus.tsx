@@ -144,11 +144,8 @@ export default function UpdateStatus({ onClose }: { onClose: () => void }) {
 
           {/* 출전 확률 (뉴스) */}
           <div style={box}>
-            {head('출전 확률 (결장·부상·복귀)', 'Claude 예약 작업 (Sonnet) · NBA 매일 20:41 · 국내 평일 13:17 · 주말 8:23',
-              'Claude가 뉴스 기사 + ESPN 부상 명단을 읽고 선수별 출전 확률을 최종 판단 → 분석 탭 선수 오버롤 옆 색 · 경기 날짜 이틀 지나면 자동 삭제 · 경기 없으면 바로 끝냄')}
-            <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 2 }}>ESPN 부상 명단 (Supabase, 14:33·17:33·20:33)</div>
-            {jobLine(job('collect-injuries'))}
-            <div style={{ fontSize: 12, marginBottom: 8 }}>{s.injuries?.count ? `${s.injuries.count}명 · 받은 시각 ${t(s.injuries.last)}` : '아직 없음'} <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>(누적 안 함, 매번 통째로 바꿈)</span></div>
+            {head('출전 확률 (결장·부상·복귀)', 'Claude 예약 작업 (Sonnet) · 국내 평일 13:17 · 주말 8:23',
+              'Claude가 뉴스 기사를 읽고 선수별 출전 확률을 최종 판단 → 분석 탭 선수 오버롤 옆 색 · 경기 날짜 이틀 지나면 자동 삭제 · 경기 없으면 바로 끝냄')}
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead><tr><th style={th}>Claude 확인</th><th style={th}>작업</th><th style={th}>경기</th><th style={th}>선수</th><th style={th}>메모</th></tr></thead>
               <tbody>
