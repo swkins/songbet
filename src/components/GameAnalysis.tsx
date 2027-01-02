@@ -75,7 +75,7 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
       {g.league === 'CBA' && <CbaRuleBox lines={lines0} odds={odds0} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {isFlowBasket && (NBA_REC || !isNba) && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA' && <NbaFlowBox sizeRule={g.league === 'NBA'} fat={fat} ou={OU_REC && OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {/* V리그 배당 흐름 추천은 2026-12-22 사용자 요청으로 끔 (VB_FLOW_REC) */}
-      {g.sport === 'volleyball' && <VbRuleBox gameId={g.id} league={g.league} odds={odds} start={g.start} hName={koName(g.home.name)} />}
+      {g.sport === 'volleyball' && <VbRuleBox gameId={g.id} league={g.league} odds={odds} start={g.start} home={g.home.name ?? ''} away={g.away.name ?? ''} />}
       {VB_FLOW_REC && g.sport === 'volleyball' && <VolleyFlowBox lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {flowOnly ? <>
         {g.sport === 'soccer' && <SoccerPlusBox league={g.league} gameId={g.id} H={koName(g.home.name)} A={koName(g.away.name)} />}

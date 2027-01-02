@@ -1,26 +1,30 @@
-// 배구 추천 V3 = 늘 홈 + 포인트 언오버 (2027-01-02 사용자 요청 — 홈 위주, 금액은 사용자가 배지를 보고 직접 정함: 자동 금액 없음). 예전 V2(홈 배당이 오르면 원정)는 모의 키 vb_v3로 계속
-//  홈 배당 1.30 미만 → 홈 -1.5세트 (남 1.56↑ · 여 1.30↑) / 여자 홈 배당 2.10 이상 → 홈 +2.5세트 (2.70 미만 1.30↑ · 그 위 1.47↑) / 그 밖 → 홈 승
+// 배구 추천 V4 = 최근 경기력 (2027-01-02 사용자 요청 — 금액은 사용자가 직접): 경기력 차 2↑ 그 팀 강한 추천 · 1~2 약한 추천 · 그 밖 홈 (src/lib/vbForm.ts) + 포인트 언오버
+//  예전 V3(늘 홈)는 모의베팅 vb_home·vb_home_hc로 계속 (supabase/vb_form.sql vb_place_home). 배당 = 피나클, 없으면 Bet365 (피나클이 자주 막힘)
+//  추천 팀 승 대신 세트 핸디로 가는 구간: 1.30 미만 → -1.5세트 (홈 남 1.56↑·여 1.30↑, 원정 남 1.47↑·여 1.57↑) / 여자 2.10 이상 → +2.5세트 (2.70 미만 1.30↑ · 그 위 1.47↑)
 //   최소 배당 = 0.98/과거 5시즌 적중률 (krMenGames·krWomenGames)
 //  홈 배당이 처음보다 오른 경기(홈 승률 −2%p 이상)는 추천은 그대로 홈이고 빨간 배지로만 알린다 — 과거 99경기 홈 승 −29% (supabase/vb_v3.sql)
 //  승률·본전 배당 = 과거 5시즌 1,245경기 홈정배/원정정배 따로 맞춘 로지스틱 곡선
 //  포인트: 세트 수 곡선 × 세트 수별 실제 총득점 + 이번 시즌 득점 차이 (src/lib/volleySets.ts) — 사이트 기준점마다 확률 높은 쪽
-//  DB 모의베팅 vb_place_home(supabase/home_rule_mock.sql)과 같은 계산 — 바꾸면 같이 바꾼다.
 import { supabase } from './supabase'
 import type { OddsSnap } from './odds'
 import { KRMEN_GAMES } from '../data/krMenGames'
 import { KRWOMEN_GAMES } from '../data/krWomenGames'
+import { vbFormSide, type VbForm } from './vbForm'
 import { fitLogit, setCountProb, ptsShift, ptsFlip } from './volleySets'
 
 export const VB_MIN_WIN = 1.30       // 1.30 미만 배당은 추천하지 않는다 (사용자 원칙)
 export const VB_RISE = 2             // 홈 승률이 처음보다 이만큼(%p) 떨어지면 '홈 배당 오름'
-export interface VbHcap { side: 'home'; line: -1.5 | 2.5; min: number; hit: number; n: number }   // min = 갈 만한 사이트 최소 배당
-export interface VbPick { side: 'home'; h: number; a: number; pHome: number; n: number; dp: number; rise: boolean; why: string; hc: VbHcap | null }   // hc 없으면 홈 승
+export interface VbHcap { side: 'home' | 'away'; line: -1.5 | 2.5; min: number; hit: number; n: number }   // min = 갈 만한 사이트 최소 배당
+export interface VbPick { side: 'home' | 'away'; lv: 0 | 1 | 2; tag: string; h: number; a: number; src: string; pHome: number; n: number; dp: number; rise: boolean; why: string; hc: VbHcap | null }   // hc 없으면 승
 
-/** 승 대신 세트 핸디로 가는 구간 */
-export function vbHcap(women: boolean, h: number): VbHcap | null {
-  if (h < VB_MIN_WIN) return women ? { side: 'home', line: -1.5, min: 1.30, hit: 78, n: 126 } : { side: 'home', line: -1.5, min: 1.56, hit: 63, n: 73 }
-  if (women && h >= 2.70) return { side: 'home', line: 2.5, min: 1.47, hit: 67, n: 163 }
-  if (women && h >= 2.10) return { side: 'home', line: 2.5, min: 1.30, hit: 76, n: 86 }
+/** 승 대신 세트 핸디로 가는 구간 (o = 추천 팀 승 배당) */
+export function vbHcap(women: boolean, side: 'home' | 'away', o: number): VbHcap | null {
+  if (o < VB_MIN_WIN) {
+    if (side === 'away') return women ? { side, line: -1.5, min: 1.57, hit: 63, n: 48 } : { side, line: -1.5, min: 1.47, hit: 67, n: 69 }   // 남자 원정은 21경기뿐이라 남녀 합친 값
+    return women ? { side, line: -1.5, min: 1.30, hit: 78, n: 126 } : { side, line: -1.5, min: 1.56, hit: 63, n: 73 }
+  }
+  if (women && o >= 2.70) return { side, line: 2.5, min: 1.47, hit: 67, n: 163 }
+  if (women && o >= 2.10) return { side, line: 2.5, min: 1.30, hit: 76, n: 86 }
   return null
 }
 
@@ -42,17 +46,21 @@ export function vbHomeProb(h: number, a: number): { p: number; n: number } {
   return { p: homeFav ? p : 1 - p, n }
 }
 
-/** 피나클 처음(24시간 전부터) → 지금(시작 전 마지막) 승패 배당으로 추천. 배당이 없으면 null */
-export function vbHome(league: string, odds: OddsSnap[] | undefined, startAt?: string): VbPick | null {
+/** 처음 → 지금(시작 전 마지막) 승패 배당 + 경기력으로 추천. 배당이 없으면 null */
+export function vbPick(league: string, odds: OddsSnap[] | undefined, startAt: string | undefined, form: VbForm | null): VbPick | null {
   const cut = startAt ? Date.parse(startAt) : Infinity
-  const l = (odds ?? []).filter(x => x.source === 'pinnacle' && Date.parse(x.fetched_at) < cut && Number(x.home_odds) > 1 && Number(x.away_odds) > 1)
+  const all = (odds ?? []).filter(x => Date.parse(x.fetched_at) < cut && Number(x.home_odds) > 1 && Number(x.away_odds) > 1)
     .sort((a, b) => Date.parse(a.fetched_at) - Date.parse(b.fetched_at))
+  const pin = all.filter(x => x.source === 'pinnacle'), l = pin.length ? pin : all.filter(x => x.source === 'bet365')
   if (!l.length) return null
   const ph = (o: OddsSnap) => 100 * Number(o.away_odds) / (Number(o.home_odds) + Number(o.away_odds)), now = l[l.length - 1]
   const h = Number(now.home_odds), a = Number(now.away_odds), dp = ph(now) - ph(l[0]), { p, n } = vbHomeProb(h, a)
-  return { side: 'home', h, a, pHome: p, n, dp, rise: dp <= -VB_RISE + 1e-9, hc: vbHcap(league.includes('여자'), h),
-    why: `승 배당 ${h.toFixed(2)}/${a.toFixed(2)} · 처음 대비 홈 승률 ${dp > 0 ? '+' : ''}${dp.toFixed(1)}%p · 과거 ${h <= a ? '홈정배' : '원정정배'} ${n}경기 곡선 홈 ${(p * 100).toFixed(0)}% · 본전 배당 ${(1 / p).toFixed(2)}` }
+  const { side, lv, cut: tired } = vbFormSide(form), src = pin.length ? '피나클' : 'Bet365'
+  const tag = lv === 2 ? '강' : lv === 1 ? '약' : '홈 기본'
+  return { side, lv, tag, h, a, src, pHome: p, n, dp, rise: side === 'home' && dp <= -VB_RISE + 1e-9, hc: vbHcap(league.includes('여자'), side, side === 'home' ? h : a),
+    why: `${form ? `경기력 홈 ${sgn(form.home.v)} · 원정 ${sgn(form.away.v)} (차 ${Math.abs(form.d).toFixed(1)})${tired ? ' · 풀세트 피로로 한 단계 내림' : ''}` : '경기력 자료 3경기 미만'} · ${src} 승 배당 ${h.toFixed(2)}/${a.toFixed(2)} · 처음 대비 홈 승률 ${dp > 0 ? '+' : ''}${dp.toFixed(1)}%p · 과거 ${h <= a ? '홈정배' : '원정정배'} ${n}경기 곡선 홈 ${(p * 100).toFixed(0)}% · 본전 배당 ${(1 / p).toFixed(2)}` }
 }
+export const sgn = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`
 
 /** 이번 시즌 득점 차이 (남·여) — 30분 캐시 */
 let shiftCache: { at: number; p: Promise<Record<string, number>> } | null = null

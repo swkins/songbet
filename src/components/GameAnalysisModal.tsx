@@ -3,7 +3,7 @@ import { X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { OV_LEAGUE } from '../lib/playerOverall'
 import { koName } from '../lib/gameSchedule'
-import { B365_MAIN, addB365Open, swapB365, loadGameLines, type OddsSnap, type OddsLine } from '../lib/odds'
+import { B365_MAIN, addB365Open, addVbB365, swapB365, loadGameLines, type OddsSnap, type OddsLine } from '../lib/odds'
 import { findAnalysis, type OverallAnalysis } from './OverallAnalysisView'
 import GameAnalysis, { type AnalysisGame } from './GameAnalysis'
 
@@ -28,7 +28,7 @@ export default function GameAnalysisModal({ g, onClose }: { g: AnalysisGame; onC
     ]).then(([o, a]) => {
       const rows = ((o.data ?? []) as OddsSnap[]).map(r => ({ ...r, home_odds: num(r.home_odds), away_odds: num(r.away_odds), open_home: num(r.open_home), open_away: num(r.open_away), draw_odds: num(r.draw_odds), open_draw: num(r.open_draw), home_tickets: num(r.home_tickets) }))
       const m: Record<string, OddsSnap[]> = { [g.id]: rows }
-      ;(B365_MAIN.has(g.league) ? swapB365(m, { id: g.id }).catch(() => {}) : Promise.resolve()).then(() => addB365Open(m)).catch(() => {}).then(() => setOdds(m[g.id]))   // NBA·KBL = Bet365
+      ;(B365_MAIN.has(g.league) ? swapB365(m, { id: g.id }).catch(() => {}) : Promise.resolve()).then(() => addB365Open(m)).then(() => (g.sport === 'volleyball' ? addVbB365(m, { id: g.id }) : undefined)).catch(() => {}).then(() => setOdds(m[g.id]))   // NBA·KBL = Bet365
       setAnalysis(findAnalysis((a.data ?? []) as OverallAnalysis[], g))
     }).catch(() => setOdds([]))
   }, [g.id, g.date]) // eslint-disable-line react-hooks/exhaustive-deps

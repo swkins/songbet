@@ -30,6 +30,7 @@ export async function loadOdds(fromDate: string): Promise<Record<string, OddsSna
   await swapB365(out, { from: fromDate }).catch(() => {})
   await addB365Open(out).catch(() => {})
   await swapSoccer(out, fromDate).catch(() => {})
+  await addVbB365(out, { from: fromDate }).catch(() => {})
   return out
 }
 
@@ -51,6 +52,22 @@ export async function swapB365(out: Record<string, OddsSnap[]>, by: { from: stri
   })
   const m: Record<string, OddsSnap[]> = {}
   for (const r of data) (m[r.game_id] ??= []).push({ ...r, home_odds: num(r.home_odds), away_odds: num(r.away_odds), open_home: null, open_away: null, home_tickets: null, books: null })
+  Object.assign(out, m)
+}
+
+/** V리그: 피나클 배당이 없는 경기만 Bet365로 (첫 줄 = Bet365 오픈배당) — 피나클이 막힌 날에도 추천이 나오게 (2027-01-02) */
+export async function addVbB365(out: Record<string, OddsSnap[]>, by: { from: string } | { id: string }) {
+  const data = await allRows<OddsSnap>((a, b) => {
+    const q = supabase.from('b365_odds').select('*').like('league', 'V리그%')
+    return ('id' in by ? q.eq('game_id', by.id) : q.gte('game_date', by.from)).order('fetched_at').order('id').range(a, b)
+  })
+  const m: Record<string, OddsSnap[]> = {}
+  for (const r of data) {
+    if (out[r.game_id]?.some(x => x.source === 'pinnacle')) continue
+    const row = { ...r, source: 'bet365', home_odds: num(r.home_odds), away_odds: num(r.away_odds), open_home: null, open_away: null, home_tickets: null, books: null }
+    if (!m[r.game_id] && Number(r.open_home) > 1 && Number(r.open_away) > 1) m[r.game_id] = [{ ...row, id: -r.id, home_odds: num(r.open_home), away_odds: num(r.open_away), b365: true, fetched_at: new Date(Date.parse(r.fetched_at) - 60000).toISOString() }]
+    ;(m[r.game_id] ??= []).push(row)
+  }
   Object.assign(out, m)
 }
 
