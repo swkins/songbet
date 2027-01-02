@@ -39,12 +39,12 @@ export default function NbaModelBox({ rows, line, hName, aName }: { rows: ModelR
   return <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)' }}>
     <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
       <span style={{ fontSize: 13, fontWeight: 800 }}>모델 예측 3곳</span>
-      <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>3곳 평균이 기준점보다 기우는 쪽 · 검증 전이라 소액</span>
+      <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>3곳 평균이 기준점보다 기우는 쪽 · 원정 +2.5·+3.5는 승 · 검증 전이라 소액</span>
     </div>
     {rows == null ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>불러오는 중…</div>
       : !got.length ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>저장된 예측이 아직 없습니다.</div> : <>
         {pk && <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--gold)' }}>
-          추천 {pk.side === 'home' ? hName : aName} {fmtLine(pk.betLine)} {'★'.repeat(pk.stars)}
+          추천 {pk.side === 'home' ? hName : aName} {pk.win ? '승' : fmtLine(pk.betLine)} {'★'.repeat(pk.stars)}
           <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}> {pk.verdict}</span>
         </div>}
         <div style={{ ...sub, marginTop: 2 }}>예측 흐름: {Math.abs(mv) < 0.3 ? '처음과 비슷' : `${mv > 0 ? hName : aName} 쪽으로 평균 ${Math.abs(mv).toFixed(1)}점`}{line == null ? ' · 핸디 기준점이 아직 없습니다' : ''}</div>

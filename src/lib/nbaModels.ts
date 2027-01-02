@@ -36,8 +36,11 @@ export async function loadNbaModels(ids: string[]): Promise<Record<string, Model
   return out
 }
 
-export interface NbaModelPick { side: 'home' | 'away'; betLine: number; stars: 1 | 2 | 3; gap: number; verdict: string; why: string }
+export interface NbaModelPick { side: 'home' | 'away'; betLine: number; win: boolean; stars: 1 | 2 | 3; gap: number; verdict: string; why: string }
 export const MODEL_BIG = 4   // 점 — ★★★ 기준 (The Margin 이번 시즌 기준점과 4점↑ 차이 32/45, 2~4점은 60/131)
+/** 원정 +2.5·+3.5 추천은 플핸 대신 원정 일반승(역배 승) (2027-01-02 사용자 요청 — 괜찮은 범위만). 근거 scripts/nba_dog_ml_backtest.py (2011-21 마감):
+ *  원정 +2.5 승 -2.6% vs 플핸 -6.1% · 원정 +3.5 승 +7.4% vs +0.4% / +1.5·홈 플핸은 승이 플핸보다 못해서 그대로. 모의베팅 nba_m3w (supabase/nba_m3w.sql) — 고치면 같이 */
+export const NBA_WIN_LINES = [2.5, 3.5]
 /** 추천 = 모델들 예상 점수차 평균(똑같은 비중, The Margin ×1.15)이 지금 핸디 기준점보다 기우는 쪽. 두 곳 이상 있어야, 패스 없음.
  *  별: 3곳 모두 같은 쪽 & 평균 4점↑ ★★★ · 모두 같은 쪽 ★★ · 갈리거나 두 곳뿐 ★. 모의베팅 nba_m3 (supabase/nba_models.sql)가 같은 계산 — 고치면 같이
  *  line0 = 홈 기준 핸디 기준점 (-8.5 = 홈 마핸) */
@@ -50,7 +53,8 @@ export function nbaModelPick(rows: ModelRow[] | undefined, line0: number | null 
   const side = avg >= 0 ? 'home' : 'away', s = side === 'home' ? 1 : -1
   const same = v.filter(x => x.gap * s > 0).length, gap = Math.abs(avg)
   const stars = v.length === 3 && same === 3 ? (gap >= MODEL_BIG ? 3 : 2) : 1
-  return { side, betLine: halfLine(line * s), stars, gap,
-    verdict: `${v.length}곳 중 ${same}곳 같은 쪽 · 평균 ${gap.toFixed(1)}점 유리`,
+  const betLine = halfLine(line * s), win = side === 'away' && NBA_WIN_LINES.includes(betLine)
+  return { side, betLine, win, stars, gap,
+    verdict: `${win ? `원정 작은 플핸(+${betLine}) → 일반승 · ` : ''}${v.length}곳 중 ${same}곳 같은 쪽 · 평균 ${gap.toFixed(1)}점 유리`,
     why: v.map(x => `${x.name}: ${x.gap * s > 0 ? '같은 쪽' : x.gap ? '반대쪽' : '기준점과 같음'} ${Math.abs(x.gap).toFixed(1)}점`).join('\n') }
 }
