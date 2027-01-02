@@ -12,6 +12,7 @@ import { vbPick, vbHomeProb, loadVbShift } from '../lib/vbRule'
 import { nbaFlow, nbaPick, nbaFatigue, ouRec, OU_STAKE, volleyFlow, VB_FLOW_REC, NBA_REC, OU_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { cbaRule, CBA_STAKE, type CbaRule } from '../lib/cbaRule'
 import { krLine, type KrLine } from '../lib/krLine'
+import { loadKrSong, type KrSong } from '../lib/krSong'
 import NbaNotes from './NbaNotes'
 import OddsDirTag from './OddsDirTag'
 import { oddsDir } from '../lib/oddsDir'
@@ -130,6 +131,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   const FLOW_BASKET = ['NBA', 'KBL', 'WKBL', 'CBA']
   const [bLines, setBLines] = useState<Record<string, OddsLine[]>>({})
   // NBA 백투백·이동 (크기 룰 피로 예외용, 2026-12-21) — 최근 4일 일정
+  const [song, setSong] = useState<Record<string, KrSong>>({})   // 농구 송모델 (KBL·WKBL 시험)
   const [models, setModels] = useState<Record<string, ModelRow[]>>({})   // NBA 외부 모델 3곳 예측
   const [nbaRec, setNbaRec] = useState<ScheduleGame[]>([])
   const [notes, setNotes] = useState<NbaNoteData | null>(null)   // NBA 연승·연패 배지 (참고용)
@@ -144,7 +146,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   useEffect(() => {
     if (!basketIds) { setBLines({}); return }
     let off = false
-    const load = () => { loadPinLines(basketIds.split(',')).then(m => { if (!off) setBLines(m) }).catch(() => {}); loadNbaModels(basketIds.split(',')).then(m => { if (!off) setModels(m) }).catch(() => {}) }
+    const load = () => { loadPinLines(basketIds.split(',')).then(m => { if (!off) setBLines(m) }).catch(() => {}); loadNbaModels(basketIds.split(',')).then(m => { if (!off) setModels(m) }).catch(() => {}); loadKrSong().then(m => { if (!off) setSong(m) }).catch(() => {}) }
     load(); const t = setInterval(load, 5 * 60000); return () => { off = true; clearInterval(t) }
   }, [basketIds])
   // V리그 포인트 기준점 = Bet365 (2026-12-25 사용자 요청) · 5분마다 다시
@@ -408,6 +410,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                           {cba?.drop && <span title={cba.why} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, background: '#0e7490', color: '#fff', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>원정 하락 {-cba.move}%p</span>}
                           {!NBA_REC && g.league === 'NBA' && gameState(g) !== 'live' && <span style={{ marginLeft: 6 }}><OddsDirTag d={oddsDir(bLines[g.id], oddsRaw[g.id], g.start)} hName={koName(g.home.name)} aName={koName(g.away.name)} /></span>}
                           {nbaS && <span style={{ marginLeft: 6 }}><NbaScoreTag p={nbaS} name={koName(nbaS.side === 'home' ? g.home.name : g.away.name)} /></span>}
+                          {song[g.id]?.p != null && gameState(g) !== 'live' && <span title="농구 송모델 (시험 중) — 배당 승률보다 높게 본 쪽. 경기를 한 번 더 누르면 이유" style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--border)', color: 'var(--text-secondary)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>송모델 {koName(song[g.id].side === 'home' ? g.home.name : g.away.name)} 쪽 · {song[g.id].lv} +{song[g.id].d.toFixed(1)}%p</span>}
                           {kr?.pass && <span title={`KBL 룰 · ${kr.why}`} style={{ marginLeft: 6, color: 'var(--text-muted)', fontSize: 9 }}>패스</span>}
                           {bHcap && !nbaS && <span title={`${g.league === 'NBA' ? '핸디 배당 흐름' : `${g.league} 룰`} · ${bHcap.verdict} · ${bHcap.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {koName(bHcap.side === 'home' ? g.home.name : g.away.name)}{bHcap.win ? ' 승' : bHcap.betLine != null ? ` ${bHcap.betLine > 0 ? '+' : ''}${bHcap.betLine}` : ''} {cba ? `· ${CBA_STAKE.toLocaleString()}` : '★'.repeat(bHcap.stars)}</span>}
                           {/* KBL·WKBL 피나클 지금 총점 기준점 (2026-12-25 사용자 요청 — 사이트 기준점이 더 작으면 오버, 더 크면 언더) */}

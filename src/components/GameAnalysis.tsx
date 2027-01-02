@@ -9,6 +9,7 @@ import NbaModelBox from './NbaModelBox'
 import { useNbaModels } from '../lib/nbaModels'
 import NbaFlowChart from './NbaFlowChart'
 import { oddsDir } from '../lib/oddsDir'
+import KrSongBox from './KrSongBox'
 import { NbaFlowBox, CbaRuleBox, KrRuleBox, SoccerFavBox, SoccerOverBox, SoccerPlusBox, SoccerRevOuBox, VolleyFlowBox, VbRuleBox } from './FlowPickBox'
 import OddsHistory, { LineHistory } from './OddsHistory'
 import OverallAnalysisView, { type OverallAnalysis } from './OverallAnalysisView'
@@ -70,6 +71,7 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
         {side(g.away, '원정')}
       </div>
       {/* 축구 = 배당 흐름만 (2026-11-28 사용자 요청). NBA는 배당 흐름 + 선수 오버롤 (2026-12-02 사용자 요청으로 오버롤 되살림). 국내 리그는 PlayerOverall 그대로 */}
+      {(g.league === 'KBL' || g.league === 'WKBL') && <KrSongBox gameId={g.id} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {(g.league === 'KBL' || g.league === 'WKBL') && <KrRuleBox aName={koName(g.away.name)} league={g.league} ou={OU_REC && OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} />}
       {/* Bet365 핸디가 없는 경기도 움직임은 Bet365로 봐서 출처를 거르지 않은 원본을 넘긴다 */}
       {g.league === 'CBA' && <CbaRuleBox lines={lines0} odds={odds0} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
