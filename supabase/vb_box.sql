@@ -12,7 +12,7 @@ insert into public.vb_box_req (season, gnum, ord)
   on conflict do nothing;
 
 create or replace function public.vb_box_step() returns void language plpgsql security definer set search_path = public, net as $$
-declare r record; p jsonb;
+declare r record; p jsonb; blocked boolean := false;
 begin
   for r in select q.season, q.gnum, h.status_code, h.content from vb_box_req q join net._http_response h on h.id = q.req where not q.done and q.req is not null loop
     if r.status_code = 200 then
@@ -25,11 +25,12 @@ begin
         on conflict do nothing;
       update vb_box_req set done = true, n = (select count(*) from vb_box b where b.season = r.season and b.gnum = r.gnum) where season = r.season and gnum = r.gnum;
     else
+      blocked := blocked or coalesce(r.status_code, 0) in (403, 429);
       update vb_box_req set req = null, done = tries >= 3 where season = r.season and gnum = r.gnum;
     end if;
   end loop;
   -- 막히면(403·429) 이번엔 쉼
-  if exists (select 1 from net._http_response h join vb_box_req q on q.req = h.id where h.status_code in (403, 429)) then return; end if;
+  if blocked then return; end if;
   update vb_box_req q set tries = tries + 1, req = net.http_get('https://user-api.kovo.co.kr/stat/game-schedule/' || q.gnum || '?gcode=001&seasonCode=' || q.season || '&lang=ko', headers := '{"User-Agent":"Mozilla/5.0"}'::jsonb)
     where (q.season, q.gnum) in (select season, gnum from vb_box_req where not done and req is null order by ord limit 15);
   if not exists (select 1 from vb_box_req where not done) then
@@ -38,3 +39,19 @@ begin
 end $$;
 revoke all on function public.vb_box_step() from public, anon, authenticated;
 select cron.schedule('vb-box', '* * * * *', 'select public.vb_box_step()');
+
+-- 매일 04:40 KST: 새로 끝난 경기(vb_games)를 목록에 넣고 수집을 켠다 (기록이 비어 있던 경기는 3번까지 다시) — 2027-01-02 사용자 요청
+create or replace function public.vb_box_daily() returns int language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  insert into vb_box_req (season, gnum, ord)
+    select split_part(game_key, '-', 1), split_part(game_key, '-', 3)::int, split_part(game_key, '-', 3)::int
+    from vb_games where greatest(home_sets, away_sets) = 3 and game_date < (now() at time zone 'Asia/Seoul')::date
+    on conflict do nothing;
+  update vb_box_req q set done = false, req = null where q.done and coalesce(q.n, 0) = 0 and q.tries < 3;
+  select count(*) into n from vb_box_req where not done;
+  if n > 0 then perform cron.alter_job((select jobid from cron.job where jobname = 'vb-box'), active := true); end if;
+  return n;
+end $$;
+revoke all on function public.vb_box_daily() from public, anon, authenticated;
+select cron.schedule('vb-box-daily', '40 19 * * *', 'select public.vb_box_daily()');
