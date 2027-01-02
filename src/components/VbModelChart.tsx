@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { vbParts, type VbForm, type VbPartKey } from '../lib/vbForm'
+import { vbParts, vbScore, type VbForm, type VbPartKey } from '../lib/vbForm'
 import { sgn, type VbPick } from '../lib/vbRule'
 
 // 송모델 설명 그래프 (2027-01-02 사용자 요청): ① 배당 승률 vs 송모델 승률 ② 요소마다 추천 팀 승률을 몇 %p 올리고 내렸나 + 이유
@@ -14,13 +14,13 @@ export default function VbModelChart({ form, r, home, away }: { form: VbForm; r:
   let z = Math.log(r.qSide / (1 - r.qSide))
   const rows = vbParts(form).map(p => { const a = sg(z); z += s * p.z; return { ...p, d: 100 * (sg(z) - a) } })
   const max = Math.max(3, ...rows.map(x => Math.abs(x.d)))
-  const H = form.home, A = form.away, gap = 100 * (r.pSide - r.qSide)
+  const H = form.home, A = form.away, hs = vbScore(H), as = vbScore(A), sd = s * (hs.total - as.total), gap = 100 * (r.pSide - r.qSide)
   const closeTxt = (v: number) => (v >= 0.05 ? '더 땀' : v <= -0.05 ? '더 잃음' : '반반')
   const tired = [H.tired && home, A.tired && away].filter(Boolean), outs = [H.out && `${home} ${H.out}`, A.out && `${away} ${A.out}`].filter(Boolean)
   const why: Record<VbPartKey, string> = {
-    form: `배당 예상보다 세트당 ${home} ${sgn(H.v)}점 · ${away} ${sgn(A.v)}점 → ${Math.abs(form.d) < 0.05 ? '거의 같음' : `${form.d > 0 ? home : away} 쪽이 ${Math.abs(form.d).toFixed(1)}점 나음`}`,
+    form: `최근 4경기 배당 예상 대비 ${home} ${sgn(hs.form)}점 · ${away} ${sgn(as.form)}점 → ${Math.abs(form.d) < 0.005 ? '거의 같음' : `${form.d > 0 ? home : away} 쪽이 ${Math.abs(hs.form - as.form).toFixed(1)}점 나음`}`,
     tired: tired.length ? `${tired.join(' · ')}: 직전 5세트 경기 뒤 2일 이하로 쉼${tired.length === 2 ? ' → 서로 상쇄' : ''}` : '두 팀 다 해당 없음',
-    close: `3점 차 이내 세트를 ${home} ${closeTxt(H.close)}(${sgn(H.close)}) · ${away} ${closeTxt(A.close)}(${sgn(A.close)}) → 많이 딴 팀은 운이 좋았다고 보고 깎음`,
+    close: `3점 차 이내 세트를 ${home} ${closeTxt(H.close)}(${sgn(hs.close)}점) · ${away} ${closeTxt(A.close)}(${sgn(as.close)}점) → 많이 딴 팀은 운이 좋았다고 보고 깎음`,
     out: outs.length ? `${outs.join(' · ')} 직전 경기에 거의 안 뜀${outs.length === 2 ? ' → 서로 상쇄' : ''}` : '두 팀 다 주공격 용병이 직전 경기에 뜀',
   }
   const top = [...rows].sort((a, b) => b.d - a.d)[0], low = [...rows].sort((a, b) => a.d - b.d)[0]
@@ -39,6 +39,11 @@ export default function VbModelChart({ form, r, home, away }: { form: VbForm; r:
       <div style={{ fontSize: 12, fontWeight: 800 }}>{me} 승률 비교 <span style={{ fontSize: 10, fontWeight: 400, color: 'var(--text-muted)' }}>가운데 줄 = 50%</span></div>
       {bar('배당', r.qSide, MARKET)}
       {bar('송모델', r.pSide, MODEL)}
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline', marginTop: 10 }}>
+        <b style={{ fontSize: 12 }}>송모델 점수</b>
+        <span>{home} <b style={{ ...num, fontSize: 15 }}>{hs.total.toFixed(1)}</b></span><span>{away} <b style={{ ...num, fontSize: 15 }}>{as.total.toFixed(1)}</b></span>
+        <span style={{ color: 'var(--text-secondary)' }}>{me} {sgn(sd)}점 → 승률 {sgn(gap)}%p</span>
+      </div>
       <div style={{ fontSize: 12, fontWeight: 800, marginTop: 12 }}>왜 {sgn(gap)}%p 차이가 났나 <span style={{ fontSize: 10, fontWeight: 400, color: 'var(--text-muted)' }}>오른쪽 = {me} 승률을 올림 · 왼쪽 = 내림</span></div>
       {top.d >= 0.05 && <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>가장 크게 올린 것 <b style={{ color: 'var(--text-primary)' }}>{LABEL[top.key]}</b>{low.d <= -0.05 && <> · 가장 크게 깎은 것 <b style={{ color: 'var(--text-primary)' }}>{LABEL[low.key]}</b></>}</div>}
       <div style={{ display: 'grid', gridTemplateColumns: '76px 1fr 52px', columnGap: 8, alignItems: 'center', marginTop: 4 }}>

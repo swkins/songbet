@@ -71,6 +71,12 @@ export function vbForm(d: VbFormData, league: string, home: string, away: string
 export function vbModelHome(f: VbForm, market: number): number {
   return 1 / (1 + Math.exp(-vbParts(f).reduce((s, x) => s + x.z, Math.log(market / (1 - market)))))
 }
+/** 화면용 점수 (2027-01-02 사용자 요청 — 크고 정밀하게): 100 = 배당 기대만큼, 경기력 1점 = 10점. 모든 요소를 같은 단위로 바꿔서 두 팀 총점 차 × C_FORM/10 = 승률에 더하는 값 (계산은 그대로) */
+export const VB_GAME_PT = (i: number, n: number) => 10 * SCALE * W[i] / W.slice(0, n).reduce((a, b) => a + b, 0)   // 최근 i번째 경기 '예상 대비' 1점이 총점에서 몇 점인가
+export function vbScore(t: VbTeamForm): Record<VbPartKey | 'total', number> {
+  const u = 10 / C_FORM, form = 10 * t.v, tired = t.tired ? C_TIRED * u : 0, close = C_CLOSE * t.close * u, out = t.out ? C_OUT * u : 0
+  return { form, tired, close, out, total: 100 + form + tired + close + out }
+}
 export type VbPartKey = 'form' | 'tired' | 'close' | 'out'
 /** 요소별로 더해지는 값 (홈 승률 logit) — 분석 칸 그래프도 같은 값을 쓴다 */
 export function vbParts(f: VbForm): { key: VbPartKey; z: number }[] {
