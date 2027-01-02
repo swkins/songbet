@@ -14,7 +14,7 @@ export default function SongOddsTable({ bets, hName, aName }: { bets: SongBet[];
       <div style={{ ...grid, fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}><span>베팅</span><span style={{ textAlign: 'right' }}>현재 배당</span><span style={{ textAlign: 'right' }}>송모델 배당</span><span style={{ textAlign: 'right' }}>기대수익</span></div>
       {bets.map(x => (
         <div key={`${x.side}${x.line}`} style={{ ...grid, borderTop: '1px solid var(--border)', background: x === b ? (win ? 'var(--gold-bg)' : 'var(--border-light)') : undefined, fontWeight: x === b ? 800 : 400 }}>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nm(x)}{x.est && <span style={{ fontSize: 10, color: 'var(--text-muted)' }}> 추정</span>}</span>
+          <span style={{ wordBreak: 'keep-all' }}>{nm(x)}{x.est && <span style={{ fontSize: 10, color: 'var(--text-muted)' }}> 추정</span>}</span>
           <span style={num}>{x.odds.toFixed(2)}</span><span style={num}>{x.fair.toFixed(2)}</span><span style={{ ...num, color: x.ev > 0 ? 'var(--green)' : 'var(--red)' }}>{ev(x)}</span>
         </div>
       ))}
