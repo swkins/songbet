@@ -51,4 +51,15 @@ select strategy, count(*) n, count(*) filter (where hit) w, round(sum(profit), 2
 from public.mock_bets where strategy in ('nba_my_espn', 'nba_my_basketlog', 'nba_my_margin') and graded_at is not null group by strategy;
 grant select on public.v_nba_my_models to anon, authenticated;
 
-select cron.schedule('mock-nba-my-models', '2-59/10 * * * *', 'select public.run_nba_my_models_mock()');
+-- 베팅하는 순간에만 기록 (2027-01-02 사용자 요청 — 10분마다 도는 작업 mock-nba-my-models는 active false로 꺼 둠).
+--  베팅을 저장하면 대시보드가 바로 auto_grade_bets를 불러 경기(auto_game_id)를 붙이고, 그때 이 트리거가 돈다. 오류가 나도 베팅 저장·자동 판정은 그대로.
+create or replace function public.nba_my_models_on_bet() returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin
+  if tg_op = 'UPDATE' and old.auto_game_id is not distinct from new.auto_game_id then return null; end if;
+  begin perform public.run_nba_my_models_mock();
+  exception when others then raise warning 'nba_my_models: %', sqlerrm; end;
+  return null;
+end $$;
+revoke execute on function public.nba_my_models_on_bet() from public, anon, authenticated;
+create or replace trigger bets_nba_my_models after insert or update of auto_game_id on public.bets
+  for each row when (new.league = 'NBA' and new.auto_game_id is not null) execute function public.nba_my_models_on_bet();
