@@ -9,6 +9,8 @@ import { koName } from '../lib/gameSchedule'
 import { loadVbForm, vbForm, vbScore, VB_GAME_PT, type VbFormData, type VbTeamForm } from '../lib/vbForm'
 import { vbPick, sgn } from '../lib/vbRule'
 import VbModelChart from './VbModelChart'
+import SongOddsTable from './SongOddsTable'
+import { songBets } from '../lib/songOdds'
 
 // 배당 흐름 추천 칸 (2026-11-28 사용자 요청 — NBA·축구는 배당 흐름만으로 추천). 계산·근거는 src/lib/flowPick.ts
 const box: React.CSSProperties = { border: '1px solid var(--gold-border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)', marginTop: 10 }
@@ -181,6 +183,7 @@ export function VbRuleBox({ gameId, league, odds, home, away, start }: { gameId:
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{form ? r.why.split(' · ').slice(1).join(' · ') : r.why}</div>
         {form && <>
+          <SongOddsTable hName={koName(home)} aName={koName(away)} bets={songBets(r.side === 'home' ? r.qSide : 1 - r.qSide, r.side === 'home' ? r.pSide : 1 - r.pSide, r.h, r.a)} />
           <VbModelChart form={form} r={r} home={koName(home)} away={koName(away)} />
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}><VbFormTeam name={koName(home)} f={form.home} /><VbFormTeam name={koName(away)} f={form.away} /></div>
           <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>10점 = 배당 기대만큼 (체급이 아님) · 경기마다 오른쪽 숫자 = 배당 예상보다 잘한 만큼 × 비중, 다 더하면 경기력 점수 · 오늘 용병 결장 소식은 반영 안 됨</div>

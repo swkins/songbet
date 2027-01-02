@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { loadKrSong, type KrSong, type KrSongTeam } from '../lib/krSong'
 import { koName } from '../lib/gameSchedule'
+import { songBets } from '../lib/songOdds'
+import SongOddsTable from './SongOddsTable'
 
 // 농구 송모델 칸 (KBL·WKBL 시험, 2027-01-02 사용자 요청): 배당 승률 vs 송모델 승률 막대 + 이유 + 팀마다 최근 4경기
 const num: React.CSSProperties = { fontFamily: 'var(--font-num)', fontWeight: 700 }
@@ -46,6 +48,7 @@ export default function KrSongBox({ gameId, hName, aName }: { gameId: string; hN
       <div style={{ fontSize: 13, fontWeight: 800 }}>송모델 <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-muted)' }}>농구 시험 중 · 배당 승률 + 최근 4경기(기준점 예상보다 몇 점 잘했나) · 백투백 · 외국인 결장 · 시즌 접전 운 · 3점슛 운</span></div>
       {q == null ? <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>배당이 나오면 승률을 비교합니다.</div> : <>
         <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>{me} 쪽 <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{r.lv} · 배당보다 +{r.d.toFixed(1)}%p</span></div>
+        {r.p != null && r.ho && r.ao ? <SongOddsTable hName={hName} aName={aName} bets={songBets(r.p, r.pm, r.ho, r.ao, r.line != null && r.lh && r.la ? { line: r.line, h: r.lh, a: r.la } : null)} /> : null}
         {bar('배당', q, '#7C8AB5')}{bar('송모델', m, 'var(--gold)')}
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 5 }}>{parts.length ? parts.map(x => `${x.k} ${sgn(x.d)}%p`).join(' · ') : '두 팀 차이 거의 없음'}</div>
       </>}
