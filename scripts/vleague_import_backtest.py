@@ -1,4 +1,4 @@
-# 송모델 용병 요소 근거 (2027-01-02 사용자 요청). 같은 계산 = src/lib/vbForm.ts impOf · 자료 DB vb_box (supabase/vb_box.sql)
+# 송모델 용병 요소 근거 (2027-01-02 사용자 요청). 결장 ②만 쓴다 = src/lib/vbForm.ts outOf · 자료 DB vb_box (supabase/vb_box.sql)
 #  ① 이번 시즌 용병(외국인·아시아쿼터) 세트당 득점의 홈/원정 차이 반 × n/(n+4), 팀마다 ±CAP  ② 주공격 용병(최근 5경기 공격 시도 최다, 합 60↑)이 직전 경기에 평소의 15% 미만
 # 검증 = 각 시즌을 그 이전 시즌으로만 맞춘 계수로 (2022-23~), 마감 배당·마진 7.7%·승 1.30↑. numpy 필요
 # 쓰는 법: python3 scripts/vleague_import_backtest.py <경기.txt(vleague_form_backtest.py와 같은 자료)> <용병.csv>
@@ -35,14 +35,14 @@ for d, _, lg, s, h, a, o, S, sc, no in G:
         p = o[1] / sum(o); L = math.log(p / (1 - p)); x, y = H[kh], H[ka]
         if ih and ia and min(len(x), len(y), len(F[kh]), len(F[ka])) >= 3:
             t = lambda q: float(q[-1][1] == 5 and (d - q[-1][2]).days <= 3)
-            R.append((s, L, [.6 * (wm([q[0] for q in x]) - wm([q[0] for q in y])), t(x) - t(y), wm([q[3] for q in x]) - wm([q[3] for q in y]), venue(F[kh], 1) - venue(F[ka], -1), out(F[kh]) - out(F[ka])], int(m and sum(u > v for u, v in S) > n / 2)))
+            R.append((s, L, [.6 * (wm([q[0] for q in x]) - wm([q[0] for q in y])), t(x) - t(y), wm([q[3] for q in x]) - wm([q[3] for q in y]), out(F[kh]) - out(F[ka]), venue(F[kh], 1) - venue(F[ka], -1)], int(m and sum(u > v for u, v in S) > n / 2)))
         r = m - HCA - K * L; c = sum((u > v) - .5 for u, v in S if abs(u - v) <= 3); x.append((r, n, d, c)); y.append((-r, n, d, -c))
     if ih and ia: F[kh].append((ih[0] / n, ih[1], 1)); F[ka].append((ia[0] / n, ia[1], -1))
 def fit(Q, k, l2):
     X = np.array([q[2][:k] for q in Q]); sd = X.std(0); X = X / sd; y = np.array([q[3] for q in Q]); o = np.array([q[1] for q in Q]); b = np.zeros(k)
     for _ in range(30): p = sg(X @ b + o); M = X.T @ (X * (p * (1 - p))[:, None]) + (l2 + 1e-9) * np.eye(k); b += np.linalg.solve(M, X.T @ (y - p) - l2 * b)
     return b / sd, np.sqrt(np.diag(np.linalg.inv(M))) / sd
-for k, nm in ((3, '용병 없이'), (5, '용병 추가')):
+for k, nm in ((3, '용병 없이'), (4, '직전 경기 결장만 (지금)'), (5, '결장 + 홈/원정 (2027-01-02 뺌)')):
     b, se = fit(R, k, 0); print(nm, '계수', b.round(3), 'z', (b / se).round(1)); P = []
     for s in range(2023, 2028):
         c, _ = fit([r for r in R if r[0] < s], k, 3.); P += [(r, r[1] + float(np.dot(c, r[2][:k]))) for r in R if r[0] == s]

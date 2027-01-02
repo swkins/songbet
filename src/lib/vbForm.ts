@@ -5,13 +5,12 @@ import { supabase } from './supabase'
 
 const W = [4, 3, 2, 1], SCALE = 0.6, K = 2.197, HCA = 0.185, MIN_GAMES = 3
 const C_FORM = 0.110, C_TIRED = -0.410, C_CLOSE = -0.314   // 5시즌 + 이번 시즌 1,215경기로 맞춘 계수 (백테스트 스크립트 첫 줄)
-const C_IMP = 0.30, C_OUT = -0.53, IMP_CAP = 0.65   // 용병 (2027-01-02 사용자 요청): 세트당 득점 홈/원정 차이의 반 · 주공격 용병 직전 경기 결장, 상한 = 팀마다 약 ±5%p. 근거 scripts/vleague_import_backtest.py
+const C_OUT = -0.51   // 주공격 용병 직전 경기 결장 (2027-01-02 사용자 요청 — 용병 홈/원정 득점 차이는 같은 날 뺌). 근거 scripts/vleague_import_backtest.py
 export const VB_STRONG = 0.06, VB_MID = 0.02   // 모델 승률 − 배당 승률
 export interface VbFormGame { date: string; opp: string; home: boolean; s: number; o: number; sets: [number, number][]; p: number; m: number; r: number; c: number }   // p 배당 예상 승률 · m 세트당 점수차 · r 예상 대비 · c 3점 차 이내 세트 (딴 수 − 잃은 수)/2
-export interface VbImpGame { date: string; home: boolean; ppt: number; att: Record<string, number> }   // 용병 세트당 득점 · 선수별 공격 시도
+export interface VbImpGame { date: string; att: Record<string, number> }   // 용병 선수별 공격 시도
 export type VbFormData = Map<string, VbFormGame[]> & { imp?: Map<string, VbImpGame[]> }   // '리그|팀' → 오래된 것부터
-export interface VbImp { h: number | null; a: number | null; v: number; out: string | null }   // 이번 시즌 용병 세트당 득점 홈·원정 · v = 오늘 장소 이점(상한 적용) · out = 직전 경기에 빠진 주공격 용병
-export interface VbTeamForm { v: number; close: number; games: VbFormGame[]; tired: boolean; imp: VbImp }   // games = 최근 것부터
+export interface VbTeamForm { v: number; close: number; games: VbFormGame[]; tired: boolean; out: string | null }   // games = 최근 것부터 · out = 직전 경기에 빠진 주공격 용병
 export interface VbForm { home: VbTeamForm; away: VbTeamForm; d: number }
 
 let cache: { at: number; p: Promise<VbFormData> } | null = null
@@ -36,7 +35,7 @@ export function loadVbForm(): Promise<VbFormData> {
     out.imp = new Map()
     for (const g of im.data ?? []) {
       const k = `${g.league}|${g.team}`
-      out.imp.set(k, [...(out.imp.get(k) ?? []), { date: g.game_date, home: g.home, ppt: g.fpt / g.sets, att: g.fa ?? {} }])
+      out.imp.set(k, [...(out.imp.get(k) ?? []), { date: g.game_date, att: g.fa ?? {} }])
     }
     return out
   })()
@@ -45,45 +44,40 @@ export function loadVbForm(): Promise<VbFormData> {
   return p
 }
 
-/** 용병: 오늘 뛰는 장소(홈/원정)에서 세트당 득점이 더 나은지 + 주공격 용병(최근 5경기 공격 시도 최다)이 직전 경기에 거의 안 뛰었는지 */
-function impOf(l: VbImpGame[], atHome: boolean): VbImp {
-  const mean = (x: VbImpGame[]) => (x.length ? x.reduce((s, g) => s + g.ppt, 0) / x.length : null)
-  const H = l.filter(g => g.home), A = l.filter(g => !g.home), h = mean(H), a = mean(A), n = Math.min(H.length, A.length)
-  const d = h == null || a == null ? 0 : (h - a) / 2 * n / (n + 4) * (atHome ? 1 : -1)
+/** 주공격 용병(최근 5경기 공격 시도 최다)이 직전 경기에 거의 안 뛰었으면 그 이름 */
+function outOf(l: VbImpGame[]): string | null {
   const last5 = l.slice(-5), tot: Record<string, number> = {}
   for (const g of last5) for (const [p, v] of Object.entries(g.att)) tot[p] = (tot[p] ?? 0) + v
   const top = Object.entries(tot).sort((x, y) => y[1] - x[1])[0]
-  const out = top && top[1] >= 60 && (last5[last5.length - 1].att[top[0]] ?? 0) < 0.15 * top[1] / last5.length ? top[0] : null
-  return { h, a, v: Math.max(-IMP_CAP, Math.min(IMP_CAP, d)), out }
+  return top && top[1] >= 60 && (last5[last5.length - 1].att[top[0]] ?? 0) < 0.15 * top[1] / last5.length ? top[0] : null
 }
 
 const kstDay = (iso: string) => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(0, 10)
 /** 두 팀 경기력. 한 팀이라도 3경기가 안 되면 null */
 export function vbForm(d: VbFormData, league: string, home: string, away: string, start: string): VbForm | null {
   const day = kstDay(start)
-  const of = (t: string, atHome: boolean): VbTeamForm | null => {
+  const of = (t: string): VbTeamForm | null => {
     const l = (d.get(`${league}|${t}`) ?? []).filter(x => x.date < day)
     if (l.length < MIN_GAMES) return null
     const games = l.slice(-W.length).reverse(), last = games[0]
     const avg = (f: (x: VbFormGame) => number) => games.reduce((s, x, i) => s + W[i] * f(x), 0) / games.reduce((s, _, i) => s + W[i], 0)
-    return { games, imp: impOf((d.imp?.get(`${league}|${t}`) ?? []).filter(x => x.date < day), atHome), v: SCALE * avg(x => x.r), close: avg(x => x.c),
+    return { games, out: outOf((d.imp?.get(`${league}|${t}`) ?? []).filter(x => x.date < day)), v: SCALE * avg(x => x.r), close: avg(x => x.c),
       tired: last.sets.length === 5 && Date.parse(day) - Date.parse(last.date) <= 3 * 86400e3 }   // 풀세트 뒤 2일 이하 휴식
   }
-  const h = of(home, true), a = of(away, false)
+  const h = of(home), a = of(away)
   return h && a ? { home: h, away: a, d: h.v - a.v } : null
 }
-/** 모델 홈 승률 = 시장 승률에 경기력·풀세트 피로·접전 세트 운·용병(홈/원정 차이, 직전 경기 결장)을 더한 것 — 전 경기에 배당과의 차이가 나온다 */
+/** 모델 홈 승률 = 시장 승률에 경기력·풀세트 피로·접전 세트 운·용병 직전 경기 결장을 더한 것 — 전 경기에 배당과의 차이가 나온다 */
 export function vbModelHome(f: VbForm, market: number): number {
   return 1 / (1 + Math.exp(-vbParts(f).reduce((s, x) => s + x.z, Math.log(market / (1 - market)))))
 }
-export type VbPartKey = 'form' | 'tired' | 'close' | 'venue' | 'out'
+export type VbPartKey = 'form' | 'tired' | 'close' | 'out'
 /** 요소별로 더해지는 값 (홈 승률 logit) — 분석 칸 그래프도 같은 값을 쓴다 */
 export function vbParts(f: VbForm): { key: VbPartKey; z: number }[] {
   return [
     { key: 'form', z: C_FORM * f.d },
     { key: 'tired', z: C_TIRED * (Number(f.home.tired) - Number(f.away.tired)) },
     { key: 'close', z: C_CLOSE * (f.home.close - f.away.close) },
-    { key: 'venue', z: C_IMP * (f.home.imp.v - f.away.imp.v) },
-    { key: 'out', z: C_OUT * (Number(!!f.home.imp.out) - Number(!!f.away.imp.out)) },
+    { key: 'out', z: C_OUT * (Number(!!f.home.out) - Number(!!f.away.out)) },
   ]
 }

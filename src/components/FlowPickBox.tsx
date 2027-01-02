@@ -143,10 +143,8 @@ function VbFormTeam({ name, f }: { name: string; f: VbTeamForm }) {
     <div style={{ flex: '1 1 300px', minWidth: 0, border: '1px solid var(--border)', borderRadius: 6, padding: '6px 8px' }}>
       <div style={{ fontSize: 13, fontWeight: 800 }}>{name} <span style={{ fontFamily: 'var(--font-num)', color: col(f.v) }}>{sgn(f.v)}</span>
         <span style={{ marginLeft: 8, fontSize: 10, fontWeight: 400, color: 'var(--text-secondary)' }}>접전 세트 운 {sgn(f.close)}</span>
-        {f.tired && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: 'var(--red)' }}>풀세트 피로</span>}</div>
-      <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>용병 세트당 득점 홈 {f.imp.h?.toFixed(1) ?? '–'} · 원정 {f.imp.a?.toFixed(1) ?? '–'}
-        <b style={{ marginLeft: 6, color: f.imp.v >= 0.2 ? 'var(--green)' : f.imp.v <= -0.2 ? 'var(--red)' : undefined }}>{f.imp.v >= 0.2 ? '오늘 장소 유리' : f.imp.v <= -0.2 ? '오늘 장소 불리' : '차이 작음'}</b>
-        {f.imp.out && <b style={{ marginLeft: 6, color: 'var(--red)' }}>{f.imp.out} 직전 경기 결장</b>}</div>
+        {f.tired && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: 'var(--red)' }}>풀세트 피로</span>}
+        {f.out && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: 'var(--red)' }}>{f.out} 직전 경기 결장</span>}</div>
       {f.games.map((x, i) => (
         <div key={x.date + x.opp} style={{ marginTop: 5, fontSize: 11, color: 'var(--text-secondary)' }}>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -164,7 +162,7 @@ function VbFormTeam({ name, f }: { name: string; f: VbTeamForm }) {
   )
 }
 
-// 송모델(배구, V6) = 최근 경기력 + 풀세트 피로 + 접전 세트 운 + 용병(홈/원정 차이·직전 경기 결장), 배당 승률보다 높은 쪽 (2027-01-02 사용자 요청 — 포인트 언오버 추천은 뺌). 계산 src/lib/vbForm.ts · vbRule.ts
+// 송모델(배구, V7) = 최근 경기력 + 풀세트 피로 + 접전 세트 운 + 용병 직전 경기 결장, 배당 승률보다 높은 쪽 (2027-01-02 사용자 요청 — 포인트 언오버 추천은 뺌). 계산 src/lib/vbForm.ts · vbRule.ts
 export function VbRuleBox({ gameId, league, odds, home, away, start }: { gameId: string; league: string; odds?: OddsSnap[]; home: string; away: string; start: string }) {
   const [fd, setFd] = useState<VbFormData | 'fail' | null>(null)
   useEffect(() => { let off = false; loadVbForm().then(x => { if (!off) setFd(x) }).catch(() => { if (!off) setFd('fail') }); return () => { off = true } }, [gameId])
@@ -184,7 +182,7 @@ export function VbRuleBox({ gameId, league, odds, home, away, start }: { gameId:
         {form && <>
           <VbModelChart form={form} r={r} home={koName(home)} away={koName(away)} />
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}><VbFormTeam name={koName(home)} f={form.home} /><VbFormTeam name={koName(away)} f={form.away} /></div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>경기마다 오른쪽 숫자 = 세트당 점수차가 배당 예상보다 몇 점 좋았나 · 팀 이름 옆 숫자 = 최근 4경기를 비중대로 합쳐 0.6을 곱한 값 · 용병 = 이번 시즌 외국인·아시아쿼터 득점 합 · 오늘 결장 소식은 반영 안 됨</div>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>경기마다 오른쪽 숫자 = 세트당 점수차가 배당 예상보다 몇 점 좋았나 · 팀 이름 옆 숫자 = 최근 4경기를 비중대로 합쳐 0.6을 곱한 값 · 오늘 용병 결장 소식은 반영 안 됨</div>
         </>}
       </>}
     </div>

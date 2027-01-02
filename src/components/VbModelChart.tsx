@@ -6,7 +6,7 @@ import { sgn, type VbPick } from '../lib/vbRule'
 //  요소를 차례로 더해 가며 늘어난 만큼을 %p로 보여 준다 → 다 더하면 두 승률의 차이와 정확히 같다
 const num: React.CSSProperties = { fontFamily: 'var(--font-num)', fontWeight: 700 }
 const MODEL = 'var(--gold)', MARKET = '#7C8AB5', UP = 'var(--green)', DOWN = 'var(--red)'
-const LABEL: Record<VbPartKey, string> = { form: '최근 경기력', tired: '풀세트 피로', close: '접전 세트 운', venue: '용병 홈·원정', out: '용병 결장' }
+const LABEL: Record<VbPartKey, string> = { form: '최근 경기력', tired: '풀세트 피로', close: '접전 세트 운', out: '용병 결장' }
 
 export default function VbModelChart({ form, r, home, away }: { form: VbForm; r: VbPick; home: string; away: string }) {
   const s = r.side === 'home' ? 1 : -1, me = r.side === 'home' ? home : away, op = r.side === 'home' ? away : home
@@ -16,13 +16,11 @@ export default function VbModelChart({ form, r, home, away }: { form: VbForm; r:
   const max = Math.max(3, ...rows.map(x => Math.abs(x.d)))
   const H = form.home, A = form.away, gap = 100 * (r.pSide - r.qSide)
   const closeTxt = (v: number) => (v >= 0.05 ? '더 땀' : v <= -0.05 ? '더 잃음' : '반반')
-  const spot = (n: string, t: typeof H, where: string) => `${n} ${where}: 세트당 홈 ${t.imp.h?.toFixed(1) ?? '–'}점 · 원정 ${t.imp.a?.toFixed(1) ?? '–'}점 (${Math.abs(t.imp.v) < 0.2 ? '차이 작음' : t.imp.v > 0 ? '오늘 유리' : '오늘 불리'})`
-  const tired = [H.tired && home, A.tired && away].filter(Boolean), outs = [H.imp.out && `${home} ${H.imp.out}`, A.imp.out && `${away} ${A.imp.out}`].filter(Boolean)
+  const tired = [H.tired && home, A.tired && away].filter(Boolean), outs = [H.out && `${home} ${H.out}`, A.out && `${away} ${A.out}`].filter(Boolean)
   const why: Record<VbPartKey, string> = {
     form: `배당 예상보다 세트당 ${home} ${sgn(H.v)}점 · ${away} ${sgn(A.v)}점 → ${Math.abs(form.d) < 0.05 ? '거의 같음' : `${form.d > 0 ? home : away} 쪽이 ${Math.abs(form.d).toFixed(1)}점 나음`}`,
     tired: tired.length ? `${tired.join(' · ')}: 직전 5세트 경기 뒤 2일 이하로 쉼${tired.length === 2 ? ' → 서로 상쇄' : ''}` : '두 팀 다 해당 없음',
     close: `3점 차 이내 세트를 ${home} ${closeTxt(H.close)}(${sgn(H.close)}) · ${away} ${closeTxt(A.close)}(${sgn(A.close)}) → 많이 딴 팀은 운이 좋았다고 보고 깎음`,
-    venue: `${spot(home, H, '오늘 홈')} / ${spot(away, A, '오늘 원정')}`,
     out: outs.length ? `${outs.join(' · ')} 직전 경기에 거의 안 뜀${outs.length === 2 ? ' → 서로 상쇄' : ''}` : '두 팀 다 주공격 용병이 직전 경기에 뜀',
   }
   const top = [...rows].sort((a, b) => b.d - a.d)[0], low = [...rows].sort((a, b) => a.d - b.d)[0]
