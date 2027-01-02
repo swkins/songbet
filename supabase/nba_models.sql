@@ -2,7 +2,7 @@
 --  ESPN       : sports.core.api.espn.com …/predictor (경기마다 하나, 원정팀 값 gameProjection·teamPredPtDiff)
 --  Basketlog  : basketlog-app.com/api/v1/predictions?date=YYYYMMDD (CC BY 4.0 — 화면에 링크, id = ESPN id)
 --  The Margin : data.margin.mcconnelldigital.com/nba-site__games.json (출처 표시하면 자유 — themarginsports.com/data)
--- 매시 7분 요청 → 9분 저장. 시작 36시간 안 경기만, 시작 뒤 값은 저장 안 함, 바뀐 때만 한 줄(첫 줄 = 처음, 마지막 줄 = 지금).
+-- 3시간마다(한국 0·3·6·…·21시) 7분 요청 → 9분 저장 — 차단 걱정에 매시간에서 줄임(사용자 요청). 시작 36시간 안 경기만, 시작 뒤 값은 저장 안 함, 바뀐 때만 한 줄(첫 줄 = 처음, 마지막 줄 = 지금).
 create table if not exists public.nba_model_preds (
   id bigint generated always as identity primary key, game_id text not null, src text not null check (src in ('espn','basketlog','margin')),
   tip timestamptz not null, margin numeric not null /* 홈 기준 예상 점수차 */, p_home numeric, slot text, fetched_at timestamptz not null default now());
@@ -71,8 +71,8 @@ select src, count(hit) n, count(*) filter (where hit) w, count(hit) filter (wher
 grant select on public.nba_model_preds, public.v_nba_model_ats, public.v_nba_model_record to anon, authenticated;
 revoke execute on function public.nba_model_request(), public.nba_model_store() from public, anon, authenticated;
 
-select cron.schedule('nba-model-request', '7 * * * *', 'select public.nba_model_request()');
-select cron.schedule('nba-model-store', '9 * * * *', 'select public.nba_model_store()');
+select cron.schedule('nba-model-request', '7 */3 * * *', 'select public.nba_model_request()');
+select cron.schedule('nba-model-store', '9 */3 * * *', 'select public.nba_model_store()');
 
 -- 합친 추천(화면 src/lib/nbaModels.ts nbaModelPick과 같은 계산) 모의베팅 nba_m3 — 다른 NBA 방법과 같은 시점(flow_pick, 시작 12시간 전)의 예측·기준점, 소급 없음 (2027-01-02 사용자 요청)
 insert into public.mock_strategies (key, label, market, source, note, sort, active) values

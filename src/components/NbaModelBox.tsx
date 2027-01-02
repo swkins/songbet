@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { fmtLine } from '../lib/odds'
 import { MODEL_SRC, nbaModelPick, type ModelRow, type Src } from '../lib/nbaModels'
 
-// NBA 외부 모델 예측 3곳 (2027-01-02 사용자 요청 — 2027-01-02부터 추천도 이걸로). 수집·성적 supabase/nba_models.sql (매시간, 바뀐 때만 한 줄)
+// NBA 외부 모델 예측 3곳 (2027-01-02 사용자 요청 — 2027-01-02부터 추천도 이걸로). 수집·성적 supabase/nba_models.sql (3시간마다, 바뀐 때만 한 줄)
 interface Rec { src: Src; n: number; w: number }
 /** line = 홈 기준 핸디 기준점 (-8.5 = 홈 마핸) */
 export default function NbaModelBox({ rows, line, hName, aName }: { rows: ModelRow[] | null; line: number | null; hName: string; aName: string }) {
@@ -71,7 +71,7 @@ export default function NbaModelBox({ rows, line, hName, aName }: { rows: ModelR
             {x.v.map((y, i) => <td key={i} style={{ padding: '4px 6px 4px 0', borderTop: '1px solid var(--border)', whiteSpace: 'nowrap', fontWeight: y?.ch ? 700 : 400, color: y?.ch ? 'var(--text-primary)' : 'var(--text-muted)' }}>{y ? win(y.m) : '–'}</td>)}
           </tr>)}</tbody>
         </table></div>}
-        <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 6 }}>핸디 성적 = 시작 12시간 전 예측·기준점 (본전 52.4%) · The Margin은 점수차를 작게 봐서 1.15배로 보정 · 매시간 확인</div>
+        <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 6 }}>핸디 성적 = 시작 12시간 전 예측·기준점 (본전 52.4%) · The Margin은 점수차를 작게 봐서 1.15배로 보정 · 3시간마다 확인</div>
       </>}
   </div>
 }
