@@ -142,10 +142,10 @@ function VbFormTeam({ name, f }: { name: string; f: VbTeamForm }) {
   const col = (v: number) => (v >= 0.5 ? 'var(--green)' : v <= -0.5 ? 'var(--red)' : 'var(--text-secondary)')
   return (
     <div style={{ flex: '1 1 300px', minWidth: 0, border: '1px solid var(--border)', borderRadius: 6, padding: '6px 8px' }}>
-      <div style={{ fontSize: 13, fontWeight: 800 }}>{name} <span style={{ fontFamily: 'var(--font-num)', color: col((sc.total - 100) / 10) }}>{sc.total.toFixed(1)}점</span>
+      <div style={{ fontSize: 13, fontWeight: 800 }}>{name} <span style={{ fontFamily: 'var(--font-num)', color: col(sc.total - 10) }}>{sc.total.toFixed(2)}점</span>
         {f.tired && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: 'var(--red)' }}>풀세트 피로</span>}
         {f.out && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: 'var(--red)' }}>{f.out} 직전 경기 결장</span>}</div>
-      <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>기본 100 · 경기력 {sgn(sc.form)} · 풀세트 피로 {sgn(sc.tired)} · 접전 세트 운 {sgn(sc.close)} · 용병 결장 {sgn(sc.out)}</div>
+      <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>기본 10 · 경기력 {sgn(sc.form, 2)} · 풀세트 피로 {sgn(sc.tired, 2)} · 접전 세트 운 {sgn(sc.close, 2)} · 용병 결장 {sgn(sc.out, 2)}</div>
       {f.games.map((x, i) => (
         <div key={x.date + x.opp} style={{ marginTop: 5, fontSize: 11, color: 'var(--text-secondary)' }}>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -153,7 +153,7 @@ function VbFormTeam({ name, f }: { name: string; f: VbTeamForm }) {
             <b style={{ color: x.s > x.o ? 'var(--green)' : 'var(--red)' }}>{x.s}:{x.o}</b>
             <span>예상 승률 {Math.round(x.p * 100)}%</span>
             <span style={{ color: 'var(--text-muted)' }}>비중 {Math.round(100 * (4 - i) / f.games.reduce((t, _, j) => t + 4 - j, 0))}%</span>
-            <b style={{ marginLeft: 'auto', fontFamily: 'var(--font-num)', color: col(x.r) }}>{sgn(x.r * VB_GAME_PT(i, f.games.length))}</b>
+            <b style={{ marginLeft: 'auto', fontFamily: 'var(--font-num)', color: col(x.r) }}>{sgn(x.r * VB_GAME_PT(i, f.games.length), 2)}</b>
           </div>
           <div style={{ fontFamily: 'var(--font-num)', fontSize: 10 }}>{x.sets.map((s, i) => <span key={i} style={{ marginRight: 6, color: s[1] - s[0] >= 10 ? 'var(--red)' : s[0] - s[1] >= 10 ? 'var(--green)' : undefined }}>{s[0]}:{s[1]}</span>)}
             <span style={{ fontFamily: 'var(--font-body)' }}>세트당 {sgn(x.m)}점 (배당 예상 {sgn(x.m - x.r)}점)</span></div>
@@ -182,7 +182,7 @@ export function VbRuleBox({ gameId, league, odds, home, away, start }: { gameId:
         {form && <>
           <VbModelChart form={form} r={r} home={koName(home)} away={koName(away)} />
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}><VbFormTeam name={koName(home)} f={form.home} /><VbFormTeam name={koName(away)} f={form.away} /></div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>100점 = 배당 기대만큼 (체급이 아님) · 경기마다 오른쪽 숫자 = 배당 예상보다 잘한 만큼 × 비중, 다 더하면 경기력 점수 · 오늘 용병 결장 소식은 반영 안 됨</div>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>10점 = 배당 기대만큼 (체급이 아님) · 경기마다 오른쪽 숫자 = 배당 예상보다 잘한 만큼 × 비중, 다 더하면 경기력 점수 · 오늘 용병 결장 소식은 반영 안 됨</div>
         </>}
       </>}
     </div>

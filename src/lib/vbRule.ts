@@ -48,7 +48,7 @@ export function vbPick(league: string, odds: OddsSnap[] | undefined, startAt: st
   return { side, lv, tag, none: !form, pSide, qSide, h, a, src, pHome: p, n, dp, rise: !!form && side === 'home' && dp <= -VB_RISE + 1e-9,
     why: `${form ? `모델 승률 ${(pSide * 100).toFixed(1)}% vs 배당 ${(qSide * 100).toFixed(1)}% (+${(edge * 100).toFixed(1)}%p)` : '이번 시즌 3경기 미만'} · ${src} 승 배당 ${h.toFixed(2)}/${a.toFixed(2)} · 처음 대비 홈 승률 ${dp > 0 ? '+' : ''}${dp.toFixed(1)}%p` }
 }
-export const sgn = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`
+export const sgn = (v: number, d = 1) => `${v > 0 ? '+' : ''}${v.toFixed(d)}`
 
 /** 이번 시즌 득점 차이 (남·여) — 30분 캐시 */
 let shiftCache: { at: number; p: Promise<Record<string, number>> } | null = null
