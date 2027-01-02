@@ -22,7 +22,7 @@ export function OddsDirBox({ d, hName, aName }: { d: OddsDir | null; hName: stri
   const s = d?.side === 'away' ? -1 : 1
   const home = (x: number | null) => (x == null ? null : x * s || 0)
   const o = home(d?.lineOpen ?? null), n = home(d?.lineNow ?? null)
-  return <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)', marginTop: 10 }}>
+  return <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)' }}>
     <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
       <span style={{ fontSize: 13, fontWeight: 800 }}>오픈 대비 배당 방향</span>
       <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>참고용 — 추천 아님</span>

@@ -5,7 +5,8 @@ import PinFairBox from './PinFairBox'
 import { VB_FLOW_REC, OU_REC, NBA_REC, OU_FLOW_LEAGUES, nbaFatigue, type NbaFatPair } from '../lib/flowPick'
 import { FW_REC, O25_REC, REV_REC, OUF_REC } from '../lib/flowSignal'
 import { OddsDirBox } from './OddsDirTag'
-import NbaModelBox from './NbaModelBox'
+import NbaModelBox, { useNbaModels } from './NbaModelBox'
+import NbaFlowChart from './NbaFlowChart'
 import { oddsDir } from '../lib/oddsDir'
 import { NbaFlowBox, CbaRuleBox, KrRuleBox, SoccerFavBox, SoccerOverBox, SoccerPlusBox, SoccerRevOuBox, VolleyFlowBox, VbRuleBox } from './FlowPickBox'
 import OddsHistory, { LineHistory } from './OddsHistory'
@@ -35,6 +36,8 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
   const pinOnly = <T extends { source: string | null }>(xs?: T[]) => (isFlowBasket ? xs?.filter(x => isMain(x.source))   // NBA·KBL·CBA = Bet365 (없으면 피나클), WKBL = 피나클
     : g.sport !== 'soccer' && xs?.some(x => x.source === 'pinnacle') ? xs.filter(x => x.source === 'pinnacle') : xs)
   const odds = pinOnly(odds0), lines = pinOnly(lines0)
+  const models = useNbaModels(g.id, isNba)
+  const preSpread = isNba ? (lines ?? []).filter(x => x.market === 'spread' && x.line != null && dayjs(x.fetched_at).isBefore(g.start)) : []   // 시작 전 핸디 기준점
   const showScore = st !== 'pre' && g.home.score != null && g.away.score != null
   const side = (t: Team, label: string) => (
     <div style={{ flex: 1, textAlign: 'center', minWidth: 0 }}>
@@ -69,9 +72,6 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
       {(g.league === 'KBL' || g.league === 'WKBL') && <KrRuleBox league={g.league} ou={OU_REC && OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {/* Bet365 핸디가 없는 경기도 움직임은 Bet365로 봐서 출처를 거르지 않은 원본을 넘긴다 */}
       {g.league === 'CBA' && <CbaRuleBox lines={lines0} odds={odds0} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
-      {!NBA_REC && isNba && <OddsDirBox d={oddsDir(lines, odds, g.start)} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
-      {/* 외부 모델 3곳 (2027-01-02 사용자 요청 — 참고용). 기준점은 시작 전 마지막 값 */}
-      {isNba && <NbaModelBox gameId={g.id} line={(() => { const l = lastLine(lines?.filter(x => dayjs(x.fetched_at).isBefore(g.start)), 'spread'); return l?.line == null ? null : Number(l.line) })()} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {isFlowBasket && (NBA_REC || !isNba) && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA' && <NbaFlowBox sizeRule={g.league === 'NBA'} fat={fat} ou={OU_REC && OU_FLOW_LEAGUES.includes(g.league)} lines={lines} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
       {/* V리그 배당 흐름 추천은 2026-12-22 사용자 요청으로 끔 (VB_FLOW_REC) */}
       {g.sport === 'volleyball' && <VbRuleBox gameId={g.id} league={g.league} odds={odds} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
@@ -85,10 +85,19 @@ export default function GameAnalysis({ g, analysis, odds: odds0, lines: lines0, 
         {g.sport === 'soccer' && <PinFairBox gameId={g.id} home={g.home} away={g.away} />}
         {/* 축구 배당 흐름은 피나클만 (PinFairBox 좌우 칸) — DraftKings 등 다른 출처 변동표는 뺌 (2026-12-03 사용자 요청) */}
       </> : isNba ? (
-        // NBA 선수 오버롤·결장은 뺌 (2027-01-02 사용자 요청 — EPM·결장 명단 수집을 꺼서 값이 멈춤). 배당·기준점 변동만
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10, alignItems: 'start', marginTop: 10 }}>
-          {odds?.length ? <div><OddsHistory compact list={odds} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /></div> : null}
-          {lines?.length ? <div><LineHistory list={lines} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /></div> : null}
+        // NBA = 배당 흐름(좌) + 외부 모델 3곳(우), 위에 둘을 겹친 그래프 (2027-01-02 사용자 요청). 선수 오버롤·결장은 수집을 꺼서 뺌
+        <div style={{ marginTop: 10 }}>
+          <NbaFlowChart lines={preSpread} models={models} start={g.start} hName={koName(g.home.name)} aName={koName(g.away.name)} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 10, alignItems: 'start', marginTop: 10 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
+              {!NBA_REC && <OddsDirBox d={oddsDir(lines, odds, g.start)} hName={koName(g.home.name)} aName={koName(g.away.name)} />}
+              {odds?.length ? <OddsHistory compact list={odds} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /> : null}
+              {lines?.length ? <LineHistory list={lines} homeName={koName(g.home.name)} awayName={koName(g.away.name)} /> : null}
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <NbaModelBox rows={models} line={preSpread.length ? Number(preSpread[preSpread.length - 1].line) : null} hName={koName(g.home.name)} aName={koName(g.away.name)} />
+            </div>
+          </div>
         </div>
       ) : <>
         {/* 좌: 배당 변동 + 예상 스코어 / 우: 선수 오버롤·출전 확률 / 아래: 뉴스 */}
