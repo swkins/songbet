@@ -20,7 +20,7 @@ const OLD = ['pre22', 'bet', 'close']   // NBA·KBL 예전 방법 (sport 칸 비
 // 2026-12-25 사용자 요청: 농구·배구 통계 초기화(이 날 경기부터 — supabase/mock_reset.sql 뷰와 같은 날짜), 농구·배구는 지금 추천만
 const RESET_FROM = '2026-12-25'
 const NBA_V4_FROM = '2026-12-23'   // v4는 만든 뒤 실제로 쌓인 기록부터 (그 전은 소급 계산이라 뺌)
-const SHOW: Partial<Record<Sport, string[]>> = { basketball: ['cba_v3', 'cba_v2', 'cba_rule', 'kr_song', 'kr_song_ml', 'kr_v5', 'kr_v4', 'kr_v3', 'kr_v2', 'kr_badge', 'kr_ou', 'nba_song', 'nba_song_ml', 'nba_m3w', 'nba_m3', 'nba_v11', 'nba_v10', 'nba_v9', 'nba_v8', 'nba_v7', 'nba_v5', 'nba_v4', 'nba_ou', 'flow_pick_ou'], volleyball: ['vb_badge', 'vb_home', 'vb_home_hc', 'vb_v3', 'vb_v2_m15', 'vb_v2_pts', 'vo_v2', 'vo_v2_m15'] }   // 배구 V2 승의 키는 vb_v3
+const SHOW: Partial<Record<Sport, string[]>> = { basketball: ['cba_v3', 'cba_v2', 'cba_rule', 'kr_song', 'kr_song_ml', 'kr_v5', 'kr_v4', 'kr_v3', 'kr_v2', 'kr_badge', 'kr_ou', 'nba_my_espn', 'nba_my_basketlog', 'nba_my_margin', 'nba_song', 'nba_song_ml', 'nba_m3w', 'nba_m3', 'nba_v11', 'nba_v10', 'nba_v9', 'nba_v8', 'nba_v7', 'nba_v5', 'nba_v4', 'nba_ou', 'flow_pick_ou'], volleyball: ['vb_badge', 'vb_home', 'vb_home_hc', 'vb_v3', 'vb_v2_m15', 'vb_v2_pts', 'vo_v2', 'vo_v2_m15'] }   // 배구 V2 승의 키는 vb_v3
 
 const sportOf = (s: Stat): Sport => (s.sport as Sport) ?? 'basketball'
 
@@ -40,6 +40,7 @@ const GROUPS: Record<Sport, Group[]> = {
     { id: 'rv', title: '반대 (나쁜 방법의 반대쪽)', desc: '반대 방법이 없던 나쁜 방법을 뒤집음 — 배당은 마진 3.5% 가정 추정' },
   ],
   basketball: [
+    { id: 'nbamy', title: 'NBA 모델별 비교 — 내가 베팅한 시각', desc: '내가 건 NBA 경기마다 그 시각의 예측·Bet365 기준점으로 모델이 각자 고른 쪽 핸디 · 오차 = 예상 점수차가 실제와 평균 몇 점 빗나갔나 (작을수록 정교함)' },
     { id: 'nbaver', title: 'NBA 모델 3곳 (지금 추천) · 송모델 · 배지 v8~v11 · 예전 v7 · v5 · v4', desc: '시작 12시간 전 — 모델 3곳 = ESPN·Basketlog·The Margin 평균 (2027-01-03 경기부터) · v8~v11 = 배지 점수 (비교용) · v7 = 예전 추천 룰 (7↑ 예외는 피로만, 2026-12-29 경기부터) · v5 = 약팀 백투백·쏠림 예외도 있던 추천 (2026-12-27 경기부터, 비교용) · v4 = 박빙 오버롤 높은 팀 승 (2026-12-23 경기부터, 비교용)' },
     { id: 'krver', title: 'KBL · WKBL 추천 (KBL V5 · WKBL V4 지금 · V3 · V2) · 배지 점수', desc: 'V5 = KBL 흐름 + 역배 · V4 = 기준점 전환점 (줄을 누르면 리그별) · V3 = 늘 홈 · V2 = 예전 기준점 룰 · 시작 4시간 전 · 배지 점수 = 강팀 잡음·아깝게 짐 +1, 백투백·원정 3연전↑·겨우 이김 −1로 두 팀을 비교해 높은 쪽 (비교용)' },
     { id: 'cba', title: 'CBA 추천', desc: '지금 추천 그대로 · 시작 4시간 전 — 홈 승률 +8%p↑ = 원정 핸디, 그 밖 홈 핸디 (Bet365 움직임·기준점, 12/30까지는 피나클 기준점, 2026-12-25 경기부터)' },
@@ -91,6 +92,7 @@ function groupOf(sport: Sport, key: string, timing: string): string {
   }
   if (sport === 'volleyball' && key.startsWith('vb_')) return 'vb'
   if (sport === 'basketball') {
+    if (key.startsWith('nba_my_')) return 'nbamy'
     if (key === 'cba_rule' || key === 'cba_v2' || key === 'cba_v3') return 'cba'
     if (/^kr_v\d$/.test(key) || key === 'kr_ou' || key === 'kr_badge' || key.startsWith('kr_song')) return 'krver'
     if (/^nba_(v\d+|m3w?|song|song_ml)$/.test(key) || key.startsWith('nba_cl_') || key === 'nba_ou') return 'nbaver'
@@ -135,10 +137,12 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
   const [shut, setShut] = useState<Record<string, boolean>>({})   // 접은 그룹
   const [open, setOpen] = useState<string | null>(null)
   const [bets, setBets] = useState<Bet[] | null>(null)
+  const [acc, setAcc] = useState<Record<string, { mae: number; mae_mkt: number }>>({})   // NBA 모델별 평균 오차 (supabase/nba_my_models.sql)
 
   // timing 'lead'(베팅 시각 비교)는 2026-12-23 사용자 요청으로 끄고 화면에서도 숨김 — 기록은 남아 있음
   const load = () => {
     setLoading(true)
+    supabase.from('v_nba_my_models').select('strategy,mae,mae_mkt').then(({ data }) => setAcc(Object.fromEntries((data ?? []).map(d => [d.strategy, d]))))
     // 켜진 방법만 (mock_strategies.active — 2026-12-23 사용자 요청으로 583 → 65개, supabase/mock_cleanup.sql). 한 번에 1,000줄까지만 와서 나눠 받음
     ;(async () => {
       const out: Stat[] = []
@@ -199,7 +203,7 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
   const td: React.CSSProperties = { padding: '6px 8px', borderBottom: '1px solid var(--border)', fontSize: 12, textAlign: 'right', fontFamily: 'var(--font-num)', whiteSpace: 'nowrap' }
 
   const groups = GROUPS[sport].map(g => ({ ...g, rows: rows.filter(r => r.group === g.id)
-    .sort((a, b) => g.id === 'lead' || g.id === 'zone' || g.id === 'nbaver' || g.id === 'krver' ? a.sort - b.sort : (roi(b.p, b.n + b.pu) ?? -999) - (roi(a.p, a.n + a.pu) ?? -999) || a.sort - b.sort) })).filter(g => g.rows.length)
+    .sort((a, b) => g.id === 'lead' || g.id === 'zone' || g.id === 'nbamy' || g.id === 'nbaver' || g.id === 'krver' ? a.sort - b.sort : (roi(b.p, b.n + b.pu) ?? -999) - (roi(a.p, a.n + a.pu) ?? -999) || a.sort - b.sort) })).filter(g => g.rows.length)
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 200, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', padding: '40px 12px', overflowY: 'auto' }}>
@@ -265,6 +269,7 @@ export default function MockBetReport({ onClose }: { onClose: () => void }) {
                         <tr key={id} onClick={() => setOpen(isOpen ? null : id)} style={{ cursor: 'pointer', background: isOpen ? 'var(--gold-bg)' : undefined, opacity: dim ? 0.55 : 1 }}>
                           <td style={{ ...td, textAlign: 'left', fontFamily: 'inherit', whiteSpace: 'normal', fontWeight: 600 }} title={r.note ?? undefined}>
                             {r.label}<span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 400, marginLeft: 6 }}>{r.market === 'total' ? '언오버' : sport === 'soccer' ? '' : '핸디'}</span>
+                            {acc[r.key] && <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 400, marginLeft: 8 }}>오차 {Number(acc[r.key].mae).toFixed(1)}점 <span style={{ color: 'var(--text-muted)' }}>(같은 경기 기준점 {Number(acc[r.key].mae_mkt).toFixed(1)}점)</span></span>}
                           </td>
                           <td style={td}>{r.n}{r.pu > 0 && <span style={{ fontSize: 10, color: 'var(--text-muted)' }}> +적특{r.pu}</span>}</td>
                           <td style={td}>{r.n ? `${rate(r.h, r.n)}%` : '–'}</td>
