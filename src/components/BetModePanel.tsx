@@ -11,7 +11,7 @@ import { loadVbForm, vbForm, type VbFormData } from '../lib/vbForm'
 import { type VbHcap, vbPick, vbHomeProb, loadVbShift } from '../lib/vbRule'
 import { nbaFlow, nbaPick, nbaFatigue, ouRec, OU_STAKE, volleyFlow, VB_FLOW_REC, NBA_REC, OU_REC, OU_FLOW_LEAGUES } from '../lib/flowPick'
 import { cbaRule, CBA_STAKE, type CbaRule } from '../lib/cbaRule'
-import { krHome, type KrHome } from '../lib/homeRule'
+import { krLine, type KrLine } from '../lib/krLine'
 import NbaNotes from './NbaNotes'
 import OddsDirTag from './OddsDirTag'
 import { oddsDir } from '../lib/oddsDir'
@@ -176,9 +176,9 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
       return r?.ok ? r : null
     })()
     const bFlow = !live && g.sport === 'basketball' && FLOW_BASKET.includes(g.league)
-    // KBL·WKBL = 늘 홈 (2027-01-02 사용자 요청 — 홈 배당 구간마다 일반승/핸디, 금액은 사용자가 배지를 보고), NBA = v7
+    // KBL·WKBL = 기준점 전환점까지 정배 마핸, 위는 역배 플핸 (2027-01-02 사용자 요청), NBA = v7
     const pinOdds = (oddsRaw[g.id] ?? []).filter(x => isMain(x.source))   // NBA·KBL = Bet365 (2026-12-26·12-29 사용자 요청), 그 밖 피나클
-    const kr = bFlow && (g.league === 'KBL' || g.league === 'WKBL') ? krHome(g.league, bLines[g.id], pinOdds, g.start) : null
+    const kr = bFlow && (g.league === 'KBL' || g.league === 'WKBL') ? krLine(g.league, bLines[g.id], pinOdds, g.start) : null
     // CBA = 홈으로 과하게 움직이면 원정, 아니면 홈 (2026-12-25 사용자 요청)
     const cba = bFlow && g.league === 'CBA' ? cbaRule(bLines[g.id], oddsRaw[g.id], g.start) : null
     // NBA = 외부 모델 3곳 합친 추천 (2027-01-02 사용자 요청 — 배지 대신) — 예전 v7 추천은 NBA_REC로 꺼 둠
@@ -752,7 +752,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
   pinTot?: OddsLine | null   // KBL·WKBL 피나클 지금 총점 (5분마다 다시)
   vbWin?: { hc: VbHcap | null } | null   // 배구 추천 세트 핸디 — 고르면 사이트 최소 배당 표시
   vbLine?: VbPtsLine   // V리그 Bet365 포인트 기준점 (2026-12-25 사용자 요청)
-  kr?: KrHome | null   // KBL·WKBL 추천 (늘 홈)
+  kr?: KrLine | null   // KBL·WKBL 추천 (기준점 룰)
   soc?: { now?: PlusPoint; ou?: { o: number; u: number }; over?: number; lines?: AhLines }   // 축구 피나클 지금 승무패·2.5 언오버 (사이트 최소 배당용)
   game: Game; sites: Site[]; lastSiteId?: string | null; registered: { league: string; name: string }[]; preset?: BetPreset
   onBet: (site: Site, sport: string, content: string, odds: number, stake: number, isLive: boolean, league: string) => Promise<boolean>
@@ -982,8 +982,8 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
         <div>{cba.why}{cba.lineNow != null ? ` · ${cba.lineSrc} 지금 홈 ${cba.lineNow > 0 ? '+' : ''}${cba.lineNow}` : ' · 기준점 아직 없음'}</div>
       </div>}
       {kr && <div style={{ fontSize: 11, marginTop: 6, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-        <b style={{ color: 'var(--green)' }}>추천 {shortOf('home')} {kr.win ? '승' : kr.betLine != null ? `${kr.betLine > 0 ? '+' : ''}${kr.betLine}` : '핸디'}</b>
-        {(pick?.kind === 'hcap' || pick?.kind === 'win') && pick.side === 'away' && <b style={{ color: 'var(--red)' }}> — 원정을 골랐습니다</b>}
+        <b style={{ color: 'var(--green)' }}>추천 {shortOf(kr.side)} {kr.betLine == null ? '승' : `${kr.betLine > 0 ? '+' : ''}${kr.betLine}`} {'★'.repeat(kr.stars)}</b>
+        {(pick?.kind === 'hcap' || pick?.kind === 'win') && pick.side !== kr.side && <b style={{ color: 'var(--red)' }}> — 추천과 반대쪽을 골랐습니다</b>}
         <div>{kr.src} {kr.why}</div>
       </div>}
 

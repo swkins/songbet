@@ -3,7 +3,7 @@ import { nbaFlow, nbaPick, type NbaFatPair, volleyFlow, halfLine, ouRec, OU_STAK
 import { loadPinFair, devig, mainAhOf, srcName, type PinFair } from '../lib/fairOdds'
 import { soccerSignal, dogPick, dogSkip, plusLineFor, type DogPick, o25Pick, favWinPick, reversalPick, ouFadePick, REV_REC, OUF_REC, LEAGUE_FLOW, type FlowPoint } from '../lib/flowSignal'
 import { cbaRule, CBA_STAKE } from '../lib/cbaRule'
-import { krHome } from '../lib/homeRule'
+import { krLine, KR_LINE_SWITCH } from '../lib/krLine'
 import { fmtLine, type OddsLine, type OddsSnap } from '../lib/odds'
 import { koName } from '../lib/gameSchedule'
 import { loadVbForm, vbForm, type VbFormData, type VbTeamForm } from '../lib/vbForm'
@@ -98,14 +98,14 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
   )
 }
 
-// KBL·WKBL 추천 V3 = 늘 홈, 홈 배당 구간마다 일반승 또는 핸디 (2027-01-02 사용자 요청). 계산 src/lib/homeRule.ts
-export function KrRuleBox({ league, lines, odds, hName, start, ou }: { league: 'KBL' | 'WKBL'; lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; start?: string; ou?: boolean }) {
-  const r = krHome(league, lines, odds, start)
+// KBL·WKBL 추천 V4 = 기준점 전환점까지 정배 마핸, 위는 역배 플핸 (2027-01-02 사용자 요청). 계산 src/lib/krLine.ts
+export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { league: 'KBL' | 'WKBL'; lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean }) {
+  const r = krLine(league, lines, odds, start), sw = KR_LINE_SWITCH[league]
   return (
     <div style={box}>
-      <Title name={`${league} 추천 V3 (홈)`} sub={`늘 홈 · ${league === 'KBL' ? '홈 배당 1.30~1.49는 일반승, 그 밖은 핸디' : '홈 배당 1.30~1.49 · 1.75~2.69는 일반승, 그 밖은 핸디'} · 금액은 배지를 보고 직접`} />
-      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>배당이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div> : <>
-        <div style={{ fontSize: 16, fontWeight: 800 }}>{hName} {r.win ? '승' : r.betLine != null ? fmtLine(r.betLine) : '핸디'} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span></div>
+      <Title name={`${league} 추천 V4 (기준점)`} sub={`홈 정배 ${sw.home}까지 · 원정 정배 ${sw.away}까지 마핸, 그 위는 역배 플핸 · ★★★ 과거에 좋았던 구간 · ★ 나빴지만 고른 구간`} />
+      {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>기준점이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div> : <>
+        <div style={{ fontSize: 16, fontWeight: 800 }}>{r.side === 'home' ? hName : aName} {r.betLine == null ? '승' : fmtLine(r.betLine)} <span style={{ color: 'var(--gold)' }}>{'★'.repeat(r.stars)}</span> <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span></div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.src} {r.why}</div>
       </>}
       {ou && <OuFlowLine league={league} lines={lines} start={start} />}
