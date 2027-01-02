@@ -208,7 +208,7 @@ if os.environ.get('SEARCH') == 'joint':   # 지금 배지에 '더했을 때' 보
     exec('if 1:' + src_)
     f = lambda k: np.nan_to_num(F[k], nan=0.0); fn = lambda k, d_: np.where(np.isnan(F[k]), d_, F[k]); rest = f('휴식'); fav = C < 0; home = HM == 1
     K = {  # 이름: (조건, 예상 방향 −1 불안 / +1 호재)
-     '4일 3경기(백투백 아님)': ((f('4일내 경기') >= 2) & (rest >= 1), -1), '7일 5경기째': (f('7일내 경기') >= 4, -1), '14일 9경기째↑': (f('14일내 경기') >= 8, -1),
+     '5일 3경기째(백투백 아님)': ((f('4일내 경기') >= 2) & (rest >= 1), -1), '7일 5경기째': (f('7일내 경기') >= 4, -1), '14일 9경기째↑': (f('14일내 경기') >= 8, -1),
      '원정 3연전째↑': (f('원정 연전') >= 3, -1), '원정 5연전째↑': (f('원정 연전') >= 5, -1), '긴 원정(3↑) 뒤 첫 홈': (f('긴 원정 뒤 첫 홈') >= 3, -1), '이동 2,000km↑(휴식 1일↓)': ((f('이동km') >= 2000) & (rest <= 1), -1),
      '백투백 + 800km↑': ((rest == 0) & (f('이동km') >= 800), -1), '7일 이동 5,000km↑': (f('7일 이동km') >= 5000, -1), '동쪽으로 2시간↑ 시차': ((f('동쪽 시차') >= 2) & (rest <= 1), -1), '고지대 원정': (f('고지대 원정') > 0, -1), '고지대 원정 + 백투백': ((f('고지대 원정') > 0) & (rest == 0), -1),
      '3일↑ 휴식': ((rest >= 3) & (rest < 8), 1), '상대보다 2일↑ 더 쉼': ((rest - rest[OP] >= 2) & (rest < 8), 1), '내일도 경기': (f('내일 경기') > 0, -1), '다음 상대가 강팀(60%↑)': (f('다음 상대 승률') >= .6, -1),
@@ -243,14 +243,14 @@ if os.environ.get('SEARCH') == 'joint':   # 지금 배지에 '더했을 때' 보
     dn0 = neg - neg[OP]
     for k in range(0, 4): chk(f'지금 디버프만: 상대가 {k}개{"↑" if k == 3 else ""} 더', (dn0 <= -3) if k == 3 else (dn0 == -k))
     print('── 합쳤을 때 (모두 1점씩, 점수 차별)'); g1 = lambda n: K[n][0].astype(int) * K[n][1]
-    A1, A2 = g1('원정정배 & 분위기 3↑ 나쁨'), g1('원정 & 최근5 8.6↑ 못함') * (1 - Z['부진반등']); M3 = g1('분위기 3↑ 나쁨(모든 경기)'); RV = g1('직전 맞대결 짐(복수)'); G3 = g1('4일 3경기(백투백 아님)'); AL = g1('고지대 원정')
+    A1, A2 = g1('원정정배 & 분위기 3↑ 나쁨'), g1('원정 & 최근5 8.6↑ 못함') * (1 - Z['부진반등']); M3 = g1('분위기 3↑ 나쁨(모든 경기)'); RV = g1('직전 맞대결 짐(복수)'); G3 = g1('5일 3경기째(백투백 아님)'); AL = g1('고지대 원정')
     X4 = g1('접전 승률 70%↑'); CV = g1('같은 역할 최근10 커버 3↓'); KM = g1('7일 이동 5,000km↑')
     SETS = {'지금 v10': base, '+①②': base + A1 + A2, '+복수': base + RV, '+4일3경기': base + G3, '+①②+복수': base + A1 + A2 + RV, '+①②+복수+4일3경기': base + A1 + A2 + RV + G3, '+②+분위기(모든 경기)+복수+4일3경기': base + A2 + M3 + RV + G3,
             '위 + 고지대·이동·접전·커버': base + A1 + A2 + RV + G3 + AL + X4 + CV + KM, '상식 요소 전부': base + sum(c_.astype(int) * sg for n_, (c_, sg) in K.items())}
     A_ = np.abs(C); zone = np.where(HM == 1, np.where(C < 0, C >= -6.99, False), np.where(C < 0, True, C >= 6.99))
     for nm, sc in SETS.items():
         d = sc - sc[OP]; print('▶', nm); chk('  전부(동점은 구간)', (d > 0) | ((d == 0) & zone)); [chk(f'  {k}점 차', d == k) for k in (0,) if 0]; chk('  동점', (d == 0) & zone); chk('  1점 차', d == 1); chk('  2점 차', d == 2); chk('  2점 차↑', d >= 2); chk('  3점 차↑', d >= 3)
-    print('── 큰 배지(v10+①②)로 쪽, 작은 배지는 보조'); SM = {n: g1(n) for n in ('직전 맞대결 짐(복수)', '4일 3경기(백투백 아님)', '같은 역할 최근10 커버 3↓', '접전 승률 70%↑', '운 나쁜 팀(−.08↓)', '고지대 원정', '7일 이동 5,000km↑')}
+    print('── 큰 배지(v10+①②)로 쪽, 작은 배지는 보조'); SM = {n: g1(n) for n in ('직전 맞대결 짐(복수)', '5일 3경기째(백투백 아님)', '같은 역할 최근10 커버 3↓', '접전 승률 70%↑', '운 나쁜 팀(−.08↓)', '고지대 원정', '7일 이동 5,000km↑')}
     sm = sum(SM.values()); sd_ = sm - sm[OP]; B_ = base + A1 + A2; d = B_ - B_[OP]; pick = (d > 0) | ((d == 0) & zone)
     for nm, mk in (('동점', (d == 0) & zone), ('1점 차', d == 1), ('2점 차↑', d >= 2), ('전부', pick)):
         for a, z_ in (('작은 배지도 2↑ 유리', sd_ >= 2), ('작은 배지 1 유리', sd_ == 1), ('작은 배지 같음', sd_ == 0), ('작은 배지 1 불리', sd_ == -1), ('작은 배지 2↑ 불리', sd_ <= -2)): chk(f'{nm} · {a}', mk & z_)
@@ -261,3 +261,14 @@ if os.environ.get('SEARCH') == 'joint':   # 지금 배지에 '더했을 때' 보
     for n in [None] + list(SM):
         s2 = sm - (SM[n] if n else 0); q_ = s2 - s2[OP]; g_ = [Y[pick & ok & zz & (q_ >= 1)] for zz in (S <= 2021, S == 2025, S == 2026)]; b_ = [Y[pick & ok & zz & (q_ <= -1)] for zz in (S <= 2021, S == 2025, S == 2026)]
         print(f'{n or "그대로":<26}', *[f'{st(u)[1] - st(v)[1]:+5.1f}' for u, v in zip(g_, b_)])
+    if os.environ.get('V11'):   # 지금 추천 v11 = 큰 배지로 쪽, 작은 배지 2개↑ 차이면 별 ±1 (큰 배지 2점 차↑는 늘 ★★★)
+        print('── v11 별 성적'); pk = (d > 0) | ((d == 0) & zone); star = np.where(np.abs(d) >= 2, 3, np.clip(1 + np.abs(d) + (sd_ >= 2) - (sd_ <= -2), 1, 3)); chk('전부', pk); [chk('★' * k, pk & (star == k)) for k in (3, 2, 1)]
+        for nm in SM: chk(nm, SM[nm] != 0)
+        chk('① 분위기', A1 > 0); chk('② 저평가', A2 > 0)
+    if os.environ.get('DUMP'):   # 화면(nbaNotes.ts) 계산과 맞춰 보기용: 이번 시즌 경기별 배지·추천
+        KN = {'직전 맞대결 짐(복수)': 'rev', '5일 3경기째(백투백 아님)': 'd5', '같은 역할 최근10 커버 3↓': 'cov', '접전 승률 70%↑': 'clu', '운 나쁜 팀(−.08↓)': 'unl', '고지대 원정': 'alt', '7일 이동 5,000km↑': 'km'}
+        pk = (d > 0) | ((d == 0) & zone); star = np.where(np.abs(d) >= 2, 3, np.clip(1 + np.abs(d) + (sd_ >= 2) - (sd_ <= -2), 1, 3)); O_ = {}
+        for i, r in enumerate(ROW):
+            if r['s'] != 2026: continue
+            k_ = sorted([KN[n] for n in SM if SM[n][i]] + (['mood'] if A1[i] else []) + (['low5'] if A2[i] else [])); O_.setdefault(str(r['d']) + (r['t'] if r['hm'] else r['o']['t']), {}).update({'h' if r['hm'] else 'a': '+'.join(k_), **({'side': 'home' if r['hm'] else 'away', 'stars': int(star[i]), 'diff': int(abs(d[i]))} if pk[i] else {})})
+        json.dump(O_, open(os.environ['DUMP'], 'w'))
