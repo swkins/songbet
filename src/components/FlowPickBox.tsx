@@ -174,8 +174,7 @@ export function VbRuleBox({ gameId, league, odds, home, away, start }: { gameId:
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{fd === 'fail' ? '경기력 자료를 못 받았습니다. 새로고침해 주세요.' : !fd ? '불러오는 중…' : '승패 배당이 아직 없습니다 (보통 경기 하루 전).'}</div> : <>
         <div style={{ fontSize: 16, fontWeight: 800 }}>
           <span style={{ fontSize: 12, padding: '2px 8px', marginRight: 8, borderRadius: 6, border: `1px solid ${r.none ? 'var(--border)' : 'var(--gold-border)'}`, color: !r.none ? 'var(--gold)' : 'var(--text-secondary)' }}>{r.none ? r.tag : `${r.tag} +${((r.pSide - r.qSide) * 100).toFixed(1)}%p`}</span>
-          {r.none ? <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>이번 시즌 경기가 적어 승 추천 없음</span> : <>{koName(r.side === 'home' ? home : away)} {r.hc ? <>{r.hc.line > 0 ? '+' : ''}{r.hc.line}세트 <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-secondary)' }}>과거 {r.hc.n}경기 적중 {r.hc.hit}%</span></>
-            : <>승 <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}>@{(r.side === 'home' ? r.h : r.a).toFixed(2)}</span></>}</>}
+          {r.none ? <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>이번 시즌 경기가 적어 승 추천 없음</span> : <>{koName(r.side === 'home' ? home : away)} 쪽 <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}>승 배당 {(r.side === 'home' ? r.h : r.a).toFixed(2)}</span></>}
           {r.rise && <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 800, padding: '2px 8px', borderRadius: 6, background: 'var(--red)', color: '#fff' }}>홈 배당 오름 {r.dp.toFixed(1)}%p</span>}
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{form ? r.why.split(' · ').slice(1).join(' · ') : r.why}</div>
