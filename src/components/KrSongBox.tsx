@@ -13,6 +13,7 @@ function Team({ name, t }: { name: string; t: KrSongTeam }) {
     <div style={{ flex: '1 1 260px', minWidth: 0, border: '1px solid var(--border)', borderRadius: 6, padding: '6px 8px' }}>
       <div style={{ fontSize: 13, fontWeight: 800 }}>{name} <span style={{ ...num, color: t.v == null ? 'var(--text-muted)' : t.v > 0 ? 'var(--green)' : 'var(--red)' }}>{t.v == null ? '기록 부족' : sgn(t.v)}</span>
         {t.b2b && <span style={{ marginLeft: 6, fontSize: 10, color: 'var(--red)' }}>백투백</span>}{t.out && <span style={{ marginLeft: 6, fontSize: 10, color: 'var(--red)' }}>{t.out} 직전 경기 결장</span>}</div>
+      <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 3 }} title="접전을 많이 이긴 팀, 3점이 평소보다 잘 들어간 팀은 운이 좋았다고 보고 깎음">시즌 5점 이내 접전 {t.cw}승 {t.cl}패 · 3점슛 운(최근 2경기 평균) {sgn(t.three)}점</div>
       {t.games.map((g, i) => (
         <div key={g.d} style={{ display: 'grid', gridTemplateColumns: '38px 1fr 76px 66px 40px', gap: 4, fontSize: 11, marginTop: 3, color: 'var(--text-secondary)' }}>
           <span style={num}>{g.d.slice(5).replace('-', '/')}</span>
@@ -32,7 +33,7 @@ export default function KrSongBox({ gameId, hName, aName }: { gameId: string; hN
   const s = r.side === 'home' ? 1 : -1, me = r.side === 'home' ? hName : aName
   const q = r.p == null ? null : s > 0 ? r.p : 1 - r.p, m = s > 0 ? r.pm : 1 - r.pm
   let z = q ? Math.log(q / (1 - q)) : 0
-  const parts = q == null ? [] : ['최근 경기력', '백투백', '외국인 결장'].map((k, i) => { const a = sg(z); z += s * r.z[i]; return { k, d: 100 * (sg(z) - a) } }).filter(x => Math.abs(x.d) >= 0.05)
+  const parts = q == null ? [] : ['최근 경기력', '백투백', '외국인 결장', '시즌 접전 운', '3점슛 운'].map((k, i) => { const a = sg(z); z += s * r.z[i]; return { k, d: 100 * (sg(z) - a) } }).filter(x => Math.abs(x.d) >= 0.05)
   const bar = (label: string, p: number, c: string) => (
     <div style={{ display: 'grid', gridTemplateColumns: '48px 1fr 48px', gap: 8, alignItems: 'center', marginTop: 4, fontSize: 11 }}>
       <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
@@ -42,7 +43,7 @@ export default function KrSongBox({ gameId, hName, aName }: { gameId: string; hN
   )
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)', marginTop: 10 }}>
-      <div style={{ fontSize: 13, fontWeight: 800 }}>송모델 <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-muted)' }}>농구 시험 중 · 배당 승률 + 최근 4경기(기준점 예상보다 몇 점 잘했나) · 백투백 · 외국인 결장</span></div>
+      <div style={{ fontSize: 13, fontWeight: 800 }}>송모델 <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-muted)' }}>농구 시험 중 · 배당 승률 + 최근 4경기(기준점 예상보다 몇 점 잘했나) · 백투백 · 외국인 결장 · 시즌 접전 운 · 3점슛 운</span></div>
       {q == null ? <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>배당이 나오면 승률을 비교합니다.</div> : <>
         <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>{me} 쪽 <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{r.lv} · 배당보다 +{r.d.toFixed(1)}%p</span></div>
         {bar('배당', q, '#7C8AB5')}{bar('송모델', m, 'var(--gold)')}

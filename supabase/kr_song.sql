@@ -1,7 +1,8 @@
 -- 농구 송모델 (KBL·WKBL 시험, 2027-01-02 사용자 요청) — 계산은 여기 한 곳, 화면(src/lib/krSong.ts)과 모의베팅이 같이 씀
 --  logit 모델 = logit 배당 승률 + 0.018×(두 팀 경기력 차) − 0.19×백투백 차 − 0.59×주공격 외국인 직전 경기 결장 차(KBL)
 --  경기력 = 실제 점수차 − 마감 기준점 예상 점수차, 이번 시즌 최근 4경기 4:3:2:1 가중 평균(기준점 있는 3경기부터)
---  0.018 = 배구 송모델 크기를 점수로 옮긴 값 (KBL 과거로 맞추면 0에 가까움 — scripts/kr_song_backtest.py), 백투백·결장은 KBL로 맞춘 값. 접전 운은 배구와 방향이 반대라 뺌
+--  V2 (같은 날 사용자 요청): − 0.3×시즌 접전 운 차(5점 이내 승−패 ÷ (접전 수+4)) − 0.02×3점슛 운 차(최근 2경기, 리그 평균 성공률보다 더 넣은 점수, 내 팀 − 상대)
+--  0.018 = 배구 송모델 크기를 점수로 옮긴 값 (KBL 과거로 맞추면 0에 가까움 — scripts/kr_song_backtest.py), 백투백·결장은 KBL로 맞춘 값. 최근 4경기 접전 운은 배구와 달리 안 통해 뺌. 3점은 KBL 2시즌으로 맞춘 값을 WKBL에도 씀
 create or replace view public.v_kr_form as
 with a as (
   select t.league, t.game_date, t.team home, t.opp away, t.team_score hs, t.opp_score ascore,
@@ -18,7 +19,7 @@ where u.hs <> u.ascore;
 revoke all on public.v_kr_form from anon, authenticated;
 
 create or replace function public.kr_song_team(p_league text, p_team text, p_day date) returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare r record; n int := 0; sw numeric := 0; sv numeric := 0; w numeric; x numeric; e numeric; js jsonb := '[]'; lastd date; o text := null; k record; i int := 0;
+declare r record; n int := 0; sw numeric := 0; sv numeric := 0; w numeric; x numeric; e numeric; js jsonb := '[]'; lastd date; o text := null; k record; i int := 0; cw int; cl int; three numeric; av numeric;
 begin
   for r in select *, home = p_team h from v_kr_form where league = p_league and p_team in (home, away) and game_date < p_day order by game_date desc limit 12 loop
     i := i + 1; if i = 1 then lastd := r.game_date; end if;
@@ -34,12 +35,16 @@ begin
     select * into k from t where m is not null order by m desc limit 1;
     if found and k.c >= 3 and k.m / k.c >= 18 and k.l < 5 then o := k.player_name; end if;
   end if;
-  return jsonb_build_object('v', case when n >= 3 then round(sv / sw, 1) end, 'n', n, 'games', js, 'b2b', coalesce(p_day - lastd = 1, false), 'out', o);
+  select count(*) filter (where mg > 0), count(*) filter (where mg < 0) into cw, cl from (select case when home = p_team then hs - ascore else ascore - hs end mg from v_kr_form where league = p_league and p_team in (home, away) and game_date < p_day) q where abs(mg) <= 5;
+  select sum(tpm)::numeric / nullif(sum(tpa), 0) into av from player_game_stats where league = p_league and game_date >= '2026-10-01' and game_date < p_day;
+  select avg(q.l) into three from (select 3 * sum((s.tpm - av * s.tpa) * case when s.team = p_team then 1 else -1 end) l from player_game_stats s
+    where s.league = p_league and s.game_id in (select game_id from player_game_stats where league = p_league and team = p_team and game_date >= '2026-10-01' and game_date < p_day group by game_id order by max(game_date) desc limit 2) group by s.game_id) q;
+  return jsonb_build_object('cw', cw, 'cl', cl, 'three', round(coalesce(three, 0), 1), 'v', case when n >= 3 then round(sv / sw, 1) end, 'n', n, 'games', js, 'b2b', coalesce(p_day - lastd = 1, false), 'out', o);
 end $$;
 revoke all on function public.kr_song_team(text, text, date) from public, anon, authenticated;
 
 create or replace function public.kr_song_calc(p_league text, p_gid text, p_home text, p_away text, p_start timestamptz, p_asof timestamptz) returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare h jsonb; a jsonb; m record; l record; z numeric; f numeric; b numeric; o numeric; day date := (p_start at time zone 'Asia/Seoul')::date; pm numeric; p numeric;
+declare h jsonb; a jsonb; m record; l record; z numeric; f numeric; b numeric; o numeric; c numeric; t numeric; day date := (p_start at time zone 'Asia/Seoul')::date; pm numeric; p numeric;
 begin
   h := kr_song_team(p_league, p_home, day); a := kr_song_team(p_league, p_away, day);
   select home_odds ho, away_odds ao into m from main_odds where game_id = p_gid and home_odds > 1 and away_odds > 1 and fetched_at <= p_asof and fetched_at < p_start order by fetched_at desc limit 1;
@@ -49,8 +54,10 @@ begin
   f := 0.018 * ((h->>'v')::numeric - (a->>'v')::numeric);
   b := -0.19 * ((h->>'b2b')::boolean::int - (a->>'b2b')::boolean::int);
   o := -0.59 * ((h->>'out' is not null)::int - (a->>'out' is not null)::int);
-  z := ln(p / (1 - p)) + f + b + o; pm := 1 / (1 + exp(-z));
-  return jsonb_build_object('gid', p_gid, 'home', h, 'away', a, 'p', round(p, 4), 'pm', round(pm, 4), 'z', jsonb_build_array(round(f, 4), round(b, 4), round(o, 4)),
+  c := -0.3 * (((h->>'cw')::numeric - (h->>'cl')::numeric) / ((h->>'cw')::numeric + (h->>'cl')::numeric + 4) - ((a->>'cw')::numeric - (a->>'cl')::numeric) / ((a->>'cw')::numeric + (a->>'cl')::numeric + 4));
+  t := -0.02 * ((h->>'three')::numeric - (a->>'three')::numeric);
+  z := ln(p / (1 - p)) + f + b + o + c + t; pm := 1 / (1 + exp(-z));
+  return jsonb_build_object('gid', p_gid, 'home', h, 'away', a, 'p', round(p, 4), 'pm', round(pm, 4), 'z', jsonb_build_array(round(f, 4), round(b, 4), round(o, 4), round(c, 4), round(t, 4)),
     'ho', m.ho, 'ao', m.ao, 'line', l.line, 'lh', l.ho, 'la', l.ao, 'side', case when pm >= p then 'home' else 'away' end, 'd', round(100 * abs(pm - p), 1), 'lv', case when abs(pm - p) >= 0.06 then '강' when abs(pm - p) >= 0.02 then '중' else '미세' end);
 end $$;
 revoke all on function public.kr_song_calc(text, text, text, text, timestamptz, timestamptz) from public, anon, authenticated;
