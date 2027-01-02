@@ -877,7 +877,7 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
   const stakeKey = pickKey(pick, game.sport, favSide)
   const vbHc = volley && vbWin?.hc && pick?.kind === 'hcap' && pick.side === vbWin.hc.side && pick.line === vbWin.hc.line ? vbWin.hc : null   // 추천 세트 핸디를 골랐나
   const ouAmt = !volley && !soccer && ouRc && pick?.kind === 'total' && pick.ou === ouRc.side ? OU_STAKE[ouRc.stars] ?? null : null
-  const krAmt = ouAmt ?? (cba && pick?.kind === 'hcap' ? CBA_STAKE : null)   // KBL·WKBL·V리그는 자동 금액 없음 — ⚙ 기본 금액 (2027-01-02 사용자 요청)
+  const krAmt = ouAmt ?? (cba && (pick?.kind === 'hcap' || (cba.win && pick?.kind === 'win')) ? CBA_STAKE : null)   // KBL·WKBL·V리그는 자동 금액 없음 — ⚙ 기본 금액 (2027-01-02 사용자 요청)
   useEffect(() => { setAmount(!site ? '' : site.currency === 'usd' ? String(site.default_stake > 0 ? site.default_stake : 5) : String(krAmt ?? stakeOf(stakeMap, game.sport, stakeKey))); amtFresh.current = true }, [siteId, stakeKey, stakeMap]) // eslint-disable-line react-hooks/exhaustive-deps
   // 추천 금액이 늦게 오면 금액도 — 금액을 직접 만졌으면 그대로 둔다
   useEffect(() => { if (site && !isusd && amtFresh.current) setAmount(String(krAmt ?? stakeOf(stakeMap, game.sport, stakeKey))) }, [krAmt]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -978,8 +978,8 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
         {hCol('away', favSide === 'away' ? '-' : '+')}
       </div>
       {cba && <div style={{ fontSize: 11, marginTop: 6, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-        <b style={{ color: cba.heat ? 'var(--red)' : 'var(--green)' }}>{cba.verdict} · {shortOf(cba.side)}{cba.betLine != null ? ` ${cba.betLine > 0 ? '+' : ''}${cba.betLine}` : ''} · {CBA_STAKE.toLocaleString()}원</b>
-        {pick?.kind === 'hcap' && pick.side !== cba.side && <b style={{ color: 'var(--red)' }}> — 룰과 반대쪽을 골랐습니다</b>}
+        <b style={{ color: cba.heat ? 'var(--red)' : 'var(--green)' }}>{cba.verdict} · {shortOf(cba.side)}{cba.win ? ' 승' : cba.betLine != null ? ` ${cba.betLine > 0 ? '+' : ''}${cba.betLine}` : ''} · {CBA_STAKE.toLocaleString()}원</b>
+        {(pick?.kind === 'hcap' || pick?.kind === 'win') && pick.side !== cba.side && <b style={{ color: 'var(--red)' }}> — 룰과 반대쪽을 골랐습니다</b>}
         <div>{cba.why}{cba.lineNow != null ? ` · ${cba.lineSrc} 지금 홈 ${cba.lineNow > 0 ? '+' : ''}${cba.lineNow}` : ' · 기준점 아직 없음'}</div>
       </div>}
       {kr && <div style={{ fontSize: 11, marginTop: 6, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
