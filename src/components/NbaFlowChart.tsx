@@ -1,9 +1,9 @@
 import dayjs from 'dayjs'
 import { useEffect, useRef, useState } from 'react'
 import type { OddsLine } from '../lib/odds'
-import { MODEL_SRC, type ModelRow } from './NbaModelBox'
+import { MODEL_SRC, type ModelRow } from '../lib/nbaModels'
 
-// 배당(핸디 기준점)과 외부 모델 3곳의 예상 점수차를 한 그래프에 (2027-01-02 사용자 요청 — NBA 분석 창을 배당 흐름·모델로 채움). 추천 아님
+// 배당(핸디 기준점)과 외부 모델 3곳의 예상 점수차를 한 그래프에 (2027-01-02 사용자 요청 — NBA 분석 창을 배당 흐름·모델로 채움)
 // 세로 = 홈팀 기준 점수차 (위 = 홈 쪽). 기준점 -8.5는 '홈 8.5점 승'으로 그린다. 바뀐 때만 기록이라 계단선
 interface Pt { t: number; v: number }
 const H = 230, L = 76, R = 14, T = 12, B = 24

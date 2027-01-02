@@ -73,3 +73,33 @@ revoke execute on function public.nba_model_request(), public.nba_model_store() 
 
 select cron.schedule('nba-model-request', '7 * * * *', 'select public.nba_model_request()');
 select cron.schedule('nba-model-store', '9 * * * *', 'select public.nba_model_store()');
+
+-- 합친 추천(화면 src/lib/nbaModels.ts nbaModelPick과 같은 계산) 모의베팅 nba_m3 — 다른 NBA 방법과 같은 시점(flow_pick, 시작 12시간 전)의 예측·기준점, 소급 없음 (2027-01-02 사용자 요청)
+insert into public.mock_strategies (key, label, market, source, note, sort, active) values
+ ('nba_m3', 'NBA 모델 3곳 합친 추천 (실제 추천)', 'spread', 'bet365', 'ESPN·Basketlog·The Margin(×1.15) 평균이 기준점보다 기우는 쪽, 3곳 모두 같은 쪽 ★★ · 평균 4점↑ ★★★', 637, true)
+on conflict (key) do update set label = excluded.label, note = excluded.note, sort = excluded.sort, active = true;
+update public.mock_strategies set label = 'NBA v11 · 배지 점수 + 작은 배지 (비교용)' where key = 'nba_v11';
+create or replace function public.run_nba_m3_mock() returns integer language plpgsql security definer set search_path to 'public' as $$
+declare b public.mock_bets; l record; v record; sd text; ln numeric; nl numeric; n int := 0;
+begin
+  for b in select * from public.mock_bets q where q.league = 'NBA' and q.timing = 'pick' and q.strategy = 'flow_pick' and q.start_at > timestamptz '2027-01-02 12:00+00'
+      and not exists (select 1 from public.mock_bets y where y.game_id = q.game_id and y.timing = 'pick' and y.strategy = 'nba_m3')
+  loop
+    select line, home_odds, away_odds into l from public.main_lines where game_id = b.game_id and market = 'spread' and line is not null and fetched_at <= b.placed_at order by fetched_at desc limit 1;
+    if l.line is null then continue; end if;
+    select count(*) c, avg(gap) g, count(*) filter (where gap > 0) h, count(*) filter (where gap < 0) a, jsonb_object_agg(src, gap) j into v from (
+      select distinct on (src) src, round(margin * case src when 'margin' then 1.15 else 1 end + l.line, 2) gap from public.nba_model_preds where game_id = b.game_id and fetched_at <= b.placed_at order by src, fetched_at desc, id desc) x;
+    if v.c < 2 then continue; end if;
+    sd := case when v.g >= 0 then 'home' else 'away' end;
+    ln := case when sd = 'home' then l.line else -l.line end; nl := case when ln = trunc(ln) then ln + 0.5 else ln end;
+    insert into public.mock_bets (league, sport, game_id, game_date, start_at, home, away, timing, strategy, market, side, line, odds, placed_at, ctx)
+    values (b.league, b.sport, b.game_id, b.game_date, b.start_at, b.home, b.away, 'pick', 'nba_m3', 'spread', sd, case when sd = 'home' then nl else -nl end,
+      coalesce(case when nl = ln then case when sd = 'home' then l.home_odds else l.away_odds end end, 1.91), b.placed_at,
+      jsonb_build_object('raw', l.line, 'gaps', v.j, 'avg', round(v.g, 2), 'stars', case when v.c = 3 and 3 in (v.h, v.a) then case when abs(v.g) >= 4 then 3 else 2 end else 1 end, 'odds_est', nl <> ln, 'src', b.ctx->>'src'))
+    on conflict (game_id, timing, strategy) do nothing;
+    n := n + 1;
+  end loop;
+  return n;   -- 채점은 grade_flow_mock_bets
+end $$;
+revoke execute on function public.run_nba_m3_mock() from public, anon, authenticated;
+select cron.schedule('mock-nba-m3', '9-59/10 * * * *', 'select public.run_nba_m3_mock()');

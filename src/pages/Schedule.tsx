@@ -9,7 +9,9 @@ import OddsDirTag from '../components/OddsDirTag'
 import { oddsDir } from '../lib/oddsDir'
 import { loadO25, loadPinAh } from '../lib/fairOdds'
 import NbaNotes from '../components/NbaNotes'
-import { NBA_BADGE, loadNbaNotes, nbaNotes, nbaStarPick, type NbaNoteData } from '../lib/nbaNotes'
+import { NBA_BADGE, loadNbaNotes, nbaNotes, type NbaNoteData } from '../lib/nbaNotes'
+import { isMain } from '../lib/b365Open'
+import { loadNbaModels, nbaModelPick, type ModelRow } from '../lib/nbaModels'
 import NbaScoreTag from '../components/NbaScoreTag'
 import { loadKrNotes, krNotes, type KrNoteData } from '../lib/krNotes'
 import { ouRec, OU_REC, OU_FLOW_LEAGUES, nbaFatigue } from '../lib/flowPick'
@@ -19,7 +21,7 @@ import { Activity, ClipboardCheck } from 'lucide-react'
 import { loadPredictions, PredBadge, type Prediction } from '../components/ModelReport'
 import MockBetReport from '../components/MockBetReport'
 import { Arrow, trendColor } from '../components/OddsHistory'
-import { loadOdds, loadLines, loadPinTotals, oddsTrend, plusHist, type OddsSnap, type OddsLine } from '../lib/odds'
+import { loadOdds, loadLines, loadPinTotals, oddsTrend, plusHist, lastLine, type OddsSnap, type OddsLine } from '../lib/odds'
 import { loadOverallAnalyses, findAnalysis, type OverallAnalysis } from '../components/OverallAnalysisView'
 import { loadSchedules, loadNbaRecent, gameState, koName, sortLeagues, type ScheduleGame, type ScheduleTeam, type ScheduleRow } from '../lib/gameSchedule'
 
@@ -83,6 +85,7 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
   useEffect(() => { loadNbaRecent().then(setNbaRec).catch(() => {}) }, [sport])
   const [notes, setNotes] = useState<NbaNoteData | null>(null)   // NBA 연승·연패 배지
   useEffect(() => { if (NBA_BADGE) loadNbaNotes().then(setNotes).catch(() => {}) }, [sport])
+  const [models, setModels] = useState<Record<string, ModelRow[]>>({})   // NBA 외부 모델 3곳 예측
   const [krN, setKrN] = useState<KrNoteData | null>(null)   // 국내 리그 배지 (2026-12-31 사용자 요청, 참고용)
   useEffect(() => { loadKrNotes().then(setKrN).catch(() => {}) }, [sport])
   const [detect, setDetect] = useState(false)   // 일정 전체/필터 (2026-12-06 사용자 요청 — 필터 = 축구, 정배 안 떨어짐 & 역배 안 오름, 역배 플핸 룰 구간)
@@ -111,6 +114,8 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start)
       || sportDef.leagues.indexOf(a.league) - sportDef.leagues.indexOf(b.league)), [rows, sportDef])
   const sel = items.find(i => i.id === selId) ?? null
+  const nbaIds = items.filter(g => g.league === 'NBA' && gameState(g, now) === 'pre').map(g => g.id).join(',')
+  useEffect(() => { if (!nbaIds) return; let off = false; const f = () => loadNbaModels(nbaIds.split(',')).then(m => { if (!off) setModels(m) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [nbaIds])
   // 축구 경기 전 2.5 오버 흐름 (피나클 total 2.5만) — 일정이 바뀌면 다시
   const soccerIds = useMemo(() => items.filter(g => g.sport === 'soccer' && gameState(g) === 'pre').map(g => g.id).join(','), [items])
   useEffect(() => {
@@ -165,8 +170,8 @@ export default function Schedule({ onGoBet }: { onGoBet?: (t: { sport: string; l
     const r = ouFadePick(x.open, x.now)
     return r.ok ? r : null
   }
-  // NBA 배지 점수 추천 (2027-01-01 사용자 요청)
-  const nbaOf = (g: Item) => (NBA_BADGE && g.league === 'NBA' ? nbaStarPick(notes, g, nbaFatigue(nbaRec, g.id), lines[g.id]) : null)
+  // NBA 외부 모델 3곳 합친 추천 (2027-01-02 사용자 요청 — 배지 대신)
+  const nbaOf = (g: Item) => (g.league === 'NBA' ? nbaModelPick(models[g.id], lastLine(lines[g.id]?.filter(x => isMain(x.source)), 'spread')?.line) : null)
   const upcoming = items.filter(g => gameState(g, now) === 'pre' && (!detect || nbaOf(g) != null || dogOf(g) != null || overOf(g) != null || ouOf(g) != null || favOf(g) != null || revOf(g) != null || oufOf(g) != null))
   const past = items.filter(g => gameState(g, now) !== 'pre' && Date.parse(g.start) >= now - 24 * 3600000)
   let prevDate = ''

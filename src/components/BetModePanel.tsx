@@ -14,7 +14,8 @@ import { krRule, krStake, useKrTiers, KR_TIER_KO, krAt, krRow, krWinOver, KR_WIN
 import NbaNotes from './NbaNotes'
 import OddsDirTag from './OddsDirTag'
 import { oddsDir } from '../lib/oddsDir'
-import { NBA_BADGE, loadNbaNotes, nbaNotes, nbaStarPick, type NbaNoteData } from '../lib/nbaNotes'
+import { NBA_BADGE, loadNbaNotes, nbaNotes, type NbaNoteData } from '../lib/nbaNotes'
+import { loadNbaModels, nbaModelPick, type ModelRow } from '../lib/nbaModels'
 import NbaScoreTag from './NbaScoreTag'
 import { loadKrNotes, krNotes, type KrNoteData } from '../lib/krNotes'
 import { volleyPointLine } from '../lib/volleyPredict'
@@ -128,6 +129,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   const FLOW_BASKET = ['NBA', 'KBL', 'WKBL', 'CBA']
   const [bLines, setBLines] = useState<Record<string, OddsLine[]>>({})
   // NBA 백투백·이동 (크기 룰 피로 예외용, 2026-12-21) — 최근 4일 일정
+  const [models, setModels] = useState<Record<string, ModelRow[]>>({})   // NBA 외부 모델 3곳 예측
   const [nbaRec, setNbaRec] = useState<ScheduleGame[]>([])
   const [notes, setNotes] = useState<NbaNoteData | null>(null)   // NBA 연승·연패 배지 (참고용)
   useEffect(() => { if (!NBA_BADGE) return; let off = false; const f = () => loadNbaNotes().then(x => { if (!off) setNotes(x) }).catch(() => {}); f(); const t = setInterval(f, 300e3); return () => { off = true; clearInterval(t) } }, [])
@@ -141,7 +143,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
   useEffect(() => {
     if (!basketIds) { setBLines({}); return }
     let off = false
-    const load = () => loadPinLines(basketIds.split(',')).then(m => { if (!off) setBLines(m) }).catch(() => {})
+    const load = () => { loadPinLines(basketIds.split(',')).then(m => { if (!off) setBLines(m) }).catch(() => {}); loadNbaModels(basketIds.split(',')).then(m => { if (!off) setModels(m) }).catch(() => {}) }
     load(); const t = setInterval(load, 5 * 60000); return () => { off = true; clearInterval(t) }
   }, [basketIds])
   // V리그 포인트 기준점 = Bet365 (2026-12-25 사용자 요청) · 5분마다 다시
@@ -179,8 +181,8 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
     const kr = bFlow && (g.league === 'KBL' || g.league === 'WKBL') ? krRule(g.league, bLines[g.id], pinOdds, g.start, krTiers) : null
     // CBA = 홈으로 과하게 움직이면 원정, 아니면 홈 (2026-12-25 사용자 요청)
     const cba = bFlow && g.league === 'CBA' ? cbaRule(bLines[g.id], oddsRaw[g.id], g.start) : null
-    // NBA = 배지 점수 추천 (2027-01-01 사용자 요청) — 예전 v7 추천은 NBA_REC로 꺼 둠
-    const nbaS = NBA_BADGE && !NBA_REC && bFlow && g.league === 'NBA' ? nbaStarPick(notes, g, nbaFatigue(nbaRec, g.id), bLines[g.id]) : null
+    // NBA = 외부 모델 3곳 합친 추천 (2027-01-02 사용자 요청 — 배지 대신) — 예전 v7 추천은 NBA_REC로 꺼 둠
+    const nbaS = !NBA_REC && bFlow && g.league === 'NBA' ? nbaModelPick(models[g.id], lastLine(bLines[g.id]?.filter(x => isMain(x.source)), 'spread')?.line) : null
     const bHcap: { side: 'home' | 'away'; betLine: number | null; stars: number; verdict: string; why: string; win?: boolean } | null =
       kr ?? cba ?? (bFlow && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA'
         ? (g.league === 'NBA' ? (NBA_REC ? nbaPick(nbaFlow(bLines[g.id], pinOdds, g.start), nbaFatigue(nbaRec, g.id)) : nbaS) : nbaFlow(bLines[g.id], pinOdds, g.start))  // NBA = v7 (구간 룰 + 박빙 일반승)

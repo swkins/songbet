@@ -2,31 +2,10 @@ import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { fmtLine } from '../lib/odds'
+import { MODEL_SRC, nbaModelPick, type ModelRow, type Src } from '../lib/nbaModels'
 
-// NBA 외부 모델 예측 3곳 (2027-01-02 사용자 요청 — 참고용, 추천 아님). 수집·성적 supabase/nba_models.sql (매시간, 바뀐 때만 한 줄)
-type Src = 'espn' | 'basketlog' | 'margin'
-export interface ModelRow { src: Src; margin: number; p_home: number | null; fetched_at: string }
+// NBA 외부 모델 예측 3곳 (2027-01-02 사용자 요청 — 2027-01-02부터 추천도 이걸로). 수집·성적 supabase/nba_models.sql (매시간, 바뀐 때만 한 줄)
 interface Rec { src: Src; n: number; w: number }
-export const MODEL_SRC: { key: Src; name: string; url: string; k: number; color: string }[] = [
-  { key: 'espn', name: 'ESPN BPI', url: 'https://www.espn.com/nba/bpi', k: 1, color: '#3987e5' },
-  { key: 'basketlog', name: 'Basketlog', url: 'https://basketlog-app.com', k: 1, color: '#199e70' },
-  { key: 'margin', name: 'The Margin', url: 'https://themarginsports.com/nba/games/', k: 1.15, color: '#c98500' },   // 점수차를 기준점의 87%로 작게 봐서 보정 (이번 시즌 491경기)
-]
-const MIN_GAP = 2   // 기준점과 이만큼(점) 미만이면 '비슷'
-
-/** 저장된 예측 전부 (시간순, 바뀐 때만 한 줄). null = 불러오는 중 */
-export function useNbaModels(gameId: string, on = true): ModelRow[] | null {
-  const [st, setSt] = useState<{ id: string; rows: ModelRow[] } | null>(null)
-  useEffect(() => {
-    if (!on) return
-    let off = false
-    supabase.from('nba_model_preds').select('src,margin,p_home,fetched_at').eq('game_id', gameId).order('fetched_at')
-      .then(r => { if (!off) setSt({ id: gameId, rows: ((r.data ?? []) as ModelRow[]).map(x => ({ ...x, margin: Number(x.margin), p_home: x.p_home == null ? null : Number(x.p_home) })) }) })
-    return () => { off = true }
-  }, [gameId, on])
-  return st?.id === gameId ? st.rows : null
-}
-
 /** line = 홈 기준 핸디 기준점 (-8.5 = 홈 마핸) */
 export default function NbaModelBox({ rows, line, hName, aName }: { rows: ModelRow[] | null; line: number | null; hName: string; aName: string }) {
   const [rec, setRec] = useState<Rec[]>([])
@@ -46,9 +25,7 @@ export default function NbaModelBox({ rows, line, hName, aName }: { rows: ModelR
     return { ...s, now, open, last, gap: line == null ? null : now + line }   // + = 홈 핸디 쪽
   })
   const got = list.filter(x => x.now != null)
-  const gaps = got.filter(x => x.gap != null).map(x => x.gap as number)
-  const avg = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null
-  const same = avg == null ? 0 : gaps.filter(g => Math.sign(g) === Math.sign(avg)).length
+  const pk = nbaModelPick(rows ?? [], line)
   const mv = got.length ? got.reduce((a, x) => a + (x.now! - x.open!), 0) / got.length : 0
   // 시각마다 세 곳 값 (그 시각까지 마지막 값, 바뀐 칸만 굵게) — 배당 변동표처럼 맨 위가 최신
   const times = [...new Set((rows ?? []).map(r => dayjs(r.fetched_at).format('M/D HH:mm')))]
@@ -62,13 +39,13 @@ export default function NbaModelBox({ rows, line, hName, aName }: { rows: ModelR
   return <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', background: 'var(--bg-elevated)' }}>
     <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
       <span style={{ fontSize: 13, fontWeight: 800 }}>모델 예측 3곳</span>
-      <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>참고용 — 추천 아님</span>
+      <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>3곳 평균이 기준점보다 기우는 쪽 · 검증 전이라 소액</span>
     </div>
     {rows == null ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>불러오는 중…</div>
       : !got.length ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>저장된 예측이 아직 없습니다.</div> : <>
-        {avg != null && <div style={{ fontSize: 15, fontWeight: 800 }}>
-          {Math.abs(avg) < MIN_GAP ? '기준점과 비슷' : `${pick(avg)} 쪽`}
-          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}> 평균 {Math.abs(avg).toFixed(1)}점 차이 · {gaps.length}곳 중 {same}곳 {Math.abs(avg) < MIN_GAP ? pick(avg) : '같은 쪽'}</span>
+        {pk && <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--gold)' }}>
+          추천 {pk.side === 'home' ? hName : aName} {fmtLine(pk.betLine)} {'★'.repeat(pk.stars)}
+          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}> {pk.verdict}</span>
         </div>}
         <div style={{ ...sub, marginTop: 2 }}>예측 흐름: {Math.abs(mv) < 0.3 ? '처음과 비슷' : `${mv > 0 ? hName : aName} 쪽으로 평균 ${Math.abs(mv).toFixed(1)}점`}{line == null ? ' · 핸디 기준점이 아직 없습니다' : ''}</div>
         <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8, fontSize: 12 }}>
