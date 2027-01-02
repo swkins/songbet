@@ -143,6 +143,7 @@ function VbFormTeam({ name, f }: { name: string; f: VbTeamForm }) {
   return (
     <div style={{ flex: '1 1 300px', minWidth: 0, border: '1px solid var(--border)', borderRadius: 6, padding: '6px 8px' }}>
       <div style={{ fontSize: 13, fontWeight: 800 }}>{name} <span style={{ fontFamily: 'var(--font-num)', color: col(f.v) }}>{sgn(f.v)}</span>
+        <span style={{ marginLeft: 8, fontSize: 10, fontWeight: 400, color: 'var(--text-secondary)' }}>접전 세트 운 {sgn(f.close)}</span>
         {f.tired && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: 'var(--red)' }}>풀세트 피로</span>}</div>
       {f.games.map(x => (
         <div key={x.date + x.opp} style={{ marginTop: 5, fontSize: 11, color: 'var(--text-secondary)' }}>
@@ -159,7 +160,7 @@ function VbFormTeam({ name, f }: { name: string; f: VbTeamForm }) {
   )
 }
 
-// 배구 V4 = 최근 경기력 (차이 없으면 추천 없음) + 포인트 언오버 (2027-01-02 사용자 요청). 계산 src/lib/vbForm.ts · vbRule.ts
+// 배구 V5 = 최근 경기력 + 풀세트 피로 + 접전 세트 운, 배당 승률보다 높은 쪽 + 포인트 언오버 (2027-01-02 사용자 요청). 계산 src/lib/vbForm.ts · vbRule.ts
 export function VbRuleBox({ gameId, league, odds, home, away, start }: { gameId: string; league: string; odds?: OddsSnap[]; home: string; away: string; start: string }) {
   const [fd, setFd] = useState<VbFormData | 'fail' | null>(null)
   useEffect(() => { let off = false; loadVbForm().then(x => { if (!off) setFd(x) }).catch(() => { if (!off) setFd('fail') }); return () => { off = true } }, [gameId])
@@ -175,18 +176,18 @@ export function VbRuleBox({ gameId, league, odds, home, away, start }: { gameId:
   const rk = f && real ? ptsPick(ptsOverProb(f.women, f.dist, shift!, real.line)) : null
   return (
     <div style={box}>
-      <Title name="배구 추천 V4 (최근 경기력)" sub="경기력 차 2 이상 강 · 1~2 약 · 그 밖 추천 없음 · 금액은 직접 · 포인트 = 기준점별 과거 오버/언더 확률" />
+      <Title name="배구 추천 V5" sub="모델 승률 − 배당 승률: 6%p 이상 강 · 2~6 중 · 2 미만 미세 · 금액은 직접 · 포인트 = 기준점별 과거 오버/언더 확률" />
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{fd === 'fail' ? '경기력 자료를 못 받았습니다. 새로고침해 주세요.' : !fd ? '불러오는 중…' : '승패 배당이 아직 없습니다 (보통 경기 하루 전).'}</div> : <>
         <div style={{ fontSize: 16, fontWeight: 800 }}>
-          <span style={{ fontSize: 12, padding: '2px 8px', marginRight: 8, borderRadius: 6, border: `1px solid ${r.lv ? 'var(--gold-border)' : 'var(--border)'}`, color: r.lv ? 'var(--gold)' : 'var(--text-secondary)' }}>{r.lv === 2 ? '강한 추천' : r.lv === 1 ? '약한 추천' : '신호 없음'}</span>
-          {!r.lv ? <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{form ? '경기력 차이가 작아 승 추천 없음' : '이번 시즌 경기가 적어 승 추천 없음'}</span> : <>{koName(r.side === 'home' ? home : away)} {r.hc ? <>{r.hc.line > 0 ? '+' : ''}{r.hc.line}세트 <span style={{ fontSize: 13, color: 'var(--gold)', fontFamily: 'var(--font-num)' }}>사이트 {r.hc.min.toFixed(2)} 이상일 때만</span> <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-secondary)' }}>과거 {r.hc.n}경기 적중 {r.hc.hit}%</span></>
+          <span style={{ fontSize: 12, padding: '2px 8px', marginRight: 8, borderRadius: 6, border: `1px solid ${r.lv ? 'var(--gold-border)' : 'var(--border)'}`, color: r.lv ? 'var(--gold)' : 'var(--text-secondary)' }}>{r.none ? r.tag : `${r.tag} +${((r.pSide - r.qSide) * 100).toFixed(1)}%p`}</span>
+          {r.none ? <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>이번 시즌 경기가 적어 승 추천 없음</span> : <>{koName(r.side === 'home' ? home : away)} {r.hc ? <>{r.hc.line > 0 ? '+' : ''}{r.hc.line}세트 <span style={{ fontSize: 13, color: 'var(--gold)', fontFamily: 'var(--font-num)' }}>사이트 {r.hc.min.toFixed(2)} 이상일 때만</span> <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-secondary)' }}>과거 {r.hc.n}경기 적중 {r.hc.hit}%</span></>
             : <>승 <span style={{ fontFamily: 'var(--font-num)', fontSize: 13, color: 'var(--text-secondary)' }}>@{(r.side === 'home' ? r.h : r.a).toFixed(2)}</span></>}</>}
           {r.rise && <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 800, padding: '2px 8px', borderRadius: 6, background: 'var(--red)', color: '#fff' }}>홈 배당 오름 {r.dp.toFixed(1)}%p</span>}
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.why}</div>
         {form && <>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}><VbFormTeam name={koName(home)} f={form.home} /><VbFormTeam name={koName(away)} f={form.away} /></div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>오른쪽 숫자 = 배당 예상보다 세트당 몇 점 잘했나 · 직전 경기부터 4:3:2:1로 반영</div>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>오른쪽 숫자 = 배당 예상보다 세트당 몇 점 잘했나 · 직전 경기부터 4:3:2:1로 반영 · 접전 세트 운 = 3점 차 이내 세트를 많이 땄으면 +, 높을수록 다음 경기엔 불리하게 반영</div>
         </>}
         {f && <>
           <div style={{ fontSize: 13, fontWeight: 800, marginTop: 8 }}>{rk && real
