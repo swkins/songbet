@@ -99,14 +99,15 @@ export function NbaFlowBox({ lines, odds, hName, aName, start, ou, sizeRule, fat
   )
 }
 
-// KBL·WKBL 추천 V4 = 기준점 전환점까지 정배 마핸, 위는 역배 플핸 (2027-01-02 사용자 요청). 계산 src/lib/krLine.ts
+// KBL = V5 흐름 + 역배 · WKBL = V4 기준점 전환점까지 정배 마핸, 위는 역배 플핸 (2027-01-02 사용자 요청). 계산 src/lib/krLine.ts
 export function KrRuleBox({ league, lines, odds, hName, aName, start, ou }: { league: 'KBL' | 'WKBL'; lines?: OddsLine[]; odds?: OddsSnap[]; hName: string; aName: string; start?: string; ou?: boolean }) {
   const r = krLine(league, lines, odds, start), sw = KR_LINE_SWITCH[league]
   return (
     <div style={box}>
-      <Title name={`${league} 추천 V4 (기준점)`} sub={`홈 정배 ${sw.home}까지 · 원정 정배 ${sw.away}까지 마핸, 그 위는 역배 플핸 · 기본 ★★★(과거에 좋았던 구간)·★, 배당 흐름 2%p↑ 같은 방향 +1 · 반대 −1`} />
+      {league === 'KBL' ? <Title name="KBL 추천 V5 (흐름 + 역배)" sub="① 기준점 1점↑ 움직인 쪽 → ② 승률 2%p↑ 움직인 쪽 → ③ 그대로면 역배 플핸 → ④ 그대로 & 기준점 2.5↓면 원정정배 = 원정 마핸 · 홈정배 = 패스 · 매번 같은 소액" />
+        : <Title name="WKBL 추천 V4 (기준점)" sub={`홈 정배 ${sw.home}까지 · 원정 정배 ${sw.away}까지 마핸, 그 위는 역배 플핸 · 기본 ★★★(과거에 좋았던 구간)·★, 배당 흐름 2%p↑ 같은 방향 +1 · 반대 −1`} />}
       {!r ? <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>기준점이 아직 없습니다 (국내는 보통 경기 당일에 올라옵니다).</div> : <>
-        <div style={{ fontSize: 16, fontWeight: 800 }}>{r.side === 'home' ? hName : aName} {r.betLine == null ? '승' : fmtLine(r.betLine)} <span style={{ color: 'var(--gold)' }}>{'★'.repeat(r.stars)}</span> <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span></div>
+        <div style={{ fontSize: 16, fontWeight: 800 }}>{r.pass ? '' : `${r.side === 'home' ? hName : aName} ${r.betLine == null ? '승' : fmtLine(r.betLine)}`} <span style={{ color: 'var(--gold)' }}>{'★'.repeat(r.stars)}</span> <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{r.verdict}</span></div>
         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{r.src} {r.why}</div>
       </>}
       {ou && <OuFlowLine league={league} lines={lines} start={start} />}

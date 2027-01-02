@@ -176,7 +176,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
       return r?.ok ? r : null
     })()
     const bFlow = !live && g.sport === 'basketball' && FLOW_BASKET.includes(g.league)
-    // KBL·WKBL = 기준점 전환점까지 정배 마핸, 위는 역배 플핸 (2027-01-02 사용자 요청), NBA = v7
+    // KBL = 흐름 + 역배, WKBL = 기준점 전환점 (2027-01-02 사용자 요청), NBA = v7
     const pinOdds = (oddsRaw[g.id] ?? []).filter(x => isMain(x.source))   // NBA·KBL = Bet365 (2026-12-26·12-29 사용자 요청), 그 밖 피나클
     const kr = bFlow && (g.league === 'KBL' || g.league === 'WKBL') ? krLine(g.league, bLines[g.id], pinOdds, g.start) : null
     // CBA = 홈으로 과하게 움직이면 원정, 아니면 홈 (2026-12-25 사용자 요청)
@@ -184,7 +184,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
     // NBA = 외부 모델 3곳 합친 추천 (2027-01-02 사용자 요청 — 배지 대신) — 예전 v7 추천은 NBA_REC로 꺼 둠
     const nbaS = !NBA_REC && bFlow && g.league === 'NBA' ? nbaModelPick(models[g.id], lastLine(bLines[g.id]?.filter(x => isMain(x.source)), 'spread')?.line) : null
     const bHcap: { side: 'home' | 'away'; betLine: number | null; stars: number; verdict: string; why: string; win?: boolean } | null =
-      kr ?? cba ?? (bFlow && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA'
+      (kr?.pass ? null : kr) ?? cba ?? (bFlow && g.league !== 'WKBL' && g.league !== 'KBL' && g.league !== 'CBA'
         ? (g.league === 'NBA' ? (NBA_REC ? nbaPick(nbaFlow(bLines[g.id], pinOdds, g.start), nbaFatigue(nbaRec, g.id)) : nbaS) : nbaFlow(bLines[g.id], pinOdds, g.start))  // NBA = v7 (구간 룰 + 박빙 일반승)
         : null)
     const bOu = OU_REC && bFlow && OU_FLOW_LEAGUES.includes(g.league) ? ouRec(g.league, bLines[g.id], g.start) : null
@@ -408,6 +408,7 @@ export default function BetModePanel({ pendingBets = [], lastSiteId = null, targ
                           {cba?.drop && <span title={cba.why} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, background: '#0e7490', color: '#fff', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>원정 하락 {-cba.move}%p</span>}
                           {!NBA_REC && g.league === 'NBA' && gameState(g) !== 'live' && <span style={{ marginLeft: 6 }}><OddsDirTag d={oddsDir(bLines[g.id], oddsRaw[g.id], g.start)} hName={koName(g.home.name)} aName={koName(g.away.name)} /></span>}
                           {nbaS && <span style={{ marginLeft: 6 }}><NbaScoreTag p={nbaS} name={koName(nbaS.side === 'home' ? g.home.name : g.away.name)} /></span>}
+                          {kr?.pass && <span title={`KBL 룰 · ${kr.why}`} style={{ marginLeft: 6, color: 'var(--text-muted)', fontSize: 9 }}>패스</span>}
                           {bHcap && !nbaS && <span title={`${g.league === 'NBA' ? '핸디 배당 흐름' : `${g.league} 룰`} · ${bHcap.verdict} · ${bHcap.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--gold-border)', background: 'var(--gold-bg)', color: 'var(--gold)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>추천 {koName(bHcap.side === 'home' ? g.home.name : g.away.name)}{bHcap.win ? ' 승' : bHcap.betLine != null ? ` ${bHcap.betLine > 0 ? '+' : ''}${bHcap.betLine}` : ''} {cba ? `· ${CBA_STAKE.toLocaleString()}` : '★'.repeat(bHcap.stars)}</span>}
                           {/* KBL·WKBL 피나클 지금 총점 기준점 (2026-12-25 사용자 요청 — 사이트 기준점이 더 작으면 오버, 더 크면 언더) */}
                           {bOu && <span title={`언오버 · ${bOu.why}`} style={{ marginLeft: 6, padding: '0 5px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', fontFamily: 'var(--font-body)', fontWeight: 800, fontSize: 9, whiteSpace: 'nowrap' }}>{bOu.side === 'over' ? '오버' : '언더'} {bOu.betLine} {'★'.repeat(bOu.stars)}{OU_STAKE[bOu.stars] ? ` · ${OU_STAKE[bOu.stars].toLocaleString()}` : ''}</span>}
@@ -979,8 +980,8 @@ function BasketSlip({ game, sites, lastSiteId, registered, onBet, preset, soc, k
         <div>{cba.why}{cba.lineNow != null ? ` · ${cba.lineSrc} 지금 홈 ${cba.lineNow > 0 ? '+' : ''}${cba.lineNow}` : ' · 기준점 아직 없음'}</div>
       </div>}
       {kr && <div style={{ fontSize: 11, marginTop: 6, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-        <b style={{ color: 'var(--green)' }}>추천 {shortOf(kr.side)} {kr.betLine == null ? '승' : `${kr.betLine > 0 ? '+' : ''}${kr.betLine}`} {'★'.repeat(kr.stars)}</b>
-        {(pick?.kind === 'hcap' || pick?.kind === 'win') && pick.side !== kr.side && <b style={{ color: 'var(--red)' }}> — 추천과 반대쪽을 골랐습니다</b>}
+        {kr.pass ? <b>패스</b> : <b style={{ color: 'var(--green)' }}>추천 {shortOf(kr.side)} {kr.betLine == null ? '승' : `${kr.betLine > 0 ? '+' : ''}${kr.betLine}`} {'★'.repeat(kr.stars)}</b>}
+        {!kr.pass && (pick?.kind === 'hcap' || pick?.kind === 'win') && pick.side !== kr.side && <b style={{ color: 'var(--red)' }}> — 추천과 반대쪽을 골랐습니다</b>}
         <div>{kr.src} {kr.why}</div>
       </div>}
 
